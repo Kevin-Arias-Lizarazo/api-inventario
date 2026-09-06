@@ -29,11 +29,11 @@ function ok(nombre, cond, detalle) {
 const runId = Date.now();
 const nombreEmp = 'Verificación Prestaciones ' + runId;
 
-// 1. Localizar un tipo de contrato laboral (TERMINO_FIJO idealmente).
+// 1. Localizar un tipo de contrato laboral (LABORAL_FIJO idealmente, R4 rename).
 const tipos = await get('/api/tipos-contrato');
 const laboral =
-  tipos.find((t) => t.nombre === 'TERMINO_FIJO') ||
-  tipos.find((t) => ['TERMINO_INDEFINIDO', 'OBRA_LABOR'].includes(t.nombre));
+  tipos.find((t) => t.nombre === 'LABORAL_FIJO') ||
+  tipos.find((t) => ['LABORAL_INDEFINIDO', 'LABORAL_OBRA', 'LABORAL_OCASIONAL'].includes(t.nombre));
 ok(
   'tipos-contrato: existe tipo laboral',
   !!laboral,

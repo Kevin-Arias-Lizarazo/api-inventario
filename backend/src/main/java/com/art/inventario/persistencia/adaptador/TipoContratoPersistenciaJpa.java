@@ -43,7 +43,9 @@ public class TipoContratoPersistenciaJpa implements TipoContratoPersistencia {
 
 	@Override
 	public List<TipoContrato> listar() {
-		return MapeadorCatalogos.aDominioTiposContrato(consulta.findAll());
+		// Only active (non soft-deleted) tipos are listed (D5 soft-drop).
+		return consulta.findAll(Specification.where(Especificaciones.<EntidadTipoContrato>activa()))
+				.stream().map(MapeadorCatalogos::aDominio).toList();
 	}
 
 	@Override
@@ -51,7 +53,7 @@ public class TipoContratoPersistenciaJpa implements TipoContratoPersistencia {
 		Specification<EntidadTipoContrato> spec = Especificaciones.<EntidadTipoContrato>filtrar(
 				consultaPaginada, CAMPOS, BUSCABLES);
 		Sort sort = Especificaciones.ordenar(consultaPaginada, ORDENABLES, "id");
-		Page<EntidadTipoContrato> page = consulta.findAll(spec,
+		Page<EntidadTipoContrato> page = consulta.findAll(spec.and(Especificaciones.<EntidadTipoContrato>activa()),
 				PageRequest.of(consultaPaginada.getPagina(), consultaPaginada.getTamano(), sort));
 		List<TipoContrato> contenido = page.getContent().stream().map(MapeadorCatalogos::aDominio).toList();
 		return new PaginaResultado<>(contenido, consultaPaginada.getPagina(), consultaPaginada.getTamano(),

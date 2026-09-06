@@ -52,7 +52,7 @@ class SnapshotInmutabilidadTest {
 		e.setCodigo("SNAP");
 		Empleado guardado = empleados.guardar(e);
 
-		TipoContrato tipo = tipos.porNombre("TERMINO_FIJO").orElseThrow();
+		TipoContrato tipo = tipos.porNombre("LABORAL_FIJO").orElseThrow();
 		Contrato c = new Contrato();
 		c.setEmpleado(guardado);
 		c.setFechaInicio("2026-01-01");

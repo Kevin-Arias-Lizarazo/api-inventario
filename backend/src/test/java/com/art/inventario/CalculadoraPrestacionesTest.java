@@ -44,6 +44,13 @@ class CalculadoraPrestacionesTest {
 		return t;
 	}
 
+	private TipoContrato tipo(String nombre, String categoria) {
+		TipoContrato t = new TipoContrato();
+		t.setNombre(nombre);
+		t.setCategoria(categoria);
+		return t;
+	}
+
 	private ContratoPrestacionCalculada linea(List<ContratoPrestacionCalculada> lineas, String concepto) {
 		return lineas.stream().filter(l -> l.getConcepto().equals(concepto)).findFirst().orElseThrow();
 	}
@@ -54,7 +61,7 @@ class CalculadoraPrestacionesTest {
 
 	@Test
 	void laboralGeneraConjuntoCompleto() {
-		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(tipo("TERMINO_FIJO"),
+		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(tipo("LABORAL_FIJO"),
 				new BigDecimal("1000000"), null, params);
 
 		assertTrue(lineas.stream().anyMatch(tieneConcepto("Prima de Servicios")));
@@ -74,7 +81,7 @@ class CalculadoraPrestacionesTest {
 
 	@Test
 	void laboralValoresPorcentuales() {
-		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(tipo("OBRA_LABOR"),
+		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(tipo("LABORAL_OBRA"),
 				new BigDecimal("1000000"), null, params);
 
 		ContratoPrestacionCalculada salud = linea(lineas, "Salud");
@@ -108,7 +115,7 @@ class CalculadoraPrestacionesTest {
 
 	@Test
 	void laboralValoresFijos() {
-		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(tipo("TERMINO_INDEFINIDO"),
+		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(tipo("LABORAL_INDEFINIDO"),
 				new BigDecimal("1000000"), null, params);
 
 		ContratoPrestacionCalculada dotacion = linea(lineas, "Dotación");
@@ -171,6 +178,33 @@ class CalculadoraPrestacionesTest {
 		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(tipo("PRACTICAS_LABORALES"),
 				new BigDecimal("500000"), Contrato.FASE_PRACTICA, params);
 		assertEquals(2, lineas.size());
+	}
+
+	@Test
+	void categoriaColumnaGanaSobreNombreNoLegacy() {
+		// R3: a tipo whose name is not in the legacy switch but whose categoria is
+		// set must resolve from the DB column, not the name.
+		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(
+				tipo("NUEVO_TIPO_CATALOGO", "LABORAL"), new BigDecimal("1000000"), null, params);
+		assertEquals(12, lineas.size(), "categoria=LABORAL debe producir el set laboral completo");
+		assertTrue(lineas.stream().anyMatch(tieneConcepto("Prima de Servicios")));
+
+		List<ContratoPrestacionCalculada> aprend = calculadora.calcular(
+				tipo("NUEVO_TIPO_CATALOGO", "APRENDIZAJE"), new BigDecimal("500000"),
+				Contrato.FASE_PRACTICA, params);
+		assertEquals(2, aprend.size(), "categoria=APRENDIZAJE debe producir salud + ARL en fase práctica");
+		assertEquals("Salud (Aprendizaje)", aprend.get(0).getConcepto());
+	}
+
+	@Test
+	void categoriaNulaCaeAlNombreLegacyYRenombrado() {
+		// R3 fallback: legacy names (pre-codigo rows) AND the renamed ROADMAP names
+		// keep categorizing identically when categoria is null/blank.
+		assertEquals(12, calculadora.calcular(tipo("LABORAL_FIJO"), new BigDecimal("1000000"), null, params).size());
+		assertEquals(12, calculadora.calcular(tipo("TERMINO_FIJO"), new BigDecimal("1000000"), null, params).size());
+		assertTrue(calculadora.aplicaCalculo(tipo("PRACTICAS_LABORALES")));
+		assertEquals(2, calculadora.calcular(tipo("PRACTICAS_LABORALES"),
+				new BigDecimal("500000"), Contrato.FASE_PRACTICA, params).size());
 	}
 
 	@Test

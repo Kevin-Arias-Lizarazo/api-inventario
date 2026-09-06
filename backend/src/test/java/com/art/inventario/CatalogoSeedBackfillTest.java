@@ -45,11 +45,11 @@ class CatalogoSeedBackfillTest {
 	void seedTiposCarryNewFields() {
 		inicializador.run(null);
 
-		TipoContrato terminoFijo = tipos.porNombre("TERMINO_FIJO").orElseThrow();
-		assertNotNull(terminoFijo.getCodigo(), "TERMINO_FIJO debe tener codigo");
-		assertEquals("LABORAL_FIJO", terminoFijo.getCodigo());
-		assertNotNull(terminoFijo.getCategoria(), "TERMINO_FIJO debe tener categoria");
-		assertEquals("LABORAL", terminoFijo.getCategoria());
+		TipoContrato laboralFijo = tipos.porNombre("LABORAL_FIJO").orElseThrow();
+		assertNotNull(laboralFijo.getCodigo(), "LABORAL_FIJO debe tener codigo");
+		assertEquals("LABORAL_FIJO", laboralFijo.getCodigo());
+		assertNotNull(laboralFijo.getCategoria(), "LABORAL_FIJO debe tener categoria");
+		assertEquals("LABORAL", laboralFijo.getCategoria());
 
 		TipoContrato aprendizaje = tipos.porNombre("APRENDIZAJE").orElseThrow();
 		assertEquals("APRENDIZAJE", aprendizaje.getCodigo());
@@ -94,9 +94,9 @@ class CatalogoSeedBackfillTest {
 	void seedMatrizRowsCarryNewFields() {
 		inicializador.run(null);
 
-		TipoContrato terminoFijo = tipos.porNombre("TERMINO_FIJO").orElseThrow();
-		List<TipoContratoPrestacion> relaciones = matriz.listarPorTipoContrato(terminoFijo.getId());
-		assertFalse(relaciones.isEmpty(), "TERMINO_FIJO debe tener relaciones en la matriz");
+		TipoContrato laboralFijo = tipos.porNombre("LABORAL_FIJO").orElseThrow();
+		List<TipoContratoPrestacion> relaciones = matriz.listarPorTipoContrato(laboralFijo.getId());
+		assertFalse(relaciones.isEmpty(), "LABORAL_FIJO debe tener relaciones en la matriz");
 
 		for (TipoContratoPrestacion rel : relaciones) {
 			assertNotNull(rel.getAplicaRaw(), "aplica no debe ser null en relaciones sembradas");
@@ -126,18 +126,18 @@ class CatalogoSeedBackfillTest {
 		// First run: seed with full values
 		inicializador.run(null);
 
-		TipoContrato terminoFijo = tipos.porNombre("TERMINO_FIJO").orElseThrow();
-		String codigoOriginal = terminoFijo.getCodigo();
+		TipoContrato laboralFijo = tipos.porNombre("LABORAL_FIJO").orElseThrow();
+		String codigoOriginal = laboralFijo.getCodigo();
 		assertNotNull(codigoOriginal, "Codigo debe estar despues de la primera semilla");
 
 		// Re-run: it must not change existing non-null values and must not duplicate
 		// rows.
 		inicializador.run(null);
 
-		TipoContrato despues = tipos.porNombre("TERMINO_FIJO").orElseThrow();
+		TipoContrato despues = tipos.porNombre("LABORAL_FIJO").orElseThrow();
 		assertEquals(codigoOriginal, despues.getCodigo(),
 				"Re-run no debe sobreescribir codigo existente");
-		assertEquals(terminoFijo.getCategoria(), despues.getCategoria(),
+		assertEquals(laboralFijo.getCategoria(), despues.getCategoria(),
 				"Re-run no debe sobreescribir categoria existente");
 	}
 }

@@ -175,13 +175,34 @@ public final class CalculadoraPrestaciones {
 		LABORAL, PRESTACION_SERVICIOS, APRENDIZAJE, DESCONOCIDO
 	}
 
+	/**
+	 * Resolves the category of a contract type (R3). The {@code tipos_contrato}
+	 * {@code categoria} column is the single source of truth: a non-blank value
+	 * always wins. Legacy rows created before the catalog column carry a null/blank
+	 * {@code categoria} and fall back to the name mapping — both the pre-codigo
+	 * names (TERMINO_*, OBRA_LABOR, PRACTICAS_LABORALES) and the PR2 ROADMAP names
+	 * keep categorizing identically.
+	 */
 	private Categoria categoriaDe(TipoContrato tipo) {
+		if (tipo == null) {
+			return Categoria.DESCONOCIDO;
+		}
+		String categoria = tipo.getCategoria();
+		if (categoria != null && !categoria.isBlank()) {
+			return switch (categoria) {
+			case "LABORAL" -> Categoria.LABORAL;
+			case "PRESTACION_SERVICIOS" -> Categoria.PRESTACION_SERVICIOS;
+			case "APRENDIZAJE" -> Categoria.APRENDIZAJE;
+			default -> Categoria.DESCONOCIDO;
+			};
+		}
 		String nombre = tipo.getNombre();
 		if (nombre == null) {
 			return Categoria.DESCONOCIDO;
 		}
 		return switch (nombre) {
-		case "TERMINO_INDEFINIDO", "TERMINO_FIJO", "OBRA_LABOR" -> Categoria.LABORAL;
+		case "TERMINO_INDEFINIDO", "TERMINO_FIJO", "OBRA_LABOR",
+				"LABORAL_INDEFINIDO", "LABORAL_FIJO", "LABORAL_OBRA", "LABORAL_OCASIONAL" -> Categoria.LABORAL;
 		case "PRESTACION_SERVICIOS" -> Categoria.PRESTACION_SERVICIOS;
 		case "APRENDIZAJE", "PRACTICAS_LABORALES" -> Categoria.APRENDIZAJE;
 		default -> Categoria.DESCONOCIDO;

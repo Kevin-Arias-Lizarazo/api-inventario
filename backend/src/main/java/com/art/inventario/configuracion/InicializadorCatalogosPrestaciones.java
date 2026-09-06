@@ -64,26 +64,7 @@ public class InicializadorCatalogosPrestaciones implements ApplicationRunner {
 	@Override
 	@Transactional
 	public void run(ApplicationArguments args) {
-		List<TipoContrato> tiposExistentes = tipos.listar();
-		Set<String> nombresTipos = tiposExistentes.stream().map(TipoContrato::getNombre).collect(Collectors.toSet());
-		Map<String, TipoContrato> tiposPorNombre = new LinkedHashMap<>();
-		for (TipoContrato t : datosTipos()) {
-			TipoContrato registro;
-			if (nombresTipos.contains(t.getNombre())) {
-				registro = tiposExistentes.stream()
-						.filter(x -> x.getNombre().equals(t.getNombre()))
-						.findFirst()
-						.orElse(t);
-				// PR1 backfill: fill only the new nullable columns, never overwrite an
-				// existing value (preserves admin edits). D2 / D4.
-				jdbc.update("UPDATE tipos_contrato SET codigo = COALESCE(codigo, ?), "
-						+ "categoria = COALESCE(categoria, ?) WHERE nombre = ?",
-						t.getCodigo(), t.getCategoria(), t.getNombre());
-			} else {
-				registro = tipos.guardar(t);
-			}
-			tiposPorNombre.put(registro.getNombre(), registro);
-		}
+		Map<String, TipoContrato> tiposPorNombre = sembrarTipos();
 
 		List<Prestacion> prestacionesExistentes = prestaciones.listar();
 		Set<String> nombresPrestaciones = prestacionesExistentes.stream()
@@ -140,6 +121,70 @@ public class InicializadorCatalogosPrestaciones implements ApplicationRunner {
 		}
 	}
 
+	/**
+	 * Seeds the contract types keyed by their PR1 {@code codigo} (D4): the codigo
+	 * survives the name rename, so an existing row found by codigo (or by its
+	 * pre-PR1 legacy {@code nombre}) is renamed IN PLACE keeping its id — persisted
+	 * contracts keep resolving (R4). Never overwrites a non-null codigo/categoria
+	 * (preserves admin edits). PRACTICAS_LABORALES is soft-dropped (D5): no longer
+	 * seeded, deactivated so it disappears from active listings while existing rows
+	 * keep their FK.
+	 */
+	private Map<String, TipoContrato> sembrarTipos() {
+		Map<String, TipoContrato> porCodigo = new LinkedHashMap<>();
+		Map<String, TipoContrato> porNombre = new LinkedHashMap<>();
+		for (TipoContrato t : tipos.listar()) {
+			if (t.getCodigo() != null && !t.getCodigo().isBlank()) {
+				porCodigo.putIfAbsent(t.getCodigo(), t);
+			}
+			if (t.getNombre() != null) {
+				porNombre.putIfAbsent(t.getNombre(), t);
+			}
+		}
+		Map<String, TipoContrato> tiposPorNombre = new LinkedHashMap<>();
+		for (TipoContrato semilla : datosTipos()) {
+			TipoContrato existente = porCodigo.get(semilla.getCodigo());
+			if (existente == null) {
+				// Pre-PR1 rows were keyed by legacy nombre (codigo still null).
+				String nombreLegacy = LEGACY_NOMBRES_POR_CODIGO.get(semilla.getCodigo());
+				if (nombreLegacy != null) {
+					existente = porNombre.get(nombreLegacy);
+				}
+			}
+			if (existente == null) {
+				// Idempotent re-run after the rename: the ROADMAP nombre already exists.
+				existente = porNombre.get(semilla.getNombre());
+			}
+			TipoContrato registro;
+			if (existente != null) {
+				// PR2 in-place rename (D4/R4): same id, ROADMAP nombre; fill only blank
+				// codigo/categoria.
+				existente.setNombre(semilla.getNombre());
+				existente.setDescripcion(semilla.getDescripcion());
+				if (existente.getCodigo() == null || existente.getCodigo().isBlank()) {
+					existente.setCodigo(semilla.getCodigo());
+				}
+				if (existente.getCategoria() == null || existente.getCategoria().isBlank()) {
+					existente.setCategoria(semilla.getCategoria());
+				}
+				registro = tipos.guardar(existente);
+			} else {
+				registro = tipos.guardar(semilla);
+			}
+			tiposPorNombre.put(registro.getNombre(), registro);
+		}
+
+		// D5: PRACTICAS_LABORALES stops being seeded and is deactivated. The row is
+		// kept (FK + matrix rows intact); only active tipos are listed afterwards.
+		int desactivados = jdbc.update("UPDATE tipos_contrato SET activo = 0 "
+				+ "WHERE (codigo = 'PRACTICAS_LABORALES' OR nombre = 'PRACTICAS_LABORALES') AND activo = 1");
+		if (desactivados > 0) {
+			log.info("InicializadorCatalogosPrestaciones: soft-drop {} tipo(s) PRACTICAS_LABORALES",
+					desactivados);
+		}
+		return tiposPorNombre;
+	}
+
 	private void sembrarMatriz(Map<String, TipoContrato> tiposPorNombre,
 			Map<String, Prestacion> prestacionesPorNombre) {
 		List<String> laboral = List.of(
@@ -151,12 +196,14 @@ public class InicializadorCatalogosPrestaciones implements ApplicationRunner {
 		List<String> aprendizaje = List.of(
 				"Salud (Aprendizaje)", "ARL (Aprendizaje)");
 
-		sembrarMatrizPara(tiposPorNombre.get("TERMINO_INDEFINIDO"), laboral, prestacionesPorNombre);
-		sembrarMatrizPara(tiposPorNombre.get("TERMINO_FIJO"), laboral, prestacionesPorNombre);
-		sembrarMatrizPara(tiposPorNombre.get("OBRA_LABOR"), laboral, prestacionesPorNombre);
+		sembrarMatrizPara(tiposPorNombre.get("LABORAL_INDEFINIDO"), laboral, prestacionesPorNombre);
+		sembrarMatrizPara(tiposPorNombre.get("LABORAL_FIJO"), laboral, prestacionesPorNombre);
+		sembrarMatrizPara(tiposPorNombre.get("LABORAL_OBRA"), laboral, prestacionesPorNombre);
+		// Q2: LABORAL_OCASIONAL gets the full laboral matrix.
+		sembrarMatrizPara(tiposPorNombre.get("LABORAL_OCASIONAL"), laboral, prestacionesPorNombre);
 		sembrarMatrizPara(tiposPorNombre.get("PRESTACION_SERVICIOS"), prestacionServicios, prestacionesPorNombre);
+		// D5: PRACTICAS_LABORALES no longer seeded; its matrix rows stay attached.
 		sembrarMatrizPara(tiposPorNombre.get("APRENDIZAJE"), aprendizaje, prestacionesPorNombre);
-		sembrarMatrizPara(tiposPorNombre.get("PRACTICAS_LABORALES"), aprendizaje, prestacionesPorNombre);
 	}
 
 	private void sembrarMatrizPara(TipoContrato tipo, List<String> nombresPrestaciones,
@@ -178,15 +225,24 @@ public class InicializadorCatalogosPrestaciones implements ApplicationRunner {
 		}
 	}
 
+	/**
+	 * Pre-PR1 (and pre-codigo-backfill) rows were keyed by legacy {@code nombre}.
+	 * D4: the seed renames them in place keyed by codigo, but must still find them.
+	 */
+	private static final Map<String, String> LEGACY_NOMBRES_POR_CODIGO = Map.of(
+			"LABORAL_INDEFINIDO", "TERMINO_INDEFINIDO",
+			"LABORAL_FIJO", "TERMINO_FIJO",
+			"LABORAL_OBRA", "OBRA_LABOR");
+
 	private static List<TipoContrato> datosTipos() {
 		return List.of(
-				tipo("TERMINO_INDEFINIDO", "Contrato laboral a término indefinido", "LABORAL_INDEFINIDO", "LABORAL"),
-				tipo("TERMINO_FIJO", "Contrato laboral a término fijo", "LABORAL_FIJO", "LABORAL"),
-				tipo("OBRA_LABOR", "Contrato por obra o labor determinada", "LABORAL_OBRA", "LABORAL"),
+				tipo("LABORAL_INDEFINIDO", "Contrato laboral a término indefinido", "LABORAL_INDEFINIDO", "LABORAL"),
+				tipo("LABORAL_FIJO", "Contrato laboral a término fijo", "LABORAL_FIJO", "LABORAL"),
+				tipo("LABORAL_OBRA", "Contrato por obra o labor determinada", "LABORAL_OBRA", "LABORAL"),
+				tipo("LABORAL_OCASIONAL", "Contrato ocasional de corta duración", "LABORAL_OCASIONAL", "LABORAL"),
 				tipo("PRESTACION_SERVICIOS", "Contrato de prestación de servicios", "PRESTACION_SERVICIOS",
 						"PRESTACION_SERVICIOS"),
-				tipo("APRENDIZAJE", "Contrato de aprendizaje (SENA)", "APRENDIZAJE", "APRENDIZAJE"),
-				tipo("PRACTICAS_LABORALES", "Prácticas laborales / pasantía", "PRACTICAS_LABORALES", "APRENDIZAJE"));
+				tipo("APRENDIZAJE", "Contrato de aprendizaje (SENA)", "APRENDIZAJE", "APRENDIZAJE"));
 	}
 
 	private static TipoContrato tipo(String nombre, String descripcion, String codigo, String categoria) {

@@ -39,7 +39,15 @@ class CatalogoSeedTest {
 	void seedPobladaConConteosEsperados() {
 		inicializador.run(null);
 
-		assertEquals(6, tipos.listar().size(), "Deben existir 6 tipos de contrato");
+		// R4: exactly 6 renamed tipos (PRACTICAS_LABORALES is soft-dropped: not
+		// listed, kept only for existing rows).
+		assertEquals(6, tipos.listar().size(), "Deben existir 6 tipos de contrato (renombrados)");
+		for (String nombre : List.of("LABORAL_FIJO", "LABORAL_INDEFINIDO", "LABORAL_OBRA",
+				"LABORAL_OCASIONAL", "PRESTACION_SERVICIOS", "APRENDIZAJE")) {
+			assertTrue(tipos.porNombre(nombre).isPresent(), "Debe existir el tipo " + nombre);
+		}
+		assertTrue(tipos.porNombre("TERMINO_FIJO").isEmpty(),
+				"El nombre legacy TERMINO_FIJO no debe seguir sembrado (renombrado en sitio)");
 		assertEquals(17, prestaciones.listar().size(), "Deben existir 17 prestaciones");
 		assertTrue(parametros.existeAnio(2026), "Debe existir el parámetro legal 2026");
 	}
@@ -64,7 +72,7 @@ class CatalogoSeedTest {
 	void matrizLaboralIncluyePrestacionesSociales() {
 		inicializador.run(null);
 
-		TipoContrato terminoFijo = tipos.porNombre("TERMINO_FIJO").orElseThrow();
+		TipoContrato terminoFijo = tipos.porNombre("LABORAL_FIJO").orElseThrow();
 		List<Prestacion> prestacionesTipo = prestaciones.listarPorTipoContrato(terminoFijo.getId());
 
 		assertTrue(prestacionesTipo.stream().anyMatch(p -> p.getNombre().equals("Prima de Servicios")));

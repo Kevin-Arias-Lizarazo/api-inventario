@@ -302,4 +302,12 @@ public final class Especificaciones<T> {
 		}
 		return p;
 	}
+
+	/**
+	 * Specification that only returns active records ({@code activo = true}).
+	 * Used for entities that support soft-deletion, e.g. TipoContrato (D5).
+	 */
+	public static <E> Specification<E> activa() {
+		return (root, query, cb) -> cb.equal(root.get("activo"), true);
+	}
 }

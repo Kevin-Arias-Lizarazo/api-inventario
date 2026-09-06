@@ -6,7 +6,11 @@ import { useLista, useListaPaginada, useDebounce } from '../hooks';
 import Modal from '../components/Modal';
 import { Tabla, Microsofto, Badge, Paginacion } from '../components/ui';
 
-const CATEGORIA_APRENDIZAJE = new Set(['APRENDIZAJE', 'PRACTICAS_LABORALES']);
+// R5: the type's categoria column drives esAprendizaje; the legacy name set is
+// only a fallback for pre-codigo rows whose categoria is null (mirrors the
+// backend's categoriaDe()).
+const CATEGORIA_APRENDIZAJE = 'APRENDIZAJE';
+const NOMBRES_APRENDIZAJE = new Set(['APRENDIZAJE', 'PRACTICAS_LABORALES']);
 
 const inicial = () => ({
   empleadoId: null,
@@ -82,7 +86,10 @@ export default function Contratos() {
   const [prestacionesCargando, setPrestacionesCargando] = useState(false);
 
   const tipoSeleccionado = tiposContrato.find((t) => t.id === form.tipoContratoId);
-  const esAprendizaje = tipoSeleccionado && CATEGORIA_APRENDIZAJE.has(tipoSeleccionado.nombre);
+  const esAprendizaje =
+    tipoSeleccionado &&
+    (tipoSeleccionado.categoria === CATEGORIA_APRENDIZAJE ||
+      NOMBRES_APRENDIZAJE.has(tipoSeleccionado.nombre));
 
   function abrirNuevo() {
     setEditando(null);
