@@ -92,4 +92,15 @@ public class TipoContratoPersistenciaJpa implements TipoContratoPersistencia {
 		}
 		return consulta.existsByNombreIgnoreCaseAndIdNot(nombre, excluirId);
 	}
+
+	@Override
+	public boolean existeCodigo(String codigo, Long excluirId) {
+		if (codigo == null) {
+			return false;
+		}
+		if (excluirId == null) {
+			return consulta.existsByCodigoIgnoreCase(codigo);
+		}
+		return consulta.existsByCodigoIgnoreCaseAndIdNot(codigo, excluirId);
+	}
 }

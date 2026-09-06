@@ -6,6 +6,8 @@ public final class TipoContrato {
 	private String nombre;
 	private String descripcion;
 	private Boolean activo;
+	private String codigo;
+	private String categoria;
 
 	public TipoContrato() {
 	}
@@ -46,5 +48,21 @@ public final class TipoContrato {
 
 	public void setActivo(Boolean activo) {
 		this.activo = activo;
+	}
+
+	public String getCodigo() {
+		return codigo;
+	}
+
+	public void setCodigo(String codigo) {
+		this.codigo = codigo;
+	}
+
+	public String getCategoria() {
+		return categoria;
+	}
+
+	public void setCategoria(String categoria) {
+		this.categoria = categoria;
 	}
 }

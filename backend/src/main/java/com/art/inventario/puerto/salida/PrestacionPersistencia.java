@@ -23,5 +23,7 @@ public interface PrestacionPersistencia {
 
 	boolean existeNombre(String nombre, Long excluirId);
 
+	boolean existeCodigo(String codigo, Long excluirId);
+
 	List<Prestacion> listarPorTipoContrato(Long tipoContratoId);
 }

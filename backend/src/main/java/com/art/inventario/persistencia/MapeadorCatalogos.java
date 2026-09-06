@@ -38,6 +38,8 @@ public final class MapeadorCatalogos {
 		e.setNombre(t.getNombre());
 		e.setDescripcion(t.getDescripcion());
 		e.setActivo(t.isActivo());
+		e.setCodigo(t.getCodigo());
+		e.setCategoria(t.getCategoria());
 		return e;
 	}
 
@@ -50,6 +52,8 @@ public final class MapeadorCatalogos {
 		t.setNombre(e.getNombre());
 		t.setDescripcion(e.getDescripcion());
 		t.setActivo(e.isActivo());
+		t.setCodigo(e.getCodigo());
+		t.setCategoria(e.getCategoria());
 		return t;
 	}
 
@@ -72,6 +76,11 @@ public final class MapeadorCatalogos {
 		e.setTipo(p.getTipo());
 		e.setObligatoria(p.isObligatoria());
 		e.setActivo(p.isActivo());
+		e.setCodigo(p.getCodigo());
+		e.setCategoria(p.getCategoria());
+		e.setQuienPaga(p.getQuienPaga());
+		e.setPorcentaje(p.getPorcentaje());
+		e.setValorBase(p.getValorBase());
 		return e;
 	}
 
@@ -85,6 +94,11 @@ public final class MapeadorCatalogos {
 		p.setTipo(e.getTipo());
 		p.setObligatoria(e.isObligatoria());
 		p.setActivo(e.isActivo());
+		p.setCodigo(e.getCodigo());
+		p.setCategoria(e.getCategoria());
+		p.setQuienPaga(e.getQuienPaga());
+		p.setPorcentaje(e.getPorcentaje());
+		p.setValorBase(e.getValorBase());
 		return p;
 	}
 
@@ -106,6 +120,9 @@ public final class MapeadorCatalogos {
 		e.setId(r.getId());
 		e.setTipoContrato(tipo);
 		e.setPrestacion(prestacion);
+		e.setAplica(r.getAplicaRaw());
+		e.setObligatoria(r.getObligatoriaRaw());
+		e.setPorcentajeOverride(r.getPorcentajeOverride());
 		return e;
 	}
 
@@ -117,6 +134,9 @@ public final class MapeadorCatalogos {
 		r.setId(e.getId());
 		r.setTipoContratoId(e.getTipoContrato() == null ? null : e.getTipoContrato().getId());
 		r.setPrestacionId(e.getPrestacion() == null ? null : e.getPrestacion().getId());
+		r.setAplica(e.getAplica());
+		r.setObligatoria(e.getObligatoria());
+		r.setPorcentajeOverride(e.getPorcentajeOverride());
 		return r;
 	}
 
@@ -144,6 +164,8 @@ public final class MapeadorCatalogos {
 		e.setPorcentajeCaja(p.getPorcentajeCaja());
 		e.setPorcentajeSena(p.getPorcentajeSena());
 		e.setPorcentajeIcbf(p.getPorcentajeIcbf());
+		e.setUmbralAuxilioTransporteSmmlv(p.getUmbralAuxilioTransporteSmmlv());
+		e.setExencionParafiscalesTrabajadores(p.getExencionParafiscalesTrabajadores());
 		return e;
 	}
 
@@ -162,6 +184,8 @@ public final class MapeadorCatalogos {
 		p.setPorcentajeCaja(e.getPorcentajeCaja());
 		p.setPorcentajeSena(e.getPorcentajeSena());
 		p.setPorcentajeIcbf(e.getPorcentajeIcbf());
+		p.setUmbralAuxilioTransporteSmmlv(e.getUmbralAuxilioTransporteSmmlv());
+		p.setExencionParafiscalesTrabajadores(e.getExencionParafiscalesTrabajadores());
 		return p;
 	}
 

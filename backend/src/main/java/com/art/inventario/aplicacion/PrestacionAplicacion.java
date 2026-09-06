@@ -62,6 +62,8 @@ public class PrestacionAplicacion implements PrestacionCasoDeUso {
 		if (persistencia.existeNombre(prestacion.getNombre(), null)) {
 			throw new DatosInvalidosExcepcion("Ya existe una prestación con ese nombre");
 		}
+		validarCodigo(prestacion, null);
+		validarCamposNuevos(prestacion);
 		Prestacion creado = persistencia.guardar(prestacion);
 		notificador.publicar(CambiosNotificador.RECURSO_PRESTACIONES);
 		return creado;
@@ -75,10 +77,17 @@ public class PrestacionAplicacion implements PrestacionCasoDeUso {
 		if (persistencia.existeNombre(datos.getNombre(), id)) {
 			throw new DatosInvalidosExcepcion("Ya existe una prestación con ese nombre");
 		}
+		validarCodigo(datos, id);
+		validarCamposNuevos(datos);
 		actual.setNombre(datos.getNombre());
 		actual.setTipo(datos.getTipo());
 		actual.setObligatoria(datos.isObligatoria());
 		actual.setActivo(datos.isActivo());
+		actual.setCodigo(datos.getCodigo());
+		actual.setCategoria(datos.getCategoria());
+		actual.setQuienPaga(datos.getQuienPaga());
+		actual.setPorcentaje(datos.getPorcentaje());
+		actual.setValorBase(datos.getValorBase());
 		Prestacion guardado = persistencia.guardar(actual);
 		notificador.publicar(CambiosNotificador.RECURSO_PRESTACIONES);
 		return guardado;
@@ -98,6 +107,41 @@ public class PrestacionAplicacion implements PrestacionCasoDeUso {
 		}
 		if (prestacion.getTipo() == null || !TIPOS.contains(prestacion.getTipo())) {
 			throw new DatosInvalidosExcepcion("Tipo de prestación inválido");
+		}
+	}
+
+	private void validarCodigo(Prestacion prestacion, Long excluirId) {
+		if (prestacion.getCodigo() != null && !prestacion.getCodigo().isBlank()) {
+			if (persistencia.existeCodigo(prestacion.getCodigo(), excluirId)) {
+				throw new DatosInvalidosExcepcion("Ya existe una prestación con ese código");
+			}
+		}
+	}
+
+	private static final Set<String> CATEGORIAS_VALIDAS = new HashSet<>(Arrays.asList(
+			Prestacion.CAT_PRESTACION, Prestacion.CAT_SEGURIDAD_SOCIAL, Prestacion.CAT_PARAFISCAL));
+
+	private static final Set<String> QUIEN_PAGA_VALIDOS = new HashSet<>(Arrays.asList(
+			Prestacion.PAGA_EMPLEADOR, Prestacion.PAGA_TRABAJADOR, Prestacion.PAGA_CONTRATISTA));
+
+	private void validarCamposNuevos(Prestacion prestacion) {
+		if (prestacion.getCategoria() != null && !prestacion.getCategoria().isBlank()) {
+			if (!CATEGORIAS_VALIDAS.contains(prestacion.getCategoria())) {
+				throw new DatosInvalidosExcepcion(
+						"Categoría inválida. Valores permitidos: PRESTACION, SEGURIDAD_SOCIAL, PARAFISCAL");
+			}
+		}
+		if (prestacion.getQuienPaga() != null && !prestacion.getQuienPaga().isBlank()) {
+			if (!QUIEN_PAGA_VALIDOS.contains(prestacion.getQuienPaga())) {
+				throw new DatosInvalidosExcepcion(
+						"Quién paga inválido. Valores permitidos: EMPLEADOR, TRABAJADOR, CONTRATISTA");
+			}
+		}
+		if (prestacion.getPorcentaje() != null && prestacion.getPorcentaje().signum() < 0) {
+			throw new DatosInvalidosExcepcion("El porcentaje no puede ser negativo");
+		}
+		if (prestacion.getValorBase() != null && prestacion.getValorBase().signum() < 0) {
+			throw new DatosInvalidosExcepcion("El valor base no puede ser negativo");
 		}
 	}
 }

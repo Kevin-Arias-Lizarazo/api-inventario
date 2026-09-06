@@ -14,6 +14,8 @@ public final class ParametroLegal {
 	private BigDecimal porcentajeCaja;
 	private BigDecimal porcentajeSena;
 	private BigDecimal porcentajeIcbf;
+	private BigDecimal umbralAuxilioTransporteSmmlv;
+	private Boolean exencionParafiscalesTrabajadores;
 
 	public Long getId() {
 		return id;
@@ -93,5 +95,21 @@ public final class ParametroLegal {
 
 	public void setPorcentajeIcbf(BigDecimal porcentajeIcbf) {
 		this.porcentajeIcbf = porcentajeIcbf;
+	}
+
+	public BigDecimal getUmbralAuxilioTransporteSmmlv() {
+		return umbralAuxilioTransporteSmmlv;
+	}
+
+	public void setUmbralAuxilioTransporteSmmlv(BigDecimal umbralAuxilioTransporteSmmlv) {
+		this.umbralAuxilioTransporteSmmlv = umbralAuxilioTransporteSmmlv;
+	}
+
+	public Boolean getExencionParafiscalesTrabajadores() {
+		return exencionParafiscalesTrabajadores;
+	}
+
+	public void setExencionParafiscalesTrabajadores(Boolean exencionParafiscalesTrabajadores) {
+		this.exencionParafiscalesTrabajadores = exencionParafiscalesTrabajadores;
 	}
 }

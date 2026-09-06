@@ -22,6 +22,10 @@ public class EntidadTipoContrato {
 
 	private boolean activo;
 
+	private String codigo;
+
+	private String categoria;
+
 	public Long getId() {
 		return id;
 	}
@@ -52,5 +56,21 @@ public class EntidadTipoContrato {
 
 	public void setActivo(boolean activo) {
 		this.activo = activo;
+	}
+
+	public String getCodigo() {
+		return codigo;
+	}
+
+	public void setCodigo(String codigo) {
+		this.codigo = codigo;
+	}
+
+	public String getCategoria() {
+		return categoria;
+	}
+
+	public void setCategoria(String categoria) {
+		this.categoria = categoria;
 	}
 }

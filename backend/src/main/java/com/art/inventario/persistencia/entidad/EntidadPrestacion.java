@@ -1,5 +1,7 @@
 package com.art.inventario.persistencia.entidad;
 
+import java.math.BigDecimal;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -23,6 +25,16 @@ public class EntidadPrestacion {
 	private boolean obligatoria;
 
 	private boolean activo;
+
+	private String codigo;
+
+	private String categoria;
+
+	private String quienPaga;
+
+	private BigDecimal porcentaje;
+
+	private BigDecimal valorBase;
 
 	public Long getId() {
 		return id;
@@ -62,5 +74,45 @@ public class EntidadPrestacion {
 
 	public void setActivo(boolean activo) {
 		this.activo = activo;
+	}
+
+	public String getCodigo() {
+		return codigo;
+	}
+
+	public void setCodigo(String codigo) {
+		this.codigo = codigo;
+	}
+
+	public String getCategoria() {
+		return categoria;
+	}
+
+	public void setCategoria(String categoria) {
+		this.categoria = categoria;
+	}
+
+	public String getQuienPaga() {
+		return quienPaga;
+	}
+
+	public void setQuienPaga(String quienPaga) {
+		this.quienPaga = quienPaga;
+	}
+
+	public BigDecimal getPorcentaje() {
+		return porcentaje;
+	}
+
+	public void setPorcentaje(BigDecimal porcentaje) {
+		this.porcentaje = porcentaje;
+	}
+
+	public BigDecimal getValorBase() {
+		return valorBase;
+	}
+
+	public void setValorBase(BigDecimal valorBase) {
+		this.valorBase = valorBase;
 	}
 }

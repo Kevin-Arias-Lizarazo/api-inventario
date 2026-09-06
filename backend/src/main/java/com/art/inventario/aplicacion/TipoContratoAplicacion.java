@@ -51,6 +51,8 @@ public class TipoContratoAplicacion implements TipoContratoCasoDeUso {
 		if (persistencia.existeNombre(tipoContrato.getNombre(), null)) {
 			throw new DatosInvalidosExcepcion("Ya existe un tipo de contrato con ese nombre");
 		}
+		validarCodigo(tipoContrato, null);
+		validarCategoria(tipoContrato);
 		if (tipoContrato.getDescripcion() == null) {
 			tipoContrato.setDescripcion("");
 		}
@@ -67,9 +69,13 @@ public class TipoContratoAplicacion implements TipoContratoCasoDeUso {
 		if (persistencia.existeNombre(datos.getNombre(), id)) {
 			throw new DatosInvalidosExcepcion("Ya existe un tipo de contrato con ese nombre");
 		}
+		validarCodigo(datos, id);
+		validarCategoria(datos);
 		actual.setNombre(datos.getNombre());
 		actual.setDescripcion(datos.getDescripcion());
 		actual.setActivo(datos.isActivo());
+		actual.setCodigo(datos.getCodigo());
+		actual.setCategoria(datos.getCategoria());
 		TipoContrato guardado = persistencia.guardar(actual);
 		notificador.publicar(CambiosNotificador.RECURSO_TIPOS_CONTRATO);
 		return guardado;
@@ -89,6 +95,26 @@ public class TipoContratoAplicacion implements TipoContratoCasoDeUso {
 	private void validarNombre(TipoContrato tipoContrato) {
 		if (tipoContrato.getNombre() == null || tipoContrato.getNombre().isBlank()) {
 			throw new DatosInvalidosExcepcion("El nombre es obligatorio");
+		}
+	}
+
+	private void validarCodigo(TipoContrato tipoContrato, Long excluirId) {
+		if (tipoContrato.getCodigo() != null && !tipoContrato.getCodigo().isBlank()) {
+			if (persistencia.existeCodigo(tipoContrato.getCodigo(), excluirId)) {
+				throw new DatosInvalidosExcepcion("Ya existe un tipo de contrato con ese código");
+			}
+		}
+	}
+
+	private static final java.util.Set<String> CATEGORIAS_VALIDAS = java.util.Set.of(
+			"LABORAL", "PRESTACION_SERVICIOS", "APRENDIZAJE");
+
+	private void validarCategoria(TipoContrato tipoContrato) {
+		if (tipoContrato.getCategoria() != null && !tipoContrato.getCategoria().isBlank()) {
+			if (!CATEGORIAS_VALIDAS.contains(tipoContrato.getCategoria())) {
+				throw new DatosInvalidosExcepcion(
+						"Categoría inválida. Valores permitidos: LABORAL, PRESTACION_SERVICIOS, APRENDIZAJE");
+			}
 		}
 	}
 }

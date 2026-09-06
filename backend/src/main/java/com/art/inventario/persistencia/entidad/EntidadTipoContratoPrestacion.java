@@ -1,5 +1,7 @@
 package com.art.inventario.persistencia.entidad;
 
+import java.math.BigDecimal;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -24,6 +26,12 @@ public class EntidadTipoContratoPrestacion {
 	@JoinColumn(name = "prestacion_id")
 	private EntidadPrestacion prestacion;
 
+	private Boolean aplica;
+
+	private Boolean obligatoria;
+
+	private BigDecimal porcentajeOverride;
+
 	public Long getId() {
 		return id;
 	}
@@ -46,5 +54,29 @@ public class EntidadTipoContratoPrestacion {
 
 	public void setPrestacion(EntidadPrestacion prestacion) {
 		this.prestacion = prestacion;
+	}
+
+	public Boolean getAplica() {
+		return aplica;
+	}
+
+	public void setAplica(Boolean aplica) {
+		this.aplica = aplica;
+	}
+
+	public Boolean getObligatoria() {
+		return obligatoria;
+	}
+
+	public void setObligatoria(Boolean obligatoria) {
+		this.obligatoria = obligatoria;
+	}
+
+	public BigDecimal getPorcentajeOverride() {
+		return porcentajeOverride;
+	}
+
+	public void setPorcentajeOverride(BigDecimal porcentajeOverride) {
+		this.porcentajeOverride = porcentajeOverride;
 	}
 }

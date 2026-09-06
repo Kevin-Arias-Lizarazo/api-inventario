@@ -96,6 +96,17 @@ public class PrestacionPersistenciaJpa implements PrestacionPersistencia {
 	}
 
 	@Override
+	public boolean existeCodigo(String codigo, Long excluirId) {
+		if (codigo == null) {
+			return false;
+		}
+		if (excluirId == null) {
+			return consulta.existsByCodigoIgnoreCase(codigo);
+		}
+		return consulta.existsByCodigoIgnoreCaseAndIdNot(codigo, excluirId);
+	}
+
+	@Override
 	public List<Prestacion> listarPorTipoContrato(Long tipoContratoId) {
 		return MapeadorCatalogos.aDominioPrestaciones(consulta.findByTipoContratoId(tipoContratoId));
 	}

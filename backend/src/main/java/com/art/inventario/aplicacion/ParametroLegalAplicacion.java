@@ -59,6 +59,8 @@ public class ParametroLegalAplicacion implements ParametroLegalCasoDeUso {
 		actual.setPorcentajeCaja(datos.getPorcentajeCaja());
 		actual.setPorcentajeSena(datos.getPorcentajeSena());
 		actual.setPorcentajeIcbf(datos.getPorcentajeIcbf());
+		actual.setUmbralAuxilioTransporteSmmlv(datos.getUmbralAuxilioTransporteSmmlv());
+		actual.setExencionParafiscalesTrabajadores(datos.getExencionParafiscalesTrabajadores());
 		ParametroLegal guardado = persistencia.guardar(actual);
 		notificador.publicar(CambiosNotificador.RECURSO_PARAMETROS_LEGALES);
 		return guardado;
@@ -82,6 +84,10 @@ public class ParametroLegalAplicacion implements ParametroLegalCasoDeUso {
 		}
 		if (parametro.getSmlmv() == null || parametro.getSmlmv().signum() <= 0) {
 			throw new DatosInvalidosExcepcion("El SMLMV es obligatorio y debe ser mayor a cero");
+		}
+		if (parametro.getUmbralAuxilioTransporteSmmlv() != null
+				&& parametro.getUmbralAuxilioTransporteSmmlv().signum() < 0) {
+			throw new DatosInvalidosExcepcion("El umbral de auxilio de transporte no puede ser negativo");
 		}
 	}
 }

@@ -22,4 +22,6 @@ public interface TipoContratoPersistencia {
 	void eliminar(Long id);
 
 	boolean existeNombre(String nombre, Long excluirId);
+
+	boolean existeCodigo(String codigo, Long excluirId);
 }

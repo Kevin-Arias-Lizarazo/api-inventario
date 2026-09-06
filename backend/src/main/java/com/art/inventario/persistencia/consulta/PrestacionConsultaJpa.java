@@ -19,6 +19,10 @@ public interface PrestacionConsultaJpa extends JpaRepository<EntidadPrestacion, 
 
 	boolean existsByNombreIgnoreCaseAndIdNot(String nombre, Long excluirId);
 
+	boolean existsByCodigoIgnoreCase(String codigo);
+
+	boolean existsByCodigoIgnoreCaseAndIdNot(String codigo, Long excluirId);
+
 	@Query("select p from EntidadPrestacion p join EntidadTipoContratoPrestacion m on m.prestacion.id = p.id "
 			+ "where m.tipoContrato.id = :tipoContratoId")
 	List<EntidadPrestacion> findByTipoContratoId(@Param("tipoContratoId") Long tipoContratoId);

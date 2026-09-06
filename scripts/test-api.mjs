@@ -1384,6 +1384,66 @@ async function main() {
   const lot15 = await lotPost([]);
   ok("lote 15: lista vacía -> 400", lot15.status === 400, `status=${lot15.status} ${JSON.stringify(lot15.data)}`);
 
+  // ===== PR1 (fase-a1-catalogos-configurables): round-trip de columnas nuevas =====
+  const preId = runId;
+  const preNuevo = {
+    nombre: `Prestación PR1 ${preId}`,
+    tipo: "LABORAL",
+    obligatoria: true,
+    activo: true,
+    codigo: `PRE_PR1_${preId}`,
+    categoria: "PRESTACION",
+    quienPaga: "EMPLEADOR",
+    porcentaje: 12.34,
+    valorBase: 45000,
+  };
+  const preCreada = await request("/api/prestaciones", { method: "POST", body: preNuevo });
+  ok(
+    "PR1 POST prestacion con columnas nuevas (201)",
+    preCreada.status === 201 &&
+      preCreada.data.codigo === preNuevo.codigo &&
+      preCreada.data.categoria === preNuevo.categoria &&
+      preCreada.data.quienPaga === preNuevo.quienPaga &&
+      Number(preCreada.data.porcentaje) === preNuevo.porcentaje &&
+      Number(preCreada.data.valorBase) === preNuevo.valorBase,
+    `status=${preCreada.status} ${JSON.stringify(preCreada.data)}`
+  );
+  ok("PR1 POST prestacion conserva campo legacy tipo", preCreada.data.tipo === "LABORAL", `tipo=${preCreada.data.tipo}`);
+
+  const preObtenida = await request(`/api/prestaciones/${preCreada.data.id}`);
+  ok(
+    "PR1 GET prestacion devuelve columnas nuevas intactas",
+    preObtenida.status === 200 &&
+      preObtenida.data.codigo === preNuevo.codigo &&
+      preObtenida.data.categoria === preNuevo.categoria &&
+      preObtenida.data.quienPaga === preNuevo.quienPaga &&
+      Number(preObtenida.data.porcentaje) === preNuevo.porcentaje &&
+      Number(preObtenida.data.valorBase) === preNuevo.valorBase &&
+      preObtenida.data.tipo === "LABORAL",
+    `status=${preObtenida.status} ${JSON.stringify(preObtenida.data)}`
+  );
+
+  const preLegacy = await request("/api/prestaciones", {
+    method: "POST",
+    body: { nombre: `Prestación legacy ${preId}`, tipo: "PRESTACION_SERVICIOS", obligatoria: false, activo: true },
+  });
+  ok(
+    "PR1 payload legacy sin columnas nuevas aceptado (201)",
+    preLegacy.status === 201 &&
+      preLegacy.data.codigo == null &&
+      preLegacy.data.categoria == null &&
+      preLegacy.data.quienPaga == null &&
+      preLegacy.data.porcentaje == null &&
+      preLegacy.data.valorBase == null,
+    `status=${preLegacy.status} ${JSON.stringify(preLegacy.data)}`
+  );
+
+  const preDup = await request("/api/prestaciones", { method: "POST", body: preNuevo });
+  ok("PR1 rechaza codigo duplicado de prestacion (400)", preDup.status === 400, `status=${preDup.status}`);
+
+  await request(`/api/prestaciones/${preCreada.data.id}`, { method: "DELETE" });
+  await request(`/api/prestaciones/${preLegacy.data.id}`, { method: "DELETE" });
+
   console.log(`\nResumen: ${pasos} pasos, ${fallos} fallos`);
   process.exit(fallos === 0 ? 0 : 1);
 }

@@ -15,4 +15,8 @@ public interface TipoContratoConsultaJpa extends JpaRepository<EntidadTipoContra
 	boolean existsByNombreIgnoreCaseAndIdNot(String nombre, Long excluirId);
 
 	boolean existsByNombreIgnoreCase(String nombre);
+
+	boolean existsByCodigoIgnoreCase(String codigo);
+
+	boolean existsByCodigoIgnoreCaseAndIdNot(String codigo, Long excluirId);
 }
