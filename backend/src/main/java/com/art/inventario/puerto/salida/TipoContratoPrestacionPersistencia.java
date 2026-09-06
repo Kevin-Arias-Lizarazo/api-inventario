@@ -18,7 +18,13 @@ public interface TipoContratoPrestacionPersistencia {
 	 */
 	List<LineaMatriz> listarPorTipoConDetalle(Long tipoContratoId);
 
+	TipoContratoPrestacion obtener(Long id);
+
 	TipoContratoPrestacion guardar(TipoContratoPrestacion relacion);
 
+	void eliminar(Long id);
+
 	void eliminarPorTipoContrato(Long tipoContratoId);
+
+	boolean existsByTipoContratoIdAndPrestacionId(Long tipoContratoId, Long prestacionId);
 }

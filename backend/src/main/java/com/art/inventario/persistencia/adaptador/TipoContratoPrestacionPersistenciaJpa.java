@@ -47,6 +47,24 @@ public class TipoContratoPrestacionPersistenciaJpa implements TipoContratoPresta
 	}
 
 	@Override
+	public TipoContratoPrestacion obtener(Long id) {
+		return MapeadorCatalogos.aDominio(consulta.findById(id)
+				.orElseThrow(() -> new NoEncontradoExcepcion("Relación de matriz no encontrada")));
+	}
+
+	@Override
+	@Transactional
+	public void eliminar(Long id) {
+		obtener(id);
+		consulta.deleteById(id);
+	}
+
+	@Override
+	public boolean existsByTipoContratoIdAndPrestacionId(Long tipoContratoId, Long prestacionId) {
+		return consulta.existsByTipoContratoIdAndPrestacionId(tipoContratoId, prestacionId);
+	}
+
+	@Override
 	@Transactional
 	public TipoContratoPrestacion guardar(TipoContratoPrestacion relacion) {
 		EntidadTipoContrato tipo = tipoContratoConsulta.findById(relacion.getTipoContratoId())

@@ -16,6 +16,8 @@ public interface TipoContratoPrestacionConsultaJpa extends JpaRepository<Entidad
 
 	Optional<EntidadTipoContratoPrestacion> findByTipoContratoIdAndPrestacionId(Long tipoContratoId, Long prestacionId);
 
+	boolean existsByTipoContratoIdAndPrestacionId(Long tipoContratoId, Long prestacionId);
+
 	@Modifying
 	@Query("delete from EntidadTipoContratoPrestacion m where m.tipoContrato.id = :tipoContratoId")
 	void eliminarPorTipoContrato(@Param("tipoContratoId") Long tipoContratoId);

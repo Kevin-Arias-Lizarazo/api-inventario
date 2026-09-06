@@ -25,6 +25,7 @@ import CuentasPorPagar from './pages/CuentasPorPagar';
 import Proveedores from './pages/Proveedores';
 import Reportes from './pages/Reportes';
 import Mantenimiento from './pages/Mantenimiento';
+import CatalogosAdmin from './pages/CatalogosAdmin';
 import Usuarios from './pages/Usuarios';
 import Auditoria from './pages/Auditoria';
 import MiCuenta from './pages/MiCuenta';
@@ -77,6 +78,7 @@ export default function App() {
         {esAdmin && (
           <>
             <Route path="/admin/usuarios" element={<Usuarios />} />
+            <Route path="/admin/catalogos" element={<CatalogosAdmin />} />
             <Route path="/admin/auditoria" element={<Auditoria />} />
             <Route path="/admin/mantenimiento" element={<Mantenimiento />} />
             <Route path="/admin/reportes" element={<Reportes />} />

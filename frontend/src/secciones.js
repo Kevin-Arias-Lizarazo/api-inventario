@@ -49,9 +49,10 @@ export const NAV_ADMIN = {
   to: '/admin/usuarios',
   label: 'Administración',
   prefijo: '/admin',
-  descripcion: 'Usuarios, auditoría y reportes',
+  descripcion: 'Usuarios, catálogos, auditoría y reportes',
   items: [
     { to: '/admin/usuarios', label: 'Usuarios', end: true },
+    { to: '/admin/catalogos', label: 'Catálogos' },
     { to: '/admin/auditoria', label: 'Auditoría' },
     { to: '/admin/mantenimiento', label: 'Mantenimiento' },
     { to: '/admin/reportes', label: 'Reportes' },

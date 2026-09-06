@@ -108,5 +108,86 @@ await del(`/api/empleados/${e.id}`);
 const empElim = await get(`/api/empleados/${e.id}`).catch(() => null);
 ok('DELETE empleado', empElim === null);
 
+// ===== Matriz de prestaciones (PR4 / R10): CRUD admin + gate 403 =====
+const matrizInicial = await get('/api/matriz-prestaciones');
+ok('GET matriz (admin, seed poblada)', Array.isArray(matrizInicial) && matrizInicial.length > 0);
+
+const tipoMatriz = await post('/api/tipos-contrato', { nombre: 'Matriz E2E ' + runId, descripcion: '', activo: true });
+const prestMatriz = await post('/api/prestaciones', { nombre: 'Prestacion E2E ' + runId, tipo: 'LABORAL', obligatoria: true, activo: true });
+
+const fila = await post('/api/matriz-prestaciones', {
+  tipoContratoId: tipoMatriz.id,
+  prestacionId: prestMatriz.id,
+  aplica: true,
+  obligatoria: false,
+  porcentajeOverride: 2.5,
+});
+ok('POST matriz (admin)',
+  fila && fila.id > 0 && fila.aplica === true && fila.obligatoria === false && Number(fila.porcentajeOverride) === 2.5,
+  `fila=${JSON.stringify(fila)}`);
+
+const filaAct = await put(`/api/matriz-prestaciones/${fila.id}`, {
+  tipoContratoId: tipoMatriz.id,
+  prestacionId: prestMatriz.id,
+  aplica: false,
+  obligatoria: true,
+  porcentajeOverride: null,
+});
+ok('PUT matriz (admin)',
+  filaAct.aplica === false && filaAct.obligatoria === true && filaAct.porcentajeOverride === null,
+  `filaAct=${JSON.stringify(filaAct)}`);
+
+const filtroMatriz = await get(`/api/matriz-prestaciones?tipoContratoId=${tipoMatriz.id}`);
+ok('GET matriz por tipoContratoId', Array.isArray(filtroMatriz) && filtroMatriz.some((r) => r.id === fila.id));
+
+await del(`/api/matriz-prestaciones/${fila.id}`);
+const trasDelete = await get(`/api/matriz-prestaciones?tipoContratoId=${tipoMatriz.id}`);
+ok('DELETE matriz + GET confirma ausencia', Array.isArray(trasDelete) && !trasDelete.some((r) => r.id === fila.id));
+
+await del(`/api/prestaciones/${prestMatriz.id}`);
+await del(`/api/tipos-contrato/${tipoMatriz.id}`);
+
+// Gate de roles (R10): USUARIO/LECTOR writes -> 403; GET queda disponible.
+const uMatriz = await post('/api/usuarios', { username: 'mu' + runId, contrasena: 'Operador123', nivel: 'USUARIO' });
+const lMatriz = await post('/api/usuarios', { username: 'ml' + runId, contrasena: 'Lector12345', nivel: 'LECTOR' });
+
+async function sesionToken(username, password) {
+  const res = await fetchReal(BASE + '/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  const d = await res.json();
+  return d.accessToken;
+}
+async function csrfDe(token) {
+  const res = await fetchReal(BASE + '/api/auth/csrf', { headers: { Authorization: 'Bearer ' + token } });
+  return (await res.json()).token;
+}
+async function matrizComo(token, method, body) {
+  const headers = { Authorization: 'Bearer ' + token };
+  let payload;
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    headers['X-XSRF-TOKEN'] = await csrfDe(token);
+    payload = JSON.stringify(body);
+  }
+  const res = await fetchReal(BASE + '/api/matriz-prestaciones', { method, headers, body: payload });
+  return res.status;
+}
+
+const tokenU = await sesionToken('mu' + runId, 'Operador123');
+ok('USUARIO POST matriz -> 403 (R10)',
+  (await matrizComo(tokenU, 'POST', { tipoContratoId: tipoMatriz.id, prestacionId: prestMatriz.id })) === 403);
+ok('USUARIO GET matriz -> 200 (R10)', (await matrizComo(tokenU, 'GET')) === 200);
+
+const tokenL = await sesionToken('ml' + runId, 'Lector12345');
+ok('LECTOR POST matriz -> 403 (R10)',
+  (await matrizComo(tokenL, 'POST', { tipoContratoId: tipoMatriz.id, prestacionId: prestMatriz.id })) === 403);
+ok('LECTOR GET matriz -> 200 (R10)', (await matrizComo(tokenL, 'GET')) === 200);
+
+await post(`/api/usuarios/${uMatriz.id}/bloquear`, {});
+await post(`/api/usuarios/${lMatriz.id}/bloquear`, {});
+
 console.log(`\nResumen: ${fallos === 0 ? 'todo OK' : fallos + ' fallos'}`);
 process.exit(fallos === 0 ? 0 : 1);
