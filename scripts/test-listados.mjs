@@ -374,6 +374,122 @@ async function main() {
   ok("legacy facturas orden invalido -> 400",
     (await request("/api/facturas/paginado?orden=noexiste")).status === 400, "");
 
+  // ============================================================
+  // F3.1 (H1/H2 movimientos y devoluciones): rango de fechas
+  // inclusivo, orden fecha desc y ventanas disjuntas en los
+  // historiales por recurso, y rango sobre devoluciones de compra.
+  // ============================================================
+  const movMat = await request("/api/materiales", { method: "POST", body: { nombre: "F3.1 Mat " + runId, unidad: "u", stock: 100 } });
+  const mvm1 = await request(`/api/materiales/${movMat.data.id}/movimientos`, { method: "POST", body: { tipo: "INGRESO", cantidad: 1, fecha: "2026-07-02", observacion: "F3.1 a" } });
+  const mvm2 = await request(`/api/materiales/${movMat.data.id}/movimientos`, { method: "POST", body: { tipo: "INGRESO", cantidad: 2, fecha: "2026-07-15", observacion: "F3.1 b" } });
+  const mvm3 = await request(`/api/materiales/${movMat.data.id}/movimientos`, { method: "POST", body: { tipo: "EGRESO", cantidad: 1, fecha: "2026-08-01", observacion: "F3.1 c" } });
+  ok("F3.1 siembra movimientos",
+    movMat.status === 201 && mvm1.status === 201 && mvm2.status === 201 && mvm3.status === 201,
+    `status=${movMat.status},${mvm1.status},${mvm2.status},${mvm3.status}`);
+  const mvTodo = await request(`/api/materiales/${movMat.data.id}/movimientos/paginado?tamano=100`);
+  ok("F3.1 movimientos recursoId solo los del recurso",
+    mvTodo.status === 200 && mvTodo.data.total === 3,
+    `status=${mvTodo.status} total=${mvTodo.data.total}`);
+  ok("F3.1 movimientos rango invertido -> 400",
+    (await request(`/api/materiales/${movMat.data.id}/movimientos/paginado?fechaDesde=2026-08-01&fechaHasta=2026-07-01`)).status === 400, "");
+  ok("F3.1 movimientos formato invalido -> 400",
+    (await request(`/api/materiales/${movMat.data.id}/movimientos/paginado?fechaDesde=01-07-2026&fechaHasta=2026-08-01`)).status === 400, "");
+  ok("F3.1 movimientos rango inclusivo bordes (02 y 15 de julio)",
+    (await request(`/api/materiales/${movMat.data.id}/movimientos/paginado?fechaDesde=2026-07-02&fechaHasta=2026-07-15&tamano=100`))
+      .data.contenido.length === 2, "");
+  const mvP0 = await request(`/api/materiales/${movMat.data.id}/movimientos/paginado?pagina=0&tamano=2`);
+  const mvP1 = await request(`/api/materiales/${movMat.data.id}/movimientos/paginado?pagina=1&tamano=2`);
+  const fechasMov = [...mvP0.data.contenido, ...mvP1.data.contenido].map((x) => x.fecha);
+  const idsMov = new Set([...mvP0.data.contenido, ...mvP1.data.contenido].map((x) => x.id)).size;
+  ok("F3.1 movimientos orden fecha desc + paginas disjuntas",
+    mvP0.data.contenido.length === 2 && mvP1.data.contenido.length === 1 && idsMov === 3
+      && fechasMov[0] >= fechasMov[1] && fechasMov[1] >= fechasMov[2],
+    `fechas=${fechasMov.join(",")} ids=${idsMov}`);
+
+  const devR = await request(`/api/compras/${compraR.data.id}/devoluciones`, {
+    method: "POST",
+    body: { fecha: "2026-08-26", observacion: "F3.1 dev", lineas: [{ tipo: "MATERIAL", productoId: matR.data.id, cantidad: 2 }] },
+  });
+  ok("F3.1 siembra devolucion de compra", devR.status === 201, `status=${devR.status} det=${JSON.stringify(devR.data)}`);
+  ok("F3.1 devoluciones rango inclusivo + recursoId",
+    (await request(`/api/devoluciones/paginado?fechaDesde=2026-08-26&fechaHasta=2026-08-26&recursoId=${matR.data.id}&tamano=100`))
+      .data.contenido.some((d) => d.id === devR.data.id), "");
+  ok("F3.1 devoluciones rango invertido -> 400",
+    (await request("/api/devoluciones/paginado?fechaDesde=2026-09-01&fechaHasta=2026-08-01")).status === 400, "");
+  ok("F3.1 devoluciones formato invalido -> 400",
+    (await request("/api/devoluciones/paginado?fechaDesde=26-08-2026&fechaHasta=2026-08-26")).status === 400, "");
+
+  // ============================================================
+  // F4: rango de fechas inclusivo en minutas y entregas-epp
+  // (fechaDesde/fechaHasta), y resumen-inasistencias del panel.
+  // RED: minuta/epp con prefijo fallan el rango inclusivo -> 400
+  // esperado tras convertir los adaptadores a rangos reales.
+  // ============================================================
+  ok("F4 minutas rango inclusivo (agosto) incluye minuta del 24",
+    (await request(`/api/minutas/paginado?fechaDesde=2026-08-01&fechaHasta=2026-08-31&empleadoId=${empR.data.id}&tamano=100`))
+      .data.contenido.some((m) => m.id === minR.data.id), "");
+  ok("F4 minutas rango excluye fuera de rango",
+    !(await request(`/api/minutas/paginado?fechaDesde=2026-08-25&fechaHasta=2026-08-31&empleadoId=${empR.data.id}&tamano=100`))
+      .data.contenido.some((m) => m.id === minR.data.id), "");
+  ok("F4 minutas rango invertido -> 400",
+    (await request("/api/minutas/paginado?fechaDesde=2026-09-01&fechaHasta=2026-08-01")).status === 400, "");
+  ok("F4 minutas formato invalido -> 400",
+    (await request("/api/minutas/paginado?fechaDesde=24-08-2026&fechaHasta=2026-08-31")).status === 400, "");
+  ok("F4 entregas-epp rango 20-22 agosto incluye entrega del 21",
+    (await request("/api/entregas-epp/paginado?fechaDesde=2026-08-20&fechaHasta=2026-08-22&tamano=100"))
+      .data.contenido.some((x) => x.id === entregaEppR.data.id), "");
+  ok("F4 entregas-epp rango invertido -> 400",
+    (await request("/api/entregas-epp/paginado?fechaDesde=2026-09-01&fechaHasta=2026-08-01")).status === 400, "");
+  ok("F4 entregas-epp formato invalido -> 400",
+    (await request("/api/entregas-epp/paginado?fechaDesde=21-08-2026&fechaHasta=2026-08-21")).status === 400, "");
+
+  // ===== F4: resumen-inasistencias (panel de minutas) =====
+  const empF4 = await request("/api/empleados", { method: "POST", body: { nombre: "F4 Emp " + runId, cargo: "Oficial" } });
+  const proyF4 = await request("/api/proyectos", { method: "POST", body: { nombre: "F4 Proy " + runId, cliente: "F4 Cli", estado: "ACTIVO" } });
+  const contrF4 = await request("/api/contratos", { method: "POST", body: { empleado: { id: empF4.data.id }, fechaInicio: "2026-07-01" } });
+  const m4a = await request("/api/minutas", { method: "POST", body: { proyecto: { id: proyF4.data.id }, hora: "06:45", fecha: "2026-07-13", empleado: { id: empF4.data.id } } });
+  const m4b = await request("/api/minutas", { method: "POST", body: { proyecto: { id: proyF4.data.id }, hora: "07:00", fecha: "2026-07-27", empleado: { id: empF4.data.id } } });
+  const m4c = await request("/api/minutas", { method: "POST", body: { proyecto: { id: proyF4.data.id }, hora: "07:15", fecha: "2026-09-05", empleado: { id: empF4.data.id } } });
+  const m4otro = await request("/api/minutas", { method: "POST", body: { proyecto: { id: proyF4.data.id }, hora: "07:30", fecha: "2026-07-20", empleado: { id: empR.data.id } } });
+  ok("F4 siembra inasistencias",
+    empF4.status === 201 && proyF4.status === 201 && contrF4.status === 201
+      && [m4a, m4b, m4c, m4otro].every((r) => r.status === 201),
+    `status=${empF4.status},${proyF4.status},${contrF4.status},${m4a.status},${m4b.status},${m4c.status},${m4otro.status}`);
+
+  const res = await request("/api/minutas/resumen-inasistencias?desde=2026-07-01&hasta=2026-08-31");
+  ok("F4 resumen-inasistencias 200 + lista", res.status === 200 && Array.isArray(res.data), `status=${res.status} tipo=${typeof res.data}`);
+  const fila = res.data.find((f) => f.empleadoId === empF4.data.id);
+  ok("F4 fila empF4: 62 dias, 2 con minuta, 60 sin",
+    !!fila && fila.totalConMinuta === 2 && fila.totalSinMinuta === 60,
+    `fila=${JSON.stringify(fila)}`);
+  ok("F4 minuta fuera de rango (5-sep) no cuenta",
+    fila && !fila.diasConMinuta.includes("2026-09-05"), "");
+  const filaOtro = res.data.find((f) => f.empleadoId === empR.data.id);
+  ok("F4 fila empR: 1 con minuta (20-jul) en rango",
+    !!filaOtro && filaOtro.totalConMinuta === 1 && filaOtro.totalSinMinuta === 61,
+    `fila=${JSON.stringify(filaOtro)}`);
+  ok("F4 resumen sin desde -> 400",
+    (await request("/api/minutas/resumen-inasistencias?hasta=2026-08-31")).status === 400, "");
+  ok("F4 resumen hasta<desde -> 400",
+    (await request("/api/minutas/resumen-inasistencias?desde=2026-09-01&hasta=2026-08-01")).status === 400, "");
+  ok("F4 resumen formato invalido -> 400",
+    (await request("/api/minutas/resumen-inasistencias?desde=01-07-2026&hasta=2026-08-31")).status === 400, "");
+  const resEmp = await request(`/api/minutas/resumen-inasistencias?desde=2026-07-01&hasta=2026-08-31&empleadoId=${empF4.data.id}`);
+  ok("F4 resumen por empleadoId filtra a 1 fila",
+    resEmp.status === 200 && resEmp.data.length === 1 && resEmp.data[0].empleadoId === empF4.data.id,
+    `len=${resEmp.data.length}`);
+
+  // limpieza F3.1 / F4 (antes de la limpieza regresión, que depende de estos)
+  await request(`/api/minutas/${m4c.data.id}`, { method: "DELETE" });
+  await request(`/api/minutas/${m4b.data.id}`, { method: "DELETE" });
+  await request(`/api/minutas/${m4a.data.id}`, { method: "DELETE" });
+  await request(`/api/minutas/${m4otro.data.id}`, { method: "DELETE" });
+  await request(`/api/contratos/${contrF4.data.id}`, { method: "DELETE" });
+  await request(`/api/proyectos/${proyF4.data.id}`, { method: "DELETE" });
+  await request(`/api/empleados/${empF4.data.id}`, { method: "DELETE" });
+  await request(`/api/materiales/${movMat.data.id}`, { method: "DELETE" });
+  await request(`/api/devoluciones/${devR.data.id}`, { method: "DELETE" });
+
   // limpieza regresión (por orden inverso de dependencias)
   await request(`/api/asignaciones-herramientas/${asigHerrR.data.id}`, { method: "DELETE" });
   await request(`/api/herramientas/${herrR.data.id}`, { method: "DELETE" });

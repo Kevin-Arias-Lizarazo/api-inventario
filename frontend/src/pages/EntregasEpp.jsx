@@ -24,9 +24,12 @@ export default function EntregasEpp() {
   const { lista: empleados } = useLista('empleados', '/api/empleados?contratados=true');
   const { lista: empleadosFiltro } = useLista('empleados', '/api/empleados');
   const { lista: epps } = useLista(['epp', 'entregas-epp'], '/api/epp');
-  const filtrosIniciales = { fecha: '', empleadoId: '', eppId: '', orden: 'desc' };
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, filtros, setFiltros, setPagina, setTamano, recargar } =
-    useListaPaginada(['entregas-epp', 'epp'], '/api/entregas-epp/filtradas', 30, filtrosIniciales);
+  const filtrosIniciales = { fechaDesde: '', fechaHasta: '', empleadoId: '', eppId: '' };
+  const { lista, cargando, error, pagina, tamano, total, totalPaginas, filtros, setFiltros, setPagina, setTamano, recargar, setOrden, dir, setDir } =
+    useListaPaginada(['entregas-epp', 'epp'], '/api/entregas-epp/paginado', 30, filtrosIniciales, {
+      ordenInicial: 'fecha',
+      dirInicial: 'desc',
+    });
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -130,7 +133,8 @@ export default function EntregasEpp() {
 
       <FilterBar
         campos={[
-          { tipo: 'date', clave: 'fecha', etiqueta: 'Filtrar por día' },
+          { tipo: 'date', clave: 'fechaDesde', etiqueta: 'Desde' },
+          { tipo: 'date', clave: 'fechaHasta', etiqueta: 'Hasta' },
           {
             tipo: 'select',
             clave: 'empleadoId',
@@ -149,20 +153,24 @@ export default function EntregasEpp() {
               ...epps.map((e) => ({ valor: String(e.id), etiqueta: e.nombre })),
             ],
           },
-          {
-            tipo: 'orden',
-            clave: 'orden',
-            etiqueta: 'Orden por fecha',
-            opciones: [
-              { valor: 'desc', etiqueta: 'Más reciente primero' },
-              { valor: 'asc', etiqueta: 'Más antigua primero' },
-            ],
-          },
         ]}
         filtros={filtros}
         onCambio={setFiltros}
-        onLimpiar={() => setFiltros(filtrosIniciales)}
+        onLimpiar={() => {
+          setFiltros(filtrosIniciales);
+          setOrden('fecha');
+          setDir('desc');
+        }}
       />
+      <div className="minuta-filtros" style={{ marginTop: '0.5rem' }}>
+        <select value={dir} onChange={(e) => {
+          setDir(e.target.value);
+          setOrden('fecha');
+        }}>
+          <option value="desc">Más reciente primero</option>
+          <option value="asc">Más antigua primero</option>
+        </select>
+      </div>
 
       {cargando && <p className="vacio">Cargando…</p>}
       {!cargando && error && <p className="texto-error">{error}</p>}

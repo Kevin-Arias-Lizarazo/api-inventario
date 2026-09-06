@@ -1,7 +1,7 @@
 import SeccionTabs from '../components/SeccionTabs';
 import { TABS_EMPLEADOS } from '../secciones';
 import { useState } from 'react';
-import { post, put, del, hoy, ahora } from '../api';
+import { post, put, del, hoy, ahora, get } from '../api';
 import { useLista, useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
 import { Tabla, Microsofto, Badge, Paginacion, FilterBar } from '../components/ui';
@@ -36,9 +36,12 @@ export default function Minutas() {
   const { lista: empleados } = useLista('empleados', '/api/empleados?contratados=true');
   const { lista: empleadosFiltro } = useLista('empleados', '/api/empleados');
   const { lista: proyectos } = useLista('proyectos', '/api/proyectos');
-  const filtrosIniciales = { q: '', fecha: '', empleadoId: '', orden: 'desc' };
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, filtros, setFiltros, setPagina, setTamano, recargar } =
-    useListaPaginada(['minutas', 'proyectos'], '/api/minutas/filtradas', 30, filtrosIniciales);
+  const filtrosIniciales = { q: '', fechaDesde: '', fechaHasta: '', empleadoId: '' };
+  const { lista, cargando, error, pagina, tamano, total, totalPaginas, filtros, setFiltros, setPagina, setTamano, recargar, setOrden, dir, setDir } =
+    useListaPaginada(['minutas', 'proyectos'], '/api/minutas/paginado', 30, filtrosIniciales, {
+      ordenInicial: 'fecha',
+      dirInicial: 'desc',
+    });
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -50,6 +53,32 @@ export default function Minutas() {
   const [diaFilas, setDiaFilas] = useState([]);
   const [diaResultado, setDiaResultado] = useState(null);
   const [diaEnviando, setDiaEnviando] = useState(false);
+
+  const [inasistenciaDesde, setInasistenciaDesde] = useState('');
+  const [inasistenciaHasta, setInasistenciaHasta] = useState(hoy());
+  const [inasistenciaEmpleado, setInasistenciaEmpleado] = useState('');
+  const [inasistenciaDatos, setInasistenciaDatos] = useState(null);
+  const [inasistenciaCargando, setInasistenciaCargando] = useState(false);
+  const [inasistenciaError, setInasistenciaError] = useState(null);
+
+  async function calcularInasistencias(e) {
+    e.preventDefault();
+    setInasistenciaCargando(true);
+    setInasistenciaError(null);
+    setInasistenciaDatos(null);
+    try {
+      const params = new URLSearchParams();
+      if (inasistenciaDesde) params.set('desde', inasistenciaDesde);
+      if (inasistenciaHasta) params.set('hasta', inasistenciaHasta);
+      if (inasistenciaEmpleado) params.set('empleadoId', inasistenciaEmpleado);
+      const res = await get(`/api/minutas/resumen-inasistencias?${params.toString()}`);
+      setInasistenciaDatos(res);
+    } catch (err) {
+      setInasistenciaError(err.message);
+    } finally {
+      setInasistenciaCargando(false);
+    }
+  }
 
   function abrirMinutaDia() {
     setDiaFecha(hoy());
@@ -186,7 +215,8 @@ export default function Minutas() {
       <FilterBar
         campos={[
           { tipo: 'search', clave: 'q', etiqueta: 'Buscar por proyecto o empleado…' },
-          { tipo: 'date', clave: 'fecha', etiqueta: 'Filtrar por día' },
+          { tipo: 'date', clave: 'fechaDesde', etiqueta: 'Desde' },
+          { tipo: 'date', clave: 'fechaHasta', etiqueta: 'Hasta' },
           {
             tipo: 'select',
             clave: 'empleadoId',
@@ -196,20 +226,24 @@ export default function Minutas() {
               ...empleadosFiltro.map((e) => ({ valor: String(e.id), etiqueta: e.nombre })),
             ],
           },
-          {
-            tipo: 'orden',
-            clave: 'orden',
-            etiqueta: 'Orden por fecha',
-            opciones: [
-              { valor: 'desc', etiqueta: 'Más reciente primero' },
-              { valor: 'asc', etiqueta: 'Más antigua primero' },
-            ],
-          },
         ]}
         filtros={filtros}
         onCambio={(nuevos) => setFiltros({ ...nuevos, q: (nuevos.q || '').trim() })}
-        onLimpiar={() => setFiltros(filtrosIniciales)}
+        onLimpiar={() => {
+          setFiltros(filtrosIniciales);
+          setOrden('fecha');
+          setDir('desc');
+        }}
       />
+      <div className="minuta-filtros" style={{ marginTop: '0.5rem' }}>
+        <select value={dir} onChange={(e) => {
+          setDir(e.target.value);
+          setOrden('fecha');
+        }}>
+          <option value="desc">Más recientes primero</option>
+          <option value="asc">Más antiguas primero</option>
+        </select>
+      </div>
 
       {cargando && <p className="vacio">Cargando…</p>}
       {!cargando && error && <p className="texto-error">{error}</p>}
@@ -224,6 +258,75 @@ export default function Minutas() {
         onPagina={setPagina}
         onTamano={setTamano}
       />
+
+      <hr className="separador" />
+      <h3>Resumen de asistencias / inasistencias</h3>
+      <p className="texto-aviso">
+        Indique un rango de fechas para ver, por empleado, los días con minuta (asistencia) y los días sin minuta
+        (inasistencia). El rango es inclusivo.
+      </p>
+      <form className="minuta-filtros" onSubmit={calcularInasistencias}>
+        <div className="campo">
+          <label>Desde</label>
+          <input type="date" value={inasistenciaDesde} onChange={(e) => setInasistenciaDesde(e.target.value)} />
+        </div>
+        <div className="campo">
+          <label>Hasta</label>
+          <input type="date" value={inasistenciaHasta} onChange={(e) => setInasistenciaHasta(e.target.value)} />
+        </div>
+        <div className="campo">
+          <label>Empleado</label>
+          <select value={inasistenciaEmpleado} onChange={(e) => setInasistenciaEmpleado(e.target.value)}>
+            <option value="">Todos los empleados</option>
+            {empleadosFiltro.map((e) => (
+              <option key={e.id} value={e.id}>{e.nombre}</option>
+            ))}
+          </select>
+        </div>
+        <div className="campo">
+          <button type="submit" className="btn btn-primario" disabled={inasistenciaCargando || !inasistenciaDesde || !inasistenciaHasta}>
+            {inasistenciaCargando ? 'Calculando…' : 'Calcular'}
+          </button>
+        </div>
+      </form>
+
+      {inasistenciaError && <p className="texto-error">{inasistenciaError}</p>}
+
+      {inasistenciaDatos && inasistenciaDatos.length > 0 && (
+        <div className="tabla-scroll">
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>Empleado</th>
+                <th>Días asistidos</th>
+                <th>Días sin minuta</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {inasistenciaDatos.map((r) => (
+                <tr key={r.empleadoId}>
+                  <td>{r.empleadoNombre}</td>
+                  <td>{r.totalConMinuta}</td>
+                  <td>{r.totalSinMinuta}</td>
+                  <td>
+                    {r.totalSinMinuta === 0 ? (
+                      <Badge tipo="verde">Asistencia completa</Badge>
+                    ) : r.totalConMinuta === 0 ? (
+                      <Badge tipo="rojo">Sin asistencia</Badge>
+                    ) : (
+                      <Badge tipo="amarillo">Asistencia parcial</Badge>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {inasistenciaDatos && inasistenciaDatos.length === 0 && (
+        <p className="sin-dato">No hay empleados en ese rango.</p>
+      )}
 
       <Modal
         titulo={editando ? 'Editar minuta' : 'Nueva minuta'}

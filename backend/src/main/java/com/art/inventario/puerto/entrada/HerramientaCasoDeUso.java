@@ -45,5 +45,8 @@ public interface HerramientaCasoDeUso {
 
 	void eliminarMovimiento(Long id);
 
+	PaginaResultado<com.art.inventario.dominio.AsignacionHerramienta> listarAsignacionesPagina(
+			Long herramientaId, ConsultaPaginada consulta);
+
 	void eliminar(Long id);
 }

@@ -35,8 +35,10 @@ public class MinutaPersistenciaJpa implements MinutaPersistencia {
 			"empleadoId", new CampoFiltro("empleado.id", TipoFiltro.ID),
 			"proyectoId", new CampoFiltro("proyecto.id", TipoFiltro.ID),
 			"fecha", new CampoFiltro("fecha", TipoFiltro.FECHA),
-			"fechaDesde", new CampoFiltro("fecha", TipoFiltro.FECHA),
-			"fechaHasta", new CampoFiltro("fecha", TipoFiltro.FECHA));
+			"fechaDesde", new CampoFiltro(
+					(r, q, cb, v) -> cb.greaterThanOrEqualTo(r.get("fecha").as(String.class), v), TipoFiltro.FECHA),
+			"fechaHasta", new CampoFiltro(
+					(r, q, cb, v) -> cb.lessThanOrEqualTo(r.get("fecha").as(String.class), v), TipoFiltro.FECHA));
 
 	private static final List<String> BUSCABLES = List.of("empleado.nombre");
 
@@ -60,6 +62,7 @@ public class MinutaPersistenciaJpa implements MinutaPersistencia {
 
 	@Override
 	public PaginaResultado<Minuta> listarPagina(ConsultaPaginada consultaPaginada) {
+		Especificaciones.validarRangoFechas(consultaPaginada);
 		Specification<EntidadMinuta> spec = Especificaciones.<EntidadMinuta>filtrar(
 				consultaPaginada, CAMPOS, BUSCABLES);
 		Sort sort = Especificaciones.ordenar(consultaPaginada, ORDENABLES, "id");
@@ -107,6 +110,11 @@ public class MinutaPersistenciaJpa implements MinutaPersistencia {
 	@Override
 	public boolean tieneMinutasConProyecto(Long proyectoId) {
 		return consulta.existsByProyectoId(proyectoId);
+	}
+
+	@Override
+	public List<Object[]> empleadoFechasEnRango(String desde, String hasta, Long empleadoId) {
+		return consulta.empleadoFechasEnRango(desde, hasta, empleadoId);
 	}
 
 	private EntidadEmpleado resolverEmpleado(Long empleadoId) {

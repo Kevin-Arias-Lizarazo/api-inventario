@@ -1,22 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get } from '../api';
-import { Badge } from '../components/ui';
+import { Badge, Paginacion } from '../components/ui';
+import { useListaPaginada } from '../hooks';
 
 export default function DetalleHerramienta() {
   const { id } = useParams();
   const [herr, setHerr] = useState(null);
   const [movimientos, setMovimientos] = useState([]);
-  const [asignaciones, setAsignaciones] = useState([]);
   const [error, setError] = useState(null);
+  const asignaciones = useListaPaginada('asignaciones-herramientas', `/api/herramientas/${id}/asignaciones`, 30);
 
   useEffect(() => {
     (async () => {
       try {
         setHerr(await get(`/api/herramientas/${id}`));
         setMovimientos(await get(`/api/herramientas/${id}/movimientos`));
-        const asignaciones = await get('/api/asignaciones-herramientas');
-        setAsignaciones(asignaciones.filter((a) => a.herramienta?.id === Number(id)));
         setError(null);
       } catch (err) {
         setError(err.message);
@@ -77,39 +76,53 @@ export default function DetalleHerramienta() {
         </table>
       )}
 
-      <h3>Asignaciones ({asignaciones.length})</h3>
-      {asignaciones.length === 0 ? (
+      <h3>Asignaciones ({asignaciones.total})</h3>
+      {asignaciones.cargando ? (
+        <p className="vacio">Cargando…</p>
+      ) : asignaciones.lista.length === 0 ? (
         <p className="sin-dato">Sin asignaciones.</p>
       ) : (
-        <table className="tabla">
-          <thead>
-            <tr><th>Empleado</th><th>Lugar</th><th>Cantidad</th><th>Fecha</th><th>Estado</th></tr>
-          </thead>
-          <tbody>
-            {asignaciones.map((a) => {
-              const cantidad = a.cantidad != null ? a.cantidad : a.devuelta ? -1 : 1;
-              return (
-                <tr key={a.id}>
-                  <td>{a.empleado?.nombre || '—'}</td>
-                  <td>{a.lugar || '—'}</td>
-                  <td>
-                    {cantidad > 0 ? (
-                      <Badge tipo="rojo">+{cantidad}</Badge>
-                    ) : (
-                      <Badge tipo="verde">{cantidad}</Badge>
-                    )}
-                  </td>
-                  <td>{a.fecha}</td>
-                  <td>
-                    {cantidad <= 0
-                      ? <Badge tipo="verde">Devuelta {a.fechaDevolucion}</Badge>
-                      : <Badge tipo="rojo">Asignada</Badge>}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <>
+          <table className="tabla">
+            <thead>
+              <tr><th>Empleado</th><th>Lugar</th><th>Cantidad</th><th>Fecha</th><th>Estado</th></tr>
+            </thead>
+            <tbody>
+              {asignaciones.lista.map((a) => {
+                const cantidad = a.cantidad != null ? a.cantidad : a.devuelta ? -1 : 1;
+                return (
+                  <tr key={a.id}>
+                    <td>{a.empleado?.nombre || '—'}</td>
+                    <td>{a.lugar || '—'}</td>
+                    <td>
+                      {cantidad > 0 ? (
+                        <Badge tipo="rojo">+{cantidad}</Badge>
+                      ) : (
+                        <Badge tipo="verde">{cantidad}</Badge>
+                      )}
+                    </td>
+                    <td>{a.fecha}</td>
+                    <td>
+                      {cantidad <= 0
+                        ? <Badge tipo="verde">Devuelta {a.fechaDevolucion}</Badge>
+                        : <Badge tipo="rojo">Asignada</Badge>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {asignaciones.total > 0 && (
+            <Paginacion
+              pagina={asignaciones.pagina}
+              total={asignaciones.total}
+              totalPaginas={asignaciones.totalPaginas}
+              tamano={asignaciones.tamano}
+              onPagina={asignaciones.setPagina}
+              onTamano={asignaciones.setTamano}
+            />
+          )}
+        </>
       )}
     </section>
   );

@@ -1,13 +1,20 @@
 package com.art.inventario.aplicacion;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.art.inventario.aplicacion.dto.ConsultaPaginada;
 import com.art.inventario.aplicacion.dto.PaginaResultado;
+import com.art.inventario.aplicacion.dto.ResumenInasistenciaEmpleado;
+import com.art.inventario.dominio.Empleado;
 import com.art.inventario.dominio.Minuta;
 import com.art.inventario.excepcion.DatosInvalidosExcepcion;
 import com.art.inventario.puerto.entrada.MinutaCasoDeUso;
@@ -139,6 +146,85 @@ public class MinutaAplicacion implements MinutaCasoDeUso {
 	public void eliminar(Long id) {
 		persistencia.eliminar(id);
 		notificador.publicar(CambiosNotificador.RECURSO_MINUTAS);
+	}
+
+	@Override
+	public List<ResumenInasistenciaEmpleado> resumenInasistencias(String desde, String hasta, Long empleadoId) {
+		LocalDate desdeFecha = validarFecha(desde, "desde");
+		LocalDate hastaFecha = validarFecha(hasta, "hasta");
+		if (hastaFecha.isBefore(desdeFecha)) {
+			throw new DatosInvalidosExcepcion("El rango de fechas es inválido: 'hasta' no puede ser anterior a 'desde'");
+		}
+
+		// Días del calendario inclusivo [desde..hasta].
+		List<LocalDate> calendario = new java.util.ArrayList<>();
+		for (LocalDate d = desdeFecha; !d.isAfter(hastaFecha); d = d.plusDays(1)) {
+			calendario.add(d);
+		}
+		String[] dias = calendario.stream()
+				.map(d -> d.format(DateTimeFormatter.ISO_LOCAL_DATE))
+				.toArray(String[]::new);
+
+		// minutas en el rango → conjunto de (empleadoId, fecha) presentes.
+		List<Object[]> filas = persistencia.empleadoFechasEnRango(desde, hasta, empleadoId);
+		Map<Long, java.util.Set<String>> presentes = new LinkedHashMap<>();
+		for (Object[] fila : filas) {
+			Long empId = (Long) fila[0];
+			String fecha = String.valueOf(fila[1]);
+			presentes.computeIfAbsent(empId, k -> new java.util.HashSet<>()).add(fecha);
+		}
+
+		// Empleados a reportar: restringidos por empleadoId o todos los empleados.
+		Map<Long, String> empleados = new LinkedHashMap<>();
+		if (empleadoId != null) {
+			Empleado e = empleadoPersistencia.obtener(empleadoId);
+			empleados.put(e.getId(), e.getNombre());
+		} else {
+			for (Empleado e : empleadoPersistencia.todos()) {
+				empleados.put(e.getId(), e.getNombre());
+			}
+		}
+		// Empleados con minutas en el rango pero que quizá no están en todos().
+		for (Long id : presentes.keySet()) {
+			empleados.putIfAbsent(id, nombreEmpleado(id));
+		}
+
+		List<ResumenInasistenciaEmpleado> resultado = new java.util.ArrayList<>();
+		for (Map.Entry<Long, String> entry : empleados.entrySet()) {
+			ResumenInasistenciaEmpleado resumen = new ResumenInasistenciaEmpleado();
+			resumen.setEmpleadoId(entry.getKey());
+			resumen.setEmpleadoNombre(entry.getValue());
+			java.util.Set<String> con = presentes.getOrDefault(entry.getKey(), java.util.Set.of());
+			for (String dia : dias) {
+				if (con.contains(dia)) {
+					resumen.getDiasConMinuta().add(dia);
+				} else {
+					resumen.getDiasSinMinuta().add(dia);
+				}
+			}
+			resultado.add(resumen);
+		}
+		return resultado;
+	}
+
+	private LocalDate validarFecha(String valor, String nombre) {
+		if (valor == null || valor.isBlank()) {
+			throw new DatosInvalidosExcepcion("El parámetro '" + nombre + "' es obligatorio");
+		}
+		try {
+			return LocalDate.parse(valor, DateTimeFormatter.ISO_LOCAL_DATE);
+		} catch (DateTimeParseException e) {
+			throw new DatosInvalidosExcepcion("El parámetro '" + nombre + "' debe tener formato yyyy-MM-dd");
+		}
+	}
+
+	private String nombreEmpleado(Long id) {
+		try {
+			Empleado e = empleadoPersistencia.obtener(id);
+			return e.getNombre();
+		} catch (RuntimeException e) {
+			return "Empleado #" + id;
+		}
 	}
 
 	private void validarEmpleado(Long empleadoId) {

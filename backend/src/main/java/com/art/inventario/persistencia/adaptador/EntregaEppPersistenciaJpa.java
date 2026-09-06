@@ -35,8 +35,10 @@ public class EntregaEppPersistenciaJpa implements EntregaEppPersistencia {
 			"empleadoId", new CampoFiltro("empleado.id", TipoFiltro.ID),
 			"eppId", new CampoFiltro("epp.id", TipoFiltro.ID),
 			"fecha", new CampoFiltro("fecha", TipoFiltro.FECHA),
-			"fechaDesde", new CampoFiltro("fecha", TipoFiltro.FECHA),
-			"fechaHasta", new CampoFiltro("fecha", TipoFiltro.FECHA));
+			"fechaDesde", new CampoFiltro(
+					(r, q, cb, v) -> cb.greaterThanOrEqualTo(r.get("fecha").as(String.class), v), TipoFiltro.FECHA),
+			"fechaHasta", new CampoFiltro(
+					(r, q, cb, v) -> cb.lessThanOrEqualTo(r.get("fecha").as(String.class), v), TipoFiltro.FECHA));
 
 	private static final List<String> BUSCABLES = List.of("empleado.nombre", "observacion");
 
@@ -67,6 +69,7 @@ public class EntregaEppPersistenciaJpa implements EntregaEppPersistencia {
 
 	@Override
 	public PaginaResultado<EntregaEpp> listarPagina(ConsultaPaginada consultaPaginada) {
+		Especificaciones.validarRangoFechas(consultaPaginada);
 		Specification<EntidadEntregaEpp> spec = Especificaciones.<EntidadEntregaEpp>filtrar(
 				consultaPaginada, CAMPOS, BUSCABLES);
 		Sort sort = Especificaciones.ordenar(consultaPaginada, ORDENABLES, "id");

@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { get, post, put, del, hoy } from '../api';
-import { useLista } from '../hooks';
+import { useListaPaginada } from '../hooks';
 import { useEventos } from '../eventos-contexto';
 import Modal from '../components/Modal';
 import SeccionTabs from '../components/SeccionTabs';
 import { TABS_INVENTARIO } from '../secciones';
-import { Tabla, Microsofto, Badge, MiniImagen } from '../components/ui';
+import { Tabla, Microsofto, Badge, MiniImagen, Paginacion } from '../components/ui';
 import SubidaImagen from '../components/SubidaImagen';
 import QrCodigo from '../components/QrCodigo';
 
@@ -21,20 +21,29 @@ const inicialMov = () => ({
 
 export default function Herramientas() {
   const { suscribir } = useEventos();
-  const { lista, cargando, error, recargar } = useLista(
-    ['herramientas', 'asignaciones-herramientas', 'movimientos-herramientas'],
-    '/api/herramientas'
-  );
   const [params] = useSearchParams();
   const estado = params.get('estado') || 'todas';
-
-  const filtradas = lista.filter((h) => {
-    if (estado === 'disponibles') return (h.cantidadDisponible ?? 0) > 0;
-    if (estado === 'asignadas') return (h.cantidadAsignada ?? 0) > 0;
-    if (estado === 'danadas') return (h.cantidadDanada ?? 0) > 0;
-    if (estado === 'perdidas') return (h.cantidadPerdida ?? 0) > 0;
-    return true;
-  });
+  // 'todas' no es un estado del backend: sin filtro se listan todas.
+  // El objeto de filtros se memoiza para no re-disparar el debounce
+  // con una identidad nueva en cada render.
+  const filtros = useMemo(() => ({ estado: estado === 'todas' ? '' : estado }), [estado]);
+  const {
+    lista,
+    cargando,
+    error,
+    pagina,
+    tamano,
+    total,
+    totalPaginas,
+    setPagina,
+    setTamano,
+    recargar,
+  } = useListaPaginada(
+    ['herramientas', 'asignaciones-herramientas', 'movimientos-herramientas'],
+    '/api/herramientas/paginado',
+    30,
+    filtros
+  );
 
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
@@ -321,11 +330,23 @@ export default function Herramientas() {
       {cargando && <p className="vacio">Cargando…</p>}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla
-          columnas={columnas}
-          filas={filtradas}
-          vacio="No hay herramientas en este estado."
-        />
+        <>
+          <Tabla
+            columnas={columnas}
+            filas={lista}
+            vacio="No hay herramientas en este estado."
+          />
+          {total > 0 && (
+            <Paginacion
+              pagina={pagina}
+              total={total}
+              totalPaginas={totalPaginas}
+              tamano={tamano}
+              onPagina={setPagina}
+              onTamano={setTamano}
+            />
+          )}
+        </>
       )}
 
       <Modal

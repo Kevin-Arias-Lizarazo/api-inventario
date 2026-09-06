@@ -21,4 +21,7 @@ public interface MinutaPersistencia {
 	void eliminar(Long id);
 
 	boolean tieneMinutasConProyecto(Long proyectoId);
+
+	/** Parejas [empleadoId, fecha] de minutas en el rango [desde, hasta]. */
+	List<Object[]> empleadoFechasEnRango(String desde, String hasta, Long empleadoId);
 }

@@ -7,15 +7,23 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.art.inventario.aplicacion.HerramientaAplicacion;
+import com.art.inventario.aplicacion.dto.ConsultaPaginada;
+import com.art.inventario.aplicacion.dto.PaginaResultado;
+import com.art.inventario.dominio.AsignacionHerramienta;
 import com.art.inventario.dominio.Herramienta;
 import com.art.inventario.excepcion.ConflictoExcepcion;
+import com.art.inventario.excepcion.NoEncontradoExcepcion;
 import com.art.inventario.puerto.salida.AjusteConsultaSalida;
 import com.art.inventario.puerto.salida.AsignacionHerramientaPersistencia;
 import com.art.inventario.puerto.salida.CambiosNotificador;
@@ -76,5 +84,35 @@ class HerramientaAplicacionTest {
 
 		assertThrows(ConflictoExcepcion.class, () -> aplicacion.crearConCodigo(h));
 		verify(persistencia, never()).guardar(any(Herramienta.class));
+	}
+
+	@Test
+	void listarAsignacionesPaginaRechazaHerramientaInexistente() {
+		NoEncontradoExcepcion ex = new NoEncontradoExcepcion("Herramienta no encontrada");
+		when(persistencia.obtener(999L)).thenThrow(ex);
+
+		assertThrows(NoEncontradoExcepcion.class,
+				() -> aplicacion.listarAsignacionesPagina(999L, ConsultaPaginada.desdeParams(Map.of())));
+		verify(asignacionPersistencia, never()).listarPagina(any(ConsultaPaginada.class));
+	}
+
+	@Test
+	void listarAsignacionesPaginaFijaFiltroHerramientaIdSinMutarLaConsulta() {
+		Herramienta h = new Herramienta();
+		h.setId(42L);
+		when(persistencia.obtener(42L)).thenReturn(h);
+		PaginaResultado<AsignacionHerramienta> esperada = new PaginaResultado<>(List.of(), 0, 30, 0, 0);
+		when(asignacionPersistencia.listarPagina(any(ConsultaPaginada.class))).thenReturn(esperada);
+
+		ConsultaPaginada original = ConsultaPaginada.desdeParams(Map.of("empleadoId", "7"));
+		aplicacion.listarAsignacionesPagina(42L, original);
+
+		ArgumentCaptor<ConsultaPaginada> captor = ArgumentCaptor.forClass(ConsultaPaginada.class);
+		verify(asignacionPersistencia).listarPagina(captor.capture());
+		ConsultaPaginada pasada = captor.getValue();
+		assertEquals("42", pasada.getFiltros().get("herramientaId"));
+		assertEquals("7", pasada.getFiltros().get("empleadoId"));
+		// la consulta original no se muta con el filtro forzado
+		assertEquals(null, original.getFiltros().get("herramientaId"));
 	}
 }

@@ -65,6 +65,40 @@ const minuta = await post('/api/minutas', {
 });
 ok('POST minuta con empleado', minuta.empleado?.id === e.id);
 
+// ===== F4 (4.9): rango de fechas, inasistencias y detalle de herramientas via api.js real =====
+const minutaRango = await post('/api/minutas', {
+  proyecto: { id: (await get('/api/proyectos')).find((p) => p).id },
+  hora: '07:05',
+  fecha: '2026-08-12',
+  empleado: { id: e.id },
+});
+const minRango = await get(`/api/minutas/paginado?fechaDesde=2026-08-01&fechaHasta=2026-08-31&empleadoId=${e.id}&tamano=100`);
+ok('F4 minutas rango inclusivo via api.js', minRango.contenido.some((m) => m.id === minutaRango.id));
+
+const resumen = await get(`/api/minutas/resumen-inasistencias?desde=2026-08-01&hasta=2026-08-31&empleadoId=${e.id}`);
+ok('F4 resumen-inasistencias via api.js',
+  Array.isArray(resumen) && resumen.length === 1 && resumen[0].totalConMinuta === 1,
+  `resumen=${JSON.stringify(resumen)}`);
+
+const herrDet = (await get('/api/herramientas')).find((h) => h);
+const asigH = await post('/api/asignaciones-herramientas', {
+  herramienta: { id: herrDet.id },
+  lugar: 'Obra',
+  fecha: '2026-08-13',
+  devuelta: false,
+  empleado: { id: e.id },
+});
+const det = await get(`/api/herramientas/${herrDet.id}/asignaciones?pagina=0&tamano=30`);
+ok('F4 detalle herramientas asignaciones via api.js (envelope)',
+  !!det.contenido && Array.isArray(det.contenido) && typeof det.total === 'number',
+  `tipo=${typeof det.contenido}`);
+const herrPag = await get('/api/herramientas/paginado?estado=asignadas&tamano=100');
+ok('F4 herramientas estado=asignadas via api.js',
+  !!herrPag.contenido && herrPag.contenido.some((h) => h.id === herrDet.id),
+  `total=${herrPag.total}`);
+await del(`/api/asignaciones-herramientas/${asigH.id}`);
+await del(`/api/minutas/${minutaRango.id}`);
+
 await del(`/api/minutas/${minuta.id}`);
 const minElim = await get(`/api/minutas/${minuta.id}`).catch(() => null);
 ok('DELETE minuta', true);

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.art.inventario.aplicacion.dto.ConsultaPaginada;
 import com.art.inventario.aplicacion.dto.PaginaResultado;
+import com.art.inventario.aplicacion.dto.ResumenInasistenciaEmpleado;
 import com.art.inventario.dominio.Minuta;
 import com.art.inventario.puerto.entrada.MinutaCasoDeUso;
 
@@ -57,6 +58,14 @@ public class MinutaControlador {
 	public ResponseEntity<PaginaResultado<Minuta>> listarPagina(
 			@RequestParam Map<String, String> params) {
 		return ResponseEntity.ok(servicio.listarPagina(ConsultaPaginada.desdeParams(params)));
+	}
+
+	@GetMapping("/resumen-inasistencias")
+	public ResponseEntity<List<ResumenInasistenciaEmpleado>> resumenInasistencias(
+			@RequestParam String desde,
+			@RequestParam String hasta,
+			@RequestParam(required = false) Long empleadoId) {
+		return ResponseEntity.ok(servicio.resumenInasistencias(desde, hasta, empleadoId));
 	}
 
 @GetMapping("/{id}")

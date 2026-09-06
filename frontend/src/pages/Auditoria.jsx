@@ -1,38 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { get } from '../api';
 import { Paginacion, Tabla } from '../components/ui';
+import { useListaPaginada } from '../hooks';
 
 export default function Auditoria() {
-  const [eventos, setEventos] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [pagina, setPagina] = useState(0);
-  const [tamano, setTamano] = useState(30);
-  const [totalPaginas, setTotalPaginas] = useState(0);
-  const [fecha, setFecha] = useState('');
-  const [usuario, setUsuario] = useState('');
-  const [accion, setAccion] = useState('');
+  const filtrosIniciales = { fecha: '', usuario: '', accion: '' };
+  const {
+    lista: eventos,
+    pagina,
+    tamano,
+    total,
+    totalPaginas,
+    filtros,
+    setFiltros,
+    setPagina,
+    setTamano,
+  } = useListaPaginada('auditoria', '/api/auditoria', 30, filtrosIniciales);
   const [fechas, setFechas] = useState([]);
-
-  const cargar = useCallback(async () => {
-    const q = new URLSearchParams();
-    if (fecha) q.set('fecha', fecha);
-    if (usuario) q.set('usuario', usuario);
-    if (accion) q.set('accion', accion);
-    q.set('pagina', String(pagina));
-    q.set('tamano', String(tamano));
-    try {
-      const r = await get(`/api/auditoria?${q.toString()}`);
-      setEventos(r.contenido);
-      setTotal(r.total);
-      setTotalPaginas(r.totalPaginas);
-    } catch {
-      /* ignorar */
-    }
-  }, [fecha, usuario, accion, pagina, tamano]);
-
-  useEffect(() => {
-    cargar();
-  }, [cargar]);
 
   useEffect(() => {
     get('/api/auditoria/fechas').then(setFechas).catch(() => {});
@@ -44,7 +28,11 @@ export default function Auditoria() {
       <div className="fila-form" style={{ marginBottom: '1rem' }}>
         <div className="campo">
           <label htmlFor="au-fecha">Fecha</label>
-          <select id="au-fecha" value={fecha} onChange={(e) => { setFecha(e.target.value); setPagina(0); }}>
+          <select
+            id="au-fecha"
+            value={filtros.fecha || ''}
+            onChange={(e) => setFiltros({ ...filtros, fecha: e.target.value })}
+          >
             <option value="">Todas</option>
             {fechas.map((f) => (
               <option key={f} value={f}>{f}</option>
@@ -53,11 +41,19 @@ export default function Auditoria() {
         </div>
         <div className="campo">
           <label htmlFor="au-usuario">Usuario</label>
-          <input id="au-usuario" value={usuario} onChange={(e) => { setUsuario(e.target.value); setPagina(0); }} />
+          <input
+            id="au-usuario"
+            value={filtros.usuario || ''}
+            onChange={(e) => setFiltros({ ...filtros, usuario: e.target.value })}
+          />
         </div>
         <div className="campo">
           <label htmlFor="au-accion">Acción</label>
-          <input id="au-accion" value={accion} onChange={(e) => { setAccion(e.target.value); setPagina(0); }} />
+          <input
+            id="au-accion"
+            value={filtros.accion || ''}
+            onChange={(e) => setFiltros({ ...filtros, accion: e.target.value })}
+          />
         </div>
       </div>
       <Tabla
@@ -81,7 +77,7 @@ export default function Auditoria() {
         totalPaginas={totalPaginas}
         tamano={tamano}
         onPagina={setPagina}
-        onTamano={(t) => { setTamano(t); setPagina(0); }}
+        onTamano={setTamano}
       />
     </section>
   );

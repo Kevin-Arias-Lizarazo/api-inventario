@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.art.inventario.aplicacion.dto.ConsultaPaginada;
 import com.art.inventario.aplicacion.dto.PaginaResultado;
+import com.art.inventario.dominio.AsignacionHerramienta;
 import com.art.inventario.dominio.Herramienta;
 import com.art.inventario.dominio.MovimientoHerramienta;
 import com.art.inventario.puerto.entrada.HerramientaCasoDeUso;
@@ -98,5 +99,11 @@ public class HerramientaControlador {
 	public ResponseEntity<MovimientoHerramienta> crearMovimiento(@PathVariable Long id,
 			@RequestBody MovimientoHerramienta movimiento) {
 		return ResponseEntity.status(HttpStatus.CREATED).body(servicio.registrarMovimiento(id, movimiento));
+	}
+
+	@GetMapping("/{id}/asignaciones")
+	public ResponseEntity<PaginaResultado<AsignacionHerramienta>> listarAsignacionesPagina(
+			@PathVariable Long id, @RequestParam Map<String, String> params) {
+		return ResponseEntity.ok(servicio.listarAsignacionesPagina(id, ConsultaPaginada.desdeParams(params)));
 	}
 }

@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.art.inventario.aplicacion.dto.ConsultaPaginada;
 import com.art.inventario.aplicacion.dto.PaginaResultado;
+import com.art.inventario.dominio.AsignacionHerramienta;
 import com.art.inventario.dominio.Herramienta;
 import com.art.inventario.dominio.MovimientoHerramienta;
 import com.art.inventario.excepcion.ConflictoExcepcion;
@@ -317,6 +318,15 @@ public class HerramientaAplicacion implements HerramientaCasoDeUso {
 		persistencia.guardar(herramienta);
 		movimientoPersistencia.eliminar(id);
 		notificarMovimiento();
+	}
+
+	@Override
+	public PaginaResultado<AsignacionHerramienta> listarAsignacionesPagina(Long herramientaId,
+			ConsultaPaginada consulta) {
+		persistencia.obtener(herramientaId);
+		ConsultaPaginada copia = consulta.conCopy();
+		copia.getFiltros().put("herramientaId", String.valueOf(herramientaId));
+		return asignacionPersistencia.listarPagina(copia);
 	}
 
 	private void notificarMovimiento() {

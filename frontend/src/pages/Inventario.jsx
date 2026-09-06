@@ -1,8 +1,8 @@
 import SeccionTabs from '../components/SeccionTabs';
 import { TABS_INVENTARIO } from '../secciones';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { get, post, put, del, hoy } from '../api';
-import { useEventos } from '../eventos-contexto';
+import { useState } from 'react';
+import { post, put, del, hoy } from '../api';
+import { useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
 import { Tabla, Microsofto, Badge, MiniImagen, Paginacion } from '../components/ui';
 import SubidaImagen from '../components/SubidaImagen';
@@ -31,7 +31,6 @@ const formatoNumero = (n) => {
 };
 
 export default function Inventario({ config, titulo }) {
-  const { suscribir } = useEventos();
   const { lista, cargando, error, recargar } = config;
   const [abiertoItem, setAbiertoItem] = useState(false);
   const [editandoItem, setEditandoItem] = useState(null);
@@ -40,35 +39,23 @@ export default function Inventario({ config, titulo }) {
 
   const [movAbierto, setMovAbierto] = useState(false);
   const [itemActivo, setItemActivo] = useState(null);
-  const [movimientos, setMovimientos] = useState([]);
-  const [movCarga, setMovCarga] = useState(false);
   const [editandoMov, setEditandoMov] = useState(null);
   const [formMov, setFormMov] = useState(inicialMov);
-  const ultimoMovRef = useRef(0);
 
-  const cargarMovimientos = useCallback(
-    async (id) => {
-      ultimoMovRef.current = Date.now();
-      setMovCarga(true);
-      try {
-        setMovimientos(await get(`${config.base}/${id}/movimientos`));
-        setErrores(null);
-      } catch (err) {
-        setErrores([err.message]);
-      } finally {
-        setMovCarga(false);
-      }
-    },
-    [config.base]
-  );
-
-  useEffect(() => {
-    if (!movAbierto || !itemActivo) return undefined;
-    return suscribir(config.recursoMovimientos, () => {
-      if (Date.now() - ultimoMovRef.current < 400) return;
-      cargarMovimientos(itemActivo.id);
-    });
-  }, [movAbierto, itemActivo, suscribir, config.recursoMovimientos, cargarMovimientos]);
+  // El historial del modal usa el contrato /paginado por recurso. El hook
+  // queda inactivo (habilitado=false) mientras el modal está cerrado.
+  const movUrl = movAbierto && itemActivo ? `${config.base}/${itemActivo.id}/movimientos/paginado` : '';
+  const {
+    lista: movimientos,
+    cargando: movCarga,
+    pagina: movPagina,
+    tamano: movTamano,
+    total: movTotal,
+    totalPaginas: movTotalPaginas,
+    setPagina: setMovPagina,
+    setTamano: setMovTamano,
+    recargar: recargarMovimientos,
+  } = useListaPaginada(movUrl ? config.recursoMovimientos : '', movUrl, 30, {}, { habilitado: !!movUrl });
 
   function abrirNuevoItem() {
     setEditandoItem(null);
@@ -130,7 +117,6 @@ export default function Inventario({ config, titulo }) {
     setEditandoMov(null);
     setFormMov(inicialMov());
     setMovAbierto(true);
-    await cargarMovimientos(item.id);
   }
 
   function editarMov(mov) {
@@ -150,7 +136,7 @@ export default function Inventario({ config, titulo }) {
       }
       setEditandoMov(null);
       setFormMov(inicialMov());
-      await Promise.all([cargarMovimientos(itemActivo.id), recargar()]);
+      await Promise.all([recargarMovimientos(), recargar()]);
     } catch (err) {
       setErrores([err.message]);
     }
@@ -161,7 +147,7 @@ export default function Inventario({ config, titulo }) {
     try {
       await del(`${config.baseMovimientos}/${mov.id}`);
       setErrores(null);
-      await Promise.all([cargarMovimientos(itemActivo.id), recargar()]);
+      await Promise.all([recargarMovimientos(), recargar()]);
     } catch (err) {
       setErrores([err.message]);
     }
@@ -368,7 +354,19 @@ export default function Inventario({ config, titulo }) {
         {movCarga ? (
           <p className="vacio">Cargando…</p>
         ) : (
-          <Tabla columnas={colMov} filas={movimientos} vacio="No hay movimientos." />
+          <>
+            <Tabla columnas={colMov} filas={movimientos} vacio="No hay movimientos." />
+            {movTotal > 0 && (
+              <Paginacion
+                pagina={movPagina}
+                total={movTotal}
+                totalPaginas={movTotalPaginas}
+                tamano={movTamano}
+                onPagina={setMovPagina}
+                onTamano={setMovTamano}
+              />
+            )}
+          </>
         )}
 
         <div className="separador">

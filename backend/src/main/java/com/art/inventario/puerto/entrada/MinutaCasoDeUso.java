@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.art.inventario.aplicacion.dto.ConsultaPaginada;
 import com.art.inventario.aplicacion.dto.PaginaResultado;
+import com.art.inventario.aplicacion.dto.ResumenInasistenciaEmpleado;
 import com.art.inventario.dominio.Minuta;
 
 public interface MinutaCasoDeUso {
@@ -25,4 +26,6 @@ public interface MinutaCasoDeUso {
 	Minuta actualizar(Long id, Minuta datos);
 
 	void eliminar(Long id);
+
+	List<ResumenInasistenciaEmpleado> resumenInasistencias(String desde, String hasta, Long empleadoId);
 }
