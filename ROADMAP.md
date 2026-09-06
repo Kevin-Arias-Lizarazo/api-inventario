@@ -62,7 +62,9 @@ Objetivo: normalizar tipos de contrato y calcular prestaciones/seguridad social 
 
 ---
 
-## Fase A.5 — Listados estándar de API: filtros + búsqueda + paginación + orden (antes de Fase B)
+## Fase A.5 — Listados estándar de API: filtros + búsqueda + paginación + orden (COMPLETADA 2026-09-06)
+
+> **Estado:** implementada y verificada vía SDD (change `fase-a5-listados-paginados`, archive en Engram). 5 commits en main: kit de paginación + 22 recursos con `/paginado` SQL (filtros, q, orden/dir con whitelists), historiales de movimientos/devoluciones paginados, auditoría con ventana en el lector JSONL, `GET /api/minutas/resumen-inasistencias`, frontend convertido a `useListaPaginada` con orden/dir. Fix real: LEFT JOIN en rutas anidadas (commit `9402c35`).
 
 Objetivo: un contrato uniforme para TODAS las vistas de tabla (incluidos historiales: movimientos, asignaciones, minutas, entregas, auditoría), donde la API entrega la página ya filtrada/ordenada y el frontend no trae todo para filtrar en memoria.
 
