@@ -4,6 +4,7 @@ export const TABS_EMPLEADOS = [
   { to: '/empleados/minutas', label: 'Minutas' },
   { to: '/empleados/entregas/ropa', label: 'Entregas' },
   { to: '/empleados/asignaciones', label: 'Asignaciones' },
+  { to: '/empleados/calculadora-costo', label: 'Calculadora de costo' },
 ];
 
 export const TABS_INVENTARIO = [

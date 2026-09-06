@@ -5,6 +5,7 @@ import Home from './pages/Home';
 import Empleados from './pages/Empleados';
 import DetalleEmpleado from './pages/DetalleEmpleado';
 import Contratos from './pages/Contratos';
+import CalculadoraCosto from './pages/CalculadoraCosto';
 import Minutas from './pages/Minutas';
 import EntregasRopa from './pages/EntregasRopa';
 import EntregasEpp from './pages/EntregasEpp';
@@ -57,6 +58,7 @@ export default function App() {
         <Route path="/empleados" element={<Empleados />} />
         <Route path="/empleados/:id" element={<DetalleEmpleado />} />
         <Route path="/empleados/contratos" element={<Contratos />} />
+        <Route path="/empleados/calculadora-costo" element={<CalculadoraCosto />} />
         <Route path="/empleados/minutas" element={<Minutas />} />
         <Route path="/empleados/entregas/ropa" element={<EntregasRopa />} />
         <Route path="/empleados/entregas/epp" element={<EntregasEpp />} />

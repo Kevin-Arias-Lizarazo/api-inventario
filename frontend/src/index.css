@@ -289,8 +289,33 @@ a.btn {
   border-radius: 6px;
 }
 
+/* CC3 (task 4.4): circular action button (e.g. the cost simulator shortcut
+   in the contratos header). Fixed size + 50% radius keep it round at any
+   font size; focus-visible parity lives in the shared group below. */
+.btn-circular {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--borde);
+  background: #fff;
+  color: var(--texto);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.btn-circular:hover {
+  background: var(--fondo);
+  border-color: #93c5fd;
+}
+
 .btn:focus-visible,
 .btn-icono:focus-visible,
+.btn-circular:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,

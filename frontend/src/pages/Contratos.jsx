@@ -1,6 +1,7 @@
 import SeccionTabs from '../components/SeccionTabs';
 import { TABS_EMPLEADOS } from '../secciones';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { post, put, del, get, hoy } from '../api';
 import { useLista, useListaPaginada, useDebounce } from '../hooks';
 import Modal from '../components/Modal';
@@ -67,6 +68,7 @@ function formatoMoneda(n) {
 }
 
 export default function Contratos() {
+  const navigate = useNavigate();
   const { lista: empleados } = useLista('empleados', '/api/empleados');
   const { lista: tiposContrato } = useLista('tipos-contrato', '/api/tipos-contrato');
   const [busqueda, setBusqueda] = useState('');
@@ -271,6 +273,15 @@ export default function Contratos() {
       <SeccionTabs items={TABS_EMPLEADOS} />
       <div className="pagina-cabecera">
         <h2>Contrataciones</h2>
+        <button
+          type="button"
+          className="btn-circular"
+          title="Calculadora de costo del empleador"
+          aria-label="Abrir calculadora de costo"
+          onClick={() => navigate('/empleados/calculadora-costo')}
+        >
+          🧮
+        </button>
         <button type="button" className="btn btn-primario" onClick={abrirNuevo}>
           + Nuevo contrato
         </button>

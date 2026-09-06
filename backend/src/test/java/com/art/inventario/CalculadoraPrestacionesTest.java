@@ -318,6 +318,40 @@ class CalculadoraPrestacionesTest {
 	}
 
 	@Test
+	void contextoSimuladoLaboralUsaOverrideSobreElParametro() {
+		// CC3 (task 2.4): the synthetic context the simulator builds — a tipo with
+		// categoria=LABORAL plus lines without prestacion.porcentaje but with the
+		// requested override — resolves each line from the override (same percent
+		// as the param here: the value the frontend sends as the default).
+		LineaMatriz salud = linea("Salud", "SALUD", Prestacion.TIPO_LABORAL, "EMPLEADOR", null, null);
+		salud.setPorcentajeOverride(new BigDecimal("8.5"));
+		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(
+				new ContextoCalculo(tipo("SIMULACION", "LABORAL"), List.of(salud), params),
+				new BigDecimal("1000000"), null);
+
+		assertEquals(1, lineas.size());
+		ContratoPrestacionCalculada resultado = lineas.get(0);
+		assertEquals("Salud", resultado.getConcepto());
+		assertEquals("LABORAL", resultado.getTipo());
+		assertEquals(new BigDecimal("8.5"), resultado.getPorcentaje());
+		assertEquals(new BigDecimal("85000.00"), resultado.getValorMensual());
+	}
+
+	@Test
+	void contextoSimuladoRedondeaMediaArribaSobreElSalario() {
+		// CC3 (task 2.4): rounding pin for the simulator — 1000003 * 8.5% rounds
+		// HALF_UP to 85000.26 (the same math the simulator contract exposes).
+		LineaMatriz salud = linea("Salud", "SALUD", Prestacion.TIPO_LABORAL, "EMPLEADOR", null, null);
+		salud.setPorcentajeOverride(new BigDecimal("8.5"));
+		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(
+				new ContextoCalculo(tipo("SIMULACION", "LABORAL"), List.of(salud), params),
+				new BigDecimal("1000003"), null);
+
+		ContratoPrestacionCalculada resultado = lineas.get(0);
+		assertEquals(new BigDecimal("85000.26"), resultado.getValorMensual());
+	}
+
+	@Test
 	void sinTipoNoCalcula() {
 		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(null,
 				new BigDecimal("1000000"), null);

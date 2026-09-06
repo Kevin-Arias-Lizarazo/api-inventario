@@ -19,7 +19,11 @@ public class FiltroLectorSoloLectura extends OncePerRequestFilter {
 	private static final String[] PERMITIDAS_PARA_LECTOR = {
 			"/api/auth/logout",
 			"/api/auth/cambiar-contrasena",
-			"/api/auth/me"
+			"/api/auth/me",
+			// CC3: LECTOR may run the standalone cost simulator (write verb, exact
+			// path only — equals match below, no globs), so the whitelist is a
+			// literal route and never an open /api/simulador-costo/** pattern.
+			"/api/simulador-costo/calcular"
 	};
 
 	@Override

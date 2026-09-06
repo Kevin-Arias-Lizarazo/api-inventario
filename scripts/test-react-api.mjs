@@ -186,6 +186,85 @@ ok('LECTOR POST matriz -> 403 (R10)',
   (await matrizComo(tokenL, 'POST', { tipoContratoId: tipoMatriz.id, prestacionId: prestMatriz.id })) === 403);
 ok('LECTOR GET matriz -> 200 (R10)', (await matrizComo(tokenL, 'GET')) === 200);
 
+// ===== Simulador de costo (CC3 / task 5.1): API real + rol LECTOR habilitado =====
+async function simularCosto(extra) {
+  const body = {
+    salario: 2000000,
+    conceptos: [
+      { codigo: 'SALUD', porcentaje: 8.5 },
+      { codigo: 'PENSION', porcentaje: 12 },
+      { codigo: 'ARL', porcentaje: 0.522 },
+      { codigo: 'CAJA_COMPENSACION', porcentaje: 4 },
+      { codigo: 'ICBF', porcentaje: 3 },
+      { codigo: 'SENA', porcentaje: 2 },
+    ],
+    ...(extra || {}),
+  };
+  return post('/api/simulador-costo/calcular', body);
+}
+
+const costo = await simularCosto();
+ok('CC3 POST simulador-costo (admin) -> 200 + 6 líneas',
+  costo && Array.isArray(costo.conceptos) && costo.conceptos.length === 6, `total=${costo?.totalEmpleador}`);
+ok('CC3 salario y total correctos',
+  costo.salario === 2000000 && costo.totalEmpleador === 2600440, `total=${costo?.totalEmpleador}`);
+ok('CC3 líneas en orden del motor con valores esperados',
+  JSON.stringify(costo.conceptos.map((l) => l.codigo)) === '["SALUD","PENSION","ARL","CAJA_COMPENSACION","ICBF","SENA"]' &&
+  costo.conceptos[0].valorMensual === 170000 &&
+  costo.conceptos[1].valorMensual === 240000 &&
+  costo.conceptos[2].valorMensual === 10440 &&
+  costo.conceptos[3].valorMensual === 80000 &&
+  costo.conceptos[4].valorMensual === 60000 &&
+  costo.conceptos[5].valorMensual === 40000 &&
+  JSON.stringify(costo.conceptos.map((l) => l.quienPaga)) === '["EMPLEADOR","EMPLEADOR","EMPLEADOR","EMPLEADOR","EMPLEADOR","EMPLEADOR"]');
+ok('CC3 repetibilidad (R4): mismo body, mismo resultado',
+  JSON.stringify(await simularCosto()) === JSON.stringify(costo));
+
+// LECTOR: el endpoint está permitido por ruta exacta (diseño D3). El POST
+// exige CSRF válido: capturamos el par cookie + token del GET /api/auth/csrf
+// con el bearer del LECTOR (mismo flujo que iniciar()).
+async function simuladorComo(token, body = simularCostoBody()) {
+  const csrfRes = await fetchReal(BASE + '/api/auth/csrf', { headers: { Authorization: 'Bearer ' + token } });
+  const csrf = (await csrfRes.json()).token;
+  const setCookies = typeof csrfRes.headers.getSetCookie === 'function' ? csrfRes.headers.getSetCookie() : [];
+  const cookie = (setCookies[0] || csrfRes.headers.get('set-cookie') || '').split(';')[0];
+  const res = await fetchReal(BASE + '/api/simulador-costo/calcular', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      'X-XSRF-TOKEN': csrf,
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  return res.status;
+}
+function simularCostoBody() {
+  return {
+    salario: 2000000,
+    conceptos: [
+      { codigo: 'SALUD', porcentaje: 8.5 },
+      { codigo: 'PENSION', porcentaje: 12 },
+      { codigo: 'ARL', porcentaje: 0.522 },
+      { codigo: 'CAJA_COMPENSACION', porcentaje: 4 },
+      { codigo: 'ICBF', porcentaje: 3 },
+      { codigo: 'SENA', porcentaje: 2 },
+    ],
+  };
+}
+const costoLector = await simuladorComo(tokenL);
+ok('CC3 LECTOR POST simulador-costo -> 200 (ruta exacta permitida)', costoLector === 200, `status=${costoLector}`);
+
+// Sin autenticar: el POST cae primero en el filtro CSRF -> 403.
+const anon = await fetchReal(BASE + '/api/simulador-costo/calcular', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(simularCostoBody()),
+});
+ok('CC3 POST simulador-costo sin autenticar -> rechazado',
+  anon.status === 401 || anon.status === 403, `status=${anon.status}`);
+
 await post(`/api/usuarios/${uMatriz.id}/bloquear`, {});
 await post(`/api/usuarios/${lMatriz.id}/bloquear`, {});
 
