@@ -26,7 +26,7 @@ function formatoMoneda(n) {
 export default function CalculadoraCosto() {
   const [parametros, setParametros] = useState(null);
   const [errorParametros, setErrorParametros] = useState(null);
-  const [salario, setSalario] = useState('');
+  const [salario, setSalario] = useState(() => new URLSearchParams(window.location.search).get('salario') || '');
   const [asegurado, setAsegurado] = useState(true);
   const [salud, setSalud] = useState('');
   const [pension, setPension] = useState('');

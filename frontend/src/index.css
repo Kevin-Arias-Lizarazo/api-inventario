@@ -313,6 +313,18 @@ a.btn {
   border-color: #93c5fd;
 }
 
+/* Campo con botón de acción al costado (p. ej. input de salario + 🧮). */
+.campo-con-accion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.campo-con-accion input {
+  flex: 1;
+  min-width: 0;
+}
+
 .btn:focus-visible,
 .btn-icono:focus-visible,
 .btn-circular:focus-visible,

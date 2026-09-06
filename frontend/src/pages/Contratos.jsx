@@ -273,15 +273,6 @@ export default function Contratos() {
       <SeccionTabs items={TABS_EMPLEADOS} />
       <div className="pagina-cabecera">
         <h2>Contrataciones</h2>
-        <button
-          type="button"
-          className="btn-circular"
-          title="Calculadora de costo del empleador"
-          aria-label="Abrir calculadora de costo"
-          onClick={() => navigate('/empleados/calculadora-costo')}
-        >
-          🧮
-        </button>
         <button type="button" className="btn btn-primario" onClick={abrirNuevo}>
           + Nuevo contrato
         </button>
@@ -367,13 +358,24 @@ export default function Contratos() {
             </div>
             <div className="campo">
               <label>Remuneración mensual (COP)</label>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={form.remuneracionMensual}
-                onChange={(e) => setForm({ ...form, remuneracionMensual: e.target.value })}
-              />
+              <div className="campo-con-accion">
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={form.remuneracionMensual}
+                  onChange={(e) => setForm({ ...form, remuneracionMensual: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className="btn-circular"
+                  title="Calculadora de costo del empleador"
+                  aria-label="Abrir calculadora de costo"
+                  onClick={() => navigate(`/empleados/calculadora-costo?salario=${encodeURIComponent(form.remuneracionMensual || '')}`)}
+                >
+                  🧮
+                </button>
+              </div>
             </div>
           </div>
           {esAprendizaje && (
