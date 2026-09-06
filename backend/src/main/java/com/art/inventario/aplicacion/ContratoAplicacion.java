@@ -17,6 +17,7 @@ import com.art.inventario.aplicacion.dto.PrestacionesContrato;
 import com.art.inventario.dominio.Contrato;
 import com.art.inventario.dominio.ContratoPrestacionCalculada;
 import com.art.inventario.dominio.ContratoPrestacionExtra;
+import com.art.inventario.dominio.ContextoCalculo;
 import com.art.inventario.dominio.ParametroLegal;
 import com.art.inventario.dominio.TipoContrato;
 import com.art.inventario.excepcion.DatosInvalidosExcepcion;
@@ -27,6 +28,7 @@ import com.art.inventario.puerto.salida.ContratoPrestacionExtraPersistencia;
 import com.art.inventario.puerto.salida.ContratoPersistencia;
 import com.art.inventario.puerto.salida.EmpleadoPersistencia;
 import com.art.inventario.puerto.salida.ParametroLegalPersistencia;
+import com.art.inventario.puerto.salida.TipoContratoPrestacionPersistencia;
 
 @Service
 public class ContratoAplicacion implements ContratoCasoDeUso {
@@ -43,12 +45,14 @@ public class ContratoAplicacion implements ContratoCasoDeUso {
 	private final ContratoPrestacionCalculadaPersistencia calculadasPersistencia;
 	private final ContratoPrestacionExtraPersistencia extrasPersistencia;
 	private final ParametroLegalPersistencia parametroLegalPersistencia;
+	private final TipoContratoPrestacionPersistencia tipoContratoPrestacionPersistencia;
 
 	public ContratoAplicacion(ContratoPersistencia persistencia, EmpleadoPersistencia empleadoPersistencia,
 			CambiosNotificador notificador, CalculadoraPrestaciones calculadora,
 			ContratoPrestacionCalculadaPersistencia calculadasPersistencia,
 			ContratoPrestacionExtraPersistencia extrasPersistencia,
-			ParametroLegalPersistencia parametroLegalPersistencia) {
+			ParametroLegalPersistencia parametroLegalPersistencia,
+			TipoContratoPrestacionPersistencia tipoContratoPrestacionPersistencia) {
 		this.persistencia = persistencia;
 		this.empleadoPersistencia = empleadoPersistencia;
 		this.notificador = notificador;
@@ -56,6 +60,7 @@ public class ContratoAplicacion implements ContratoCasoDeUso {
 		this.calculadasPersistencia = calculadasPersistencia;
 		this.extrasPersistencia = extrasPersistencia;
 		this.parametroLegalPersistencia = parametroLegalPersistencia;
+		this.tipoContratoPrestacionPersistencia = tipoContratoPrestacionPersistencia;
 	}
 
 	@Override
@@ -159,8 +164,10 @@ public class ContratoAplicacion implements ContratoCasoDeUso {
 		if (!calculadora.aplicaCalculo(tipo)) {
 			throw new DatosInvalidosExcepcion("No se pueden calcular prestaciones para este tipo de contrato");
 		}
-		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(tipo,
-				contrato.getRemuneracionMensual(), contrato.getFaseAprendizaje(), parametroVigente());
+		ParametroLegal parametros = parametroVigente();
+		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(
+				contextoPara(tipo, parametros),
+				contrato.getRemuneracionMensual(), contrato.getFaseAprendizaje());
 		reemplazarSnapshot(id, lineas);
 		notificar();
 		return listarPrestaciones(id);
@@ -210,9 +217,21 @@ public class ContratoAplicacion implements ContratoCasoDeUso {
 			}
 			return;
 		}
-		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(tipo,
-				contrato.getRemuneracionMensual(), contrato.getFaseAprendizaje(), parametroVigente());
+		List<ContratoPrestacionCalculada> lineas = calculadora.calcular(
+				contextoPara(tipo, parametroVigente()),
+				contrato.getRemuneracionMensual(), contrato.getFaseAprendizaje());
 		reemplazarSnapshot(contrato.getId(), lineas);
+	}
+
+	/**
+	 * PR3 (D12): assembles the calculator's input from the catalogs — the contract
+	 * type (with categoria), the matrix rows with prestacion detail for the type,
+	 * and the legal parameter snapshot. The calculator itself stays Spring-free.
+	 */
+	private ContextoCalculo contextoPara(TipoContrato tipo, ParametroLegal parametros) {
+		return new ContextoCalculo(tipo,
+				tipoContratoPrestacionPersistencia.listarPorTipoConDetalle(tipo.getId()),
+				parametros);
 	}
 
 	private void reemplazarSnapshot(Long contratoId, List<ContratoPrestacionCalculada> lineas) {

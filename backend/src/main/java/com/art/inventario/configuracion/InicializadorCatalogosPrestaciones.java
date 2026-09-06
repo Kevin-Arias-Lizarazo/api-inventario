@@ -196,18 +196,37 @@ public class InicializadorCatalogosPrestaciones implements ApplicationRunner {
 		List<String> aprendizaje = List.of(
 				"Salud (Aprendizaje)", "ARL (Aprendizaje)");
 
-		sembrarMatrizPara(tiposPorNombre.get("LABORAL_INDEFINIDO"), laboral, prestacionesPorNombre);
-		sembrarMatrizPara(tiposPorNombre.get("LABORAL_FIJO"), laboral, prestacionesPorNombre);
-		sembrarMatrizPara(tiposPorNombre.get("LABORAL_OBRA"), laboral, prestacionesPorNombre);
+		sembrarMatrizPara(tiposPorNombre.get("LABORAL_INDEFINIDO"), laboral, prestacionesPorNombre, true);
+		sembrarMatrizPara(tiposPorNombre.get("LABORAL_FIJO"), laboral, prestacionesPorNombre, true);
+		sembrarMatrizPara(tiposPorNombre.get("LABORAL_OBRA"), laboral, prestacionesPorNombre, true);
 		// Q2: LABORAL_OCASIONAL gets the full laboral matrix.
-		sembrarMatrizPara(tiposPorNombre.get("LABORAL_OCASIONAL"), laboral, prestacionesPorNombre);
-		sembrarMatrizPara(tiposPorNombre.get("PRESTACION_SERVICIOS"), prestacionServicios, prestacionesPorNombre);
+		sembrarMatrizPara(tiposPorNombre.get("LABORAL_OCASIONAL"), laboral, prestacionesPorNombre, true);
+		// D9: the OPS rows are seeded aplica=false — the calculator's short-circuit
+		// is the real guarantee; the matrix state mirrors it.
+		sembrarMatrizPara(tiposPorNombre.get("PRESTACION_SERVICIOS"), prestacionServicios,
+				prestacionesPorNombre, false);
 		// D5: PRACTICAS_LABORALES no longer seeded; its matrix rows stay attached.
-		sembrarMatrizPara(tiposPorNombre.get("APRENDIZAJE"), aprendizaje, prestacionesPorNombre);
+		sembrarMatrizPara(tiposPorNombre.get("APRENDIZAJE"), aprendizaje, prestacionesPorNombre, true);
+
+		// D9 alignment for pre-PR3 databases: rows inserted before this change were
+		// backfilled with aplica=1 (PR1). Flip the OPS rows to aplica=0 once,
+		// idempotently, so the matrix reflects the OPS zero-line rule.
+		TipoContrato ops = tiposPorNombre.get("PRESTACION_SERVICIOS");
+		if (ops != null) {
+			int opsActualizados = jdbc.update(
+					"UPDATE tipo_contrato_prestacion SET aplica = 0 WHERE tipo_contrato_id = ? "
+							+ "AND aplica = 1 AND prestacion_id IN "
+							+ "(SELECT id FROM prestaciones WHERE codigo IN ('SALUD_PS','PENSION_PS','ARL_PS'))",
+					ops.getId());
+			if (opsActualizados > 0) {
+				log.info("InicializadorCatalogosPrestaciones: alineadas {} filas OPS de la matriz a aplica=0 (D9)",
+						opsActualizados);
+			}
+		}
 	}
 
 	private void sembrarMatrizPara(TipoContrato tipo, List<String> nombresPrestaciones,
-			Map<String, Prestacion> prestacionesPorNombre) {
+			Map<String, Prestacion> prestacionesPorNombre, boolean aplicaPorDefecto) {
 		if (tipo == null) {
 			return;
 		}
@@ -218,7 +237,7 @@ public class InicializadorCatalogosPrestaciones implements ApplicationRunner {
 			Prestacion p = prestacionesPorNombre.get(nombre);
 			if (p != null && !yaExistentes.contains(p.getId())) {
 				TipoContratoPrestacion relacion = new TipoContratoPrestacion(tipo.getId(), p.getId());
-				relacion.setAplica(Boolean.TRUE);
+				relacion.setAplica(Boolean.valueOf(aplicaPorDefecto));
 				relacion.setObligatoria(Boolean.TRUE);
 				matriz.guardar(relacion);
 			}

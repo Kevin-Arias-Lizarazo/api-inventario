@@ -5,6 +5,7 @@ import java.util.stream.Collectors;
 
 import com.art.inventario.dominio.ContratoPrestacionCalculada;
 import com.art.inventario.dominio.ContratoPrestacionExtra;
+import com.art.inventario.dominio.LineaMatriz;
 import com.art.inventario.dominio.ParametroLegal;
 import com.art.inventario.dominio.Prestacion;
 import com.art.inventario.dominio.TipoContrato;
@@ -145,6 +146,45 @@ public final class MapeadorCatalogos {
 			return List.of();
 		}
 		return lista.stream().map(MapeadorCatalogos::aDominio).collect(Collectors.toList());
+	}
+
+	// ---- LineaMatriz (matrix row + prestacion detail, PR3) ----
+
+	/**
+	 * Maps a matrix entity to a detailed {@code LineaMatriz}, joining the
+	 * associated prestacion's catalog data (nombre, codigo, categoria, tipo,
+	 * quienPaga, porcentaje, valorBase) so the calculator can drive line set and
+	 * math from the catalogs (R6/D12).
+	 */
+	public static LineaMatriz aLineaMatriz(EntidadTipoContratoPrestacion e) {
+		if (e == null) {
+			return null;
+		}
+		LineaMatriz l = new LineaMatriz();
+		l.setId(e.getId());
+		l.setTipoContratoId(e.getTipoContrato() == null ? null : e.getTipoContrato().getId());
+		l.setPrestacionId(e.getPrestacion() == null ? null : e.getPrestacion().getId());
+		l.setAplica(e.getAplica());
+		l.setObligatoria(e.getObligatoria());
+		l.setPorcentajeOverride(e.getPorcentajeOverride());
+		EntidadPrestacion p = e.getPrestacion();
+		if (p != null) {
+			l.setNombre(p.getNombre());
+			l.setCodigo(p.getCodigo());
+			l.setCategoria(p.getCategoria());
+			l.setTipo(p.getTipo());
+			l.setQuienPaga(p.getQuienPaga());
+			l.setPorcentaje(p.getPorcentaje());
+			l.setValorBase(p.getValorBase());
+		}
+		return l;
+	}
+
+	public static List<LineaMatriz> aLineasMatriz(List<EntidadTipoContratoPrestacion> lista) {
+		if (lista == null) {
+			return List.of();
+		}
+		return lista.stream().map(MapeadorCatalogos::aLineaMatriz).collect(Collectors.toList());
 	}
 
 	// ---- ParametroLegal ----

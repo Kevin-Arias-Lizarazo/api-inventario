@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.art.inventario.dominio.LineaMatriz;
 import com.art.inventario.dominio.TipoContratoPrestacion;
 import com.art.inventario.excepcion.NoEncontradoExcepcion;
 import com.art.inventario.persistencia.MapeadorCatalogos;
@@ -38,6 +39,11 @@ public class TipoContratoPrestacionPersistenciaJpa implements TipoContratoPresta
 	@Override
 	public List<TipoContratoPrestacion> listarPorTipoContrato(Long tipoContratoId) {
 		return MapeadorCatalogos.aDominioRelaciones(consulta.findByTipoContratoId(tipoContratoId));
+	}
+
+	@Override
+	public List<LineaMatriz> listarPorTipoConDetalle(Long tipoContratoId) {
+		return MapeadorCatalogos.aLineasMatriz(consulta.findByTipoContratoId(tipoContratoId));
 	}
 
 	@Override

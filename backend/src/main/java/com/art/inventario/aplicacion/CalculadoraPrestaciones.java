@@ -3,73 +3,116 @@ package com.art.inventario.aplicacion;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.art.inventario.dominio.Contrato;
 import com.art.inventario.dominio.ContratoPrestacionCalculada;
+import com.art.inventario.dominio.ContextoCalculo;
+import com.art.inventario.dominio.LineaMatriz;
 import com.art.inventario.dominio.ParametroLegal;
-import com.art.inventario.dominio.Prestacion;
 import com.art.inventario.dominio.TipoContrato;
 
 /**
  * Pure calculation engine for contract benefits (prestaciones). It has NO Spring
  * dependencies so it can be unit-tested in isolation.
  *
- * <p>It derives a category from the contract type and applies the per-category
- * legal rules while taking the percentages (and the auxilio de transporte value)
- * from a {@link ParametroLegal} snapshot. The catalog seed is a superset: the
- * actual lines produced for a contract are decided here, per category.
+ * <p>PR3 (R6/R7): the engine is catalog-driven. Its single input is a
+ * {@link ContextoCalculo} pre-assembled by {@link ContratoAplicacion}: the
+ * contract type, the detailed matrix lines for that type, and the legal
+ * parameter snapshot. The line set is driven by matrix rows where
+ * {@code aplica} is true (minus codigo rules), and each line's math comes from
+ * {@code prestaciones.{porcentaje,valorBase,quienPaga,obligatoria}} with the
+ * matrix {@code porcentajeOverride} taking precedence; {@code parametros_legales}
+ * supplies SMLMV/auxilio/ARL/umbral/exencion (D7 params not consumed yet).
+ * Null catalog values fall back to the legacy constants map (R6).
  *
  * <ul>
- * <li><b>LABORAL</b> (término indefinido/fijo, obra-labor): full prestaciones
- * sociales + seguridad social + parafiscales, all at the employer's expense.</li>
  * <li><b>PRESTACION_SERVICIOS</b> (OPS): generates zero calculated lines.
  * {@code aplicaCalculo} remains true so recalculation completes without error,
  * but the result is always an empty list — the contractor's social-security
  * contributions are their own responsibility, outside the employer's
- * calculation scope.</li>
+ * calculation scope (D9, belt-and-suspenders on top of the seeded
+ * {@code aplica=false} matrix rows).</li>
  * <li><b>APRENDIZAJE</b>: health always (100% employer) + ARL only during the
- * practical phase; no prestaciones sociales, no pensión, no parafiscales, base =
- * the apprentice stipend (the contract's monthly remuneration).</li>
+ * practical phase (D10 codigo rule; base = the apprentice stipend, the
+ * contract's monthly remuneration).</li>
  * </ul>
+ *
+ * <p>Line ordering is a frozen codigo precedence map (D8), not matrix row id
+ * order: existing databases inserted matrix rows in seed-list order which
+ * differs from the calculator's historical output order. Unknown codigos are
+ * appended sorted by nombre.
  */
 public final class CalculadoraPrestaciones {
 
 	public static final String QUIEN_PAGA_EMPLEADOR = "EMPLEADOR";
 	public static final String QUIEN_PAGA_CONTRATISTA = "CONTRATISTA";
 
-	// Fixed percentages for prestaciones sociales (LABORAL), in % terms.
-	private static final BigDecimal POR_PRIMA = new BigDecimal("8.33");
-	private static final BigDecimal POR_CESANTIAS = new BigDecimal("8.33");
-	private static final BigDecimal POR_INTERESES_CESANTIAS = new BigDecimal("1");
-	private static final BigDecimal POR_VACACIONES = new BigDecimal("4.17");
+	// D8: frozen codigo precedence map — reproduces the historical output order
+	// (Prima first, then Cesantías, ..., Salud/Pensión/ARL, ..., SENA; Aprendizaje
+	// lines last) regardless of matrix row id order or seed-list order.
+	private static final List<String> ORDEN_LINEAS = List.of(
+			"PRIMA_SERVICIOS", "CESANTIAS", "INTERESES_CESANTIAS", "VACACIONES",
+			"DOTACION", "AUXILIO_TRANSPORTE",
+			"SALUD", "PENSION", "ARL",
+			"CAJA_COMPENSACION", "ICBF", "SENA",
+			"SALUD_APRENDIZAJE", "ARL_APRENDIZAJE");
 
-	// Nominal monthly value used for the Dotación benefit (benefit-in-kind).
-	static final BigDecimal DOTACION_MENSUAL = new BigDecimal("90000");
+	// R6 legacy fallback: codigo -> percentage used when no catalog value
+	// (prestacion.porcentaje) and no param binding is present. Matches the
+	// pre-PR3 hardcoded constants.
+	private static final Map<String, BigDecimal> LEGACY_PORCENTAJE_POR_CODIGO;
+	static {
+		Map<String, BigDecimal> m = new HashMap<>();
+		m.put("PRIMA_SERVICIOS", new BigDecimal("8.33"));
+		m.put("CESANTIAS", new BigDecimal("8.33"));
+		m.put("INTERESES_CESANTIAS", new BigDecimal("1"));
+		m.put("VACACIONES", new BigDecimal("4.17"));
+		LEGACY_PORCENTAJE_POR_CODIGO = Map.copyOf(m);
+	}
 
 	private static final int ESCALA = 2;
 
 	/**
 	 * Computes the list of calculated-benefit snapshot lines for a contract.
 	 *
-	 * @param tipoContrato       the contract type (used only to derive category)
+	 * @param contexto            matrix lines + tipo + legal params (D12)
 	 * @param remuneracionMensual the contract's monthly remuneration
-	 * @param faseAprendizaje    the learning-contract phase (LECTIVA/PRACTICA)
-	 * @param params             the legal parameters snapshot
+	 * @param faseAprendizaje     the learning-contract phase (LECTIVA/PRACTICA)
 	 * @return the computed lines (never null)
 	 */
-	public List<ContratoPrestacionCalculada> calcular(TipoContrato tipoContrato,
-			BigDecimal remuneracionMensual, String faseAprendizaje, ParametroLegal params) {
+	public List<ContratoPrestacionCalculada> calcular(ContextoCalculo contexto,
+			BigDecimal remuneracionMensual, String faseAprendizaje) {
 		List<ContratoPrestacionCalculada> lineas = new ArrayList<>();
-		if (tipoContrato == null || params == null || remuneracionMensual == null) {
+		if (contexto == null || contexto.getTipoContrato() == null
+				|| contexto.getParametros() == null || remuneracionMensual == null) {
 			return lineas;
 		}
-		Categoria categoria = categoriaDe(tipoContrato);
-		switch (categoria) {
-		case LABORAL -> lineas.addAll(laboral(remuneracionMensual, params));
-		case PRESTACION_SERVICIOS -> lineas.addAll(prestacionServicios(remuneracionMensual, params));
-		case APRENDIZAJE -> lineas.addAll(aprendizaje(remuneracionMensual, faseAprendizaje, params));
+		Categoria categoria = categoriaDe(contexto.getTipoContrato());
+		// OPS short-circuit (D9): PRESTACION_SERVICIOS never generates lines. Kept
+		// as belt-and-suspenders on top of the seeded aplica=false matrix rows.
+		if (categoria == Categoria.PRESTACION_SERVICIOS) {
+			return lineas;
 		}
+		// Unrecognized categories (DESCONOCIDO) keep producing nothing, matching
+		// the pre-PR3 switch which had no case for them.
+		if (categoria == Categoria.DESCONOCIDO) {
+			return lineas;
+		}
+		contexto.getLineas().stream()
+				.filter(l -> l != null && l.isAplica())
+				.filter(l -> codigoAplica(l, faseAprendizaje))
+				.sorted(ordenLineas())
+				.forEach(l -> {
+					ContratoPrestacionCalculada calculada = calcularLinea(l, remuneracionMensual,
+							contexto.getParametros());
+					if (calculada != null) {
+						lineas.add(calculada);
+					}
+				});
 		return lineas;
 	}
 
@@ -77,71 +120,85 @@ public final class CalculadoraPrestaciones {
 		return tipoContrato != null && categoriaDe(tipoContrato) != Categoria.DESCONOCIDO;
 	}
 
-	private List<ContratoPrestacionCalculada> laboral(BigDecimal remuneracion, ParametroLegal p) {
-		List<ContratoPrestacionCalculada> lineas = new ArrayList<>();
-		// Prestaciones sociales (empleador)
-		lineas.add(porcentual("Prima de Servicios", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, POR_PRIMA, true));
-		lineas.add(porcentual("Cesantías", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, POR_CESANTIAS, true));
-		lineas.add(porcentual("Intereses sobre Cesantías", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, POR_INTERESES_CESANTIAS, true));
-		lineas.add(porcentual("Vacaciones", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, POR_VACACIONES, true));
-		lineas.add(valorFijo("Dotación", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				DOTACION_MENSUAL, true));
-		lineas.add(valorFijo("Auxilio de Transporte", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				valorNoNulo(p.getAuxilioTransporte()), true));
-		// Seguridad social (empleador)
-		lineas.add(porcentual("Salud", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, porc(p.getPorcentajeSalud()), true));
-		lineas.add(porcentual("Pensión", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, porc(p.getPorcentajePension()), true));
-		lineas.add(porcentual("ARL", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, porc(p.getPorcentajeArl()), true));
-		// Parafiscales (empleador)
-		lineas.add(porcentual("Caja de Compensación", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, porc(p.getPorcentajeCaja()), true));
-		lineas.add(porcentual("ICBF", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, porc(p.getPorcentajeIcbf()), true));
-		lineas.add(porcentual("SENA", Prestacion.TIPO_LABORAL, QUIEN_PAGA_EMPLEADOR,
-				remuneracion, porc(p.getPorcentajeSena()), true));
-		return lineas;
+	/**
+	 * Codigo rules on top of the matrix line set (design Data Flow): ARL_APRENDIZAJE
+	 * is emitted only during the practical phase (D10). The phase is a contract
+	 * attribute, not a tipo attribute, so it is modeled as a code rule keyed by
+	 * codigo instead of a matrix dimension.
+	 */
+	private boolean codigoAplica(LineaMatriz l, String faseAprendizaje) {
+		return !("ARL_APRENDIZAJE".equals(l.getCodigo())
+				&& !Contrato.FASE_PRACTICA.equals(faseAprendizaje));
+	}
+
+	private Comparator<LineaMatriz> ordenLineas() {
+		return Comparator
+				.comparingInt((LineaMatriz l) -> {
+					int i = ORDEN_LINEAS.indexOf(l.getCodigo());
+					return i < 0 ? Integer.MAX_VALUE : i;
+				})
+				.thenComparing(l -> l.getNombre() == null ? "" : l.getNombre());
 	}
 
 	/**
-	 * PRESTACION_SERVICIOS (OPS) generates zero calculated lines. The contractor's
-	 * social-security obligations (Salud, Pensión, ARL) are their own responsibility
-	 * and fall outside the employer's calculation scope. Parameters are accepted but
-	 * ignored — the empty result is intentional.
+	 * Computes a single line from its matrix row + prestacion detail (R6):
+	 * {@code porcentaje = override ?? paramBinding(codigo) ?? prestacion.porcentaje
+	 * ?? legacyConstant(codigo)}; {@code valorBase != null} (or the auxilio codigo)
+	 * produces a fixed-value line instead of a percentage line over the
+	 * remuneration. Returns null (line skipped) when no value source exists.
 	 */
-	private List<ContratoPrestacionCalculada> prestacionServicios(BigDecimal remuneracion, ParametroLegal p) {
-		return List.of();
-	}
+	private ContratoPrestacionCalculada calcularLinea(LineaMatriz l, BigDecimal remuneracion,
+			ParametroLegal p) {
+		String concepto = l.getNombre();
+		String tipo = l.getTipo();
+		String quienPaga = l.getQuienPaga() == null || l.getQuienPaga().isBlank()
+				? QUIEN_PAGA_EMPLEADOR
+				: l.getQuienPaga();
+		boolean obligatoria = l.isObligatoria();
 
-	private List<ContratoPrestacionCalculada> aprendizaje(BigDecimal remuneracion, String fase, ParametroLegal p) {
-		// Base = the apprentice stipend (auxilio de sostenimiento), taken from the
-		// contract's monthly remuneration.
-		BigDecimal auxilio = remuneracion;
-		List<ContratoPrestacionCalculada> lineas = new ArrayList<>();
-		lineas.add(porcentualSobre("Salud (Aprendizaje)", Prestacion.TIPO_APRENDIZAJE,
-				QUIEN_PAGA_EMPLEADOR, auxilio, porc(p.getPorcentajeSalud()), true));
-		boolean practica = Contrato.FASE_PRACTICA.equals(fase);
-		if (practica) {
-			lineas.add(porcentualSobre("ARL (Aprendizaje)", Prestacion.TIPO_APRENDIZAJE,
-					QUIEN_PAGA_EMPLEADOR, auxilio, porc(p.getPorcentajeArl()), true));
+		// D6: AUXILIO_TRANSPORTE reads params.auxilioTransporte as a fixed value.
+		if ("AUXILIO_TRANSPORTE".equals(l.getCodigo())) {
+			return valorFijo(concepto, tipo, quienPaga, valorNoNulo(p.getAuxilioTransporte()), obligatoria);
 		}
-		return lineas;
+		if (l.getValorBase() != null) {
+			return valorFijo(concepto, tipo, quienPaga, l.getValorBase(), obligatoria);
+		}
+		BigDecimal porcentaje = resolverPorcentaje(l, p);
+		if (porcentaje == null) {
+			// Defensive skip: no override, no param binding, no catalog percentage,
+			// no legacy constant → the line cannot be computed.
+			return null;
+		}
+		return construir(concepto, tipo, quienPaga, remuneracion, porcentaje, obligatoria);
 	}
 
-	private ContratoPrestacionCalculada porcentual(String concepto, String tipo, String quienPaga,
-			BigDecimal base, BigDecimal porcentaje, boolean obligatoria) {
-		return construir(concepto, tipo, quienPaga, base, porcentaje, obligatoria);
+	private BigDecimal resolverPorcentaje(LineaMatriz l, ParametroLegal p) {
+		if (l.getPorcentajeOverride() != null) {
+			return l.getPorcentajeOverride();
+		}
+		BigDecimal param = porcentajeParametro(l.getCodigo(), p);
+		if (param != null) {
+			return param;
+		}
+		if (l.getPorcentaje() != null) {
+			return l.getPorcentaje();
+		}
+		return LEGACY_PORCENTAJE_POR_CODIGO.get(l.getCodigo());
 	}
 
-	private ContratoPrestacionCalculada porcentualSobre(String concepto, String tipo, String quienPaga,
-			BigDecimal base, BigDecimal porcentaje, boolean obligatoria) {
-		return construir(concepto, tipo, quienPaga, base, porcentaje, obligatoria);
+	/**
+	 * D6: param-bound codigos read their percentage from parametros_legales.
+	 */
+	private BigDecimal porcentajeParametro(String codigo, ParametroLegal p) {
+		return switch (codigo) {
+		case "SALUD", "SALUD_APRENDIZAJE" -> p.getPorcentajeSalud();
+		case "PENSION" -> p.getPorcentajePension();
+		case "ARL", "ARL_APRENDIZAJE" -> p.getPorcentajeArl();
+		case "CAJA_COMPENSACION" -> p.getPorcentajeCaja();
+		case "SENA" -> p.getPorcentajeSena();
+		case "ICBF" -> p.getPorcentajeIcbf();
+		default -> null;
+		};
 	}
 
 	private ContratoPrestacionCalculada valorFijo(String concepto, String tipo, String quienPaga,
@@ -207,10 +264,6 @@ public final class CalculadoraPrestaciones {
 		case "APRENDIZAJE", "PRACTICAS_LABORALES" -> Categoria.APRENDIZAJE;
 		default -> Categoria.DESCONOCIDO;
 		};
-	}
-
-	private static BigDecimal porc(BigDecimal valor) {
-		return valor == null ? BigDecimal.ZERO : valor;
 	}
 
 	private static BigDecimal valorNoNulo(BigDecimal valor) {

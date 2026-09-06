@@ -109,6 +109,20 @@ class CatalogoSeedBackfillTest {
 	}
 
 	@Test
+	void seedMatrizOpsAplicaFalse() {
+		// D9: the PRESTACION_SERVICIOS rows are seeded aplica=false (belt and
+		// suspenders on top of the calculator's OPS short-circuit).
+		inicializador.run(null);
+
+		TipoContrato ops = tipos.porNombre("PRESTACION_SERVICIOS").orElseThrow();
+		List<TipoContratoPrestacion> relaciones = matriz.listarPorTipoContrato(ops.getId());
+		assertFalse(relaciones.isEmpty(), "PRESTACION_SERVICIOS debe tener relaciones en la matriz");
+		for (TipoContratoPrestacion rel : relaciones) {
+			assertFalse(rel.isAplica(), "Las filas OPS de la matriz deben sembrarse con aplica=false (D9)");
+		}
+	}
+
+	@Test
 	void seedParametro2026CarryNewFields() {
 		inicializador.run(null);
 
