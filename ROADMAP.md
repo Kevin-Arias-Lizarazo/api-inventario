@@ -10,7 +10,8 @@ Documento de trabajo: tareas aprobadas y pendientes para implementar en futuras 
 
 Objetivo: normalizar tipos de contrato y calcular prestaciones/seguridad social según la ley colombiana, con desglose persistido como snapshot (cambiar un parámetro no afecta valores ya calculados).
 
-### A.1 Catálogos configurables en BD (editables por admin, no rompen cálculos previos)
+### A.1 Catálogos configurables en BD (editables por admin, no rompen cálculos previos) — COMPLETADA 2026-09-06
+> Los catálogos ahora son la fuente única del cálculo: columnas `codigo/categoria/quienPaga/porcentaje/valorBase` en prestaciones, `aplica/obligatoria/porcentajeOverride` en la matriz, `umbralAuxilioTransporteSmmlv/exencionParafiscalesTrabajadores` en parámetros, calculadora catalog-driven (byte-idéntica para valores sembrados), CRUD de matriz `/api/matriz-prestaciones` y página admin `CatalogosAdmin.jsx` (rutas `/admin/catalogos`). Verificado: editar prima 8.33→9 → recálculo usa 9% (prueba viva).
 - **`tipos_contrato`**: `id, codigo, nombre, categoria` (LABORAL / PRESTACION_SERVICIOS / APRENDIZAJE).
   - Seed: `LABORAL_FIJO`, `LABORAL_INDEFINIDO`, `LABORAL_OBRA`, `LABORAL_OCASIONAL`, `PRESTACION_SERVICIOS`, `APRENDIZAJE`.
 - **`prestaciones`**: `id, codigo, nombre, tipo` (PRESTACION / SEGURIDAD_SOCIAL / PARAFISCAL / OPCIONAL), `quienPaga` (EMPLEADOR / TRABAJADOR / CONTRATISTA), `porcentaje`, `valorBase`, `obligatoria`.
