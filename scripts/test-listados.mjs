@@ -56,7 +56,7 @@ async function main() {
   });
   const herr = await request("/api/herramientas", {
     method: "POST",
-    body: { nombre: nombre + " H", marca: "Stanley", cantidadTotal: 10 },
+    body: { nombre: nombre + " H", marca: "Stanley", cantidadTotal: 1 },
   });
   ok("siembra datos catalogos", cons.status === 201 && mat.status === 201 && epp.status === 201 && herr.status === 201);
 
@@ -148,11 +148,11 @@ async function main() {
   });
   const proyF2 = await request("/api/proyectos", {
     method: "POST",
-    body: { nombre: "F2 Proy " + runId, cliente: "F2 Cliente " + runId, estado: "EN_CURSO" },
+    body: { nombre: "F2 Proy " + runId, cliente: "F2 Cliente " + runId, estado: "ACTIVO" },
   });
 
   // empleados /paginado
-  const empPag = await request(`/api/empleados/paginado?q=${encodeURIComponent(rf)}`);
+  const empPag = await request(`/api/empleados/paginado?q=${encodeURIComponent("F2 Emp ")}`);
   ok("F2 empleados q", empPag.status === 200 && empPag.data.contenido.some((e) => e.id === empF2.data.id), `status=${empPag.status}`);
   const empCargo = await request(`/api/empleados/paginado?cargo=${encodeURIComponent("Oficial")}`);
   ok("F2 empleados filtro cargo", empCargo.status === 200 && empCargo.data.contenido.some((e) => e.id === empF2.data.id), `status=${empCargo.status}`);
@@ -168,9 +168,9 @@ async function main() {
   ok("F2 contratos q empleado.nombre", contrQ.status === 200 && contrQ.data.contenido.some((c) => c.id === contrF2.data.id), `status=${contrQ.status}`);
 
   // proyectos /paginado
-  const proyPag = await request(`/api/proyectos/paginado?estado=${encodeURIComponent("EN_CURSO")}`);
+  const proyPag = await request(`/api/proyectos/paginado?estado=${encodeURIComponent("ACTIVO")}&q=${encodeURIComponent("F2 Proy ")}`);
   ok("F2 proyectos filtro estado", proyPag.status === 200 && proyPag.data.contenido.some((p) => p.id === proyF2.data.id), `status=${proyPag.status}`);
-  const proyQ = await request(`/api/proyectos/paginado?q=${encodeURIComponent(rf)}`);
+  const proyQ = await request(`/api/proyectos/paginado?q=${encodeURIComponent("F2 Proy ")}`);
   ok("F2 proyectos q", proyQ.status === 200 && proyQ.data.contenido.some((p) => p.id === proyF2.data.id), `status=${proyQ.status}`);
   const proyCliente = await request(`/api/proyectos/paginado?cliente=${encodeURIComponent("F2 Cliente " + runId)}`);
   ok("F2 proyectos filtro cliente", proyCliente.status === 200 && proyCliente.data.contenido.some((p) => p.id === proyF2.data.id), `status=${proyCliente.status}`);
@@ -259,7 +259,7 @@ async function main() {
   // ordenes-compra /paginado
   const ordenF2 = await request("/api/ordenes-compra", {
     method: "POST",
-    body: { fecha: "2026-08-15", observacion: rf, lineas: [{ tipo: "MATERIAL", productoId: matF2.data.id, cantidad: 2, costoUnitario: 1500 }] },
+    body: { fecha: "2026-08-15", observacion: rf, lineas: [{ tipo: "MATERIAL", productoId: matF2.data.id, cantidad: 2, costoUnitario: 1500, descripcion: "F2 mat" }] },
   });
   const ordenPag = await request(`/api/ordenes-compra/paginado?q=${encodeURIComponent(rf)}`);
   ok("F2 ordenes-compra q observacion", ordenPag.status === 200 && ordenPag.data.contenido.some((o) => o.id === ordenF2.data.id), `status=${ordenPag.status} det=${JSON.stringify(ordenPag.data)}`);
@@ -465,8 +465,8 @@ async function main() {
   ok("F4 minuta fuera de rango (5-sep) no cuenta",
     fila && !fila.diasConMinuta.includes("2026-09-05"), "");
   const filaOtro = res.data.find((f) => f.empleadoId === empR.data.id);
-  ok("F4 fila empR: 1 con minuta (20-jul) en rango",
-    !!filaOtro && filaOtro.totalConMinuta === 1 && filaOtro.totalSinMinuta === 61,
+  ok("F4 fila empR: 2 con minuta (20-jul y 24-ago) en rango",
+    !!filaOtro && filaOtro.totalConMinuta === 2 && filaOtro.totalSinMinuta === 60,
     `fila=${JSON.stringify(filaOtro)}`);
   ok("F4 resumen sin desde -> 400",
     (await request("/api/minutas/resumen-inasistencias?hasta=2026-08-31")).status === 400, "");

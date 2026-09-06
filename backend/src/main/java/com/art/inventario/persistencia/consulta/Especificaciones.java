@@ -14,6 +14,7 @@ import com.art.inventario.excepcion.DatosInvalidosExcepcion;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -287,9 +288,17 @@ public final class Especificaciones<T> {
 
 	private static <E> Path<Object> ruta(Root<E> root, String propiedad) {
 		String[] partes = propiedad.split("\\.");
-		Path<Object> p = root.get(partes[0]);
-		for (int i = 1; i < partes.length; i++) {
-			p = p.get(partes[i]);
+		Path<Object> p;
+		if (partes.length > 1) {
+			// Rutas anidadas (ej. proveedor.nombre) deben usar LEFT JOIN para no
+			// excluir filas cuya relación es null (Hibernate traduciría un
+			// root.get(...).get(...) a un JOIN interno).
+			p = root.join(partes[0], JoinType.LEFT);
+			for (int i = 1; i < partes.length; i++) {
+				p = p.get(partes[i]);
+			}
+		} else {
+			p = root.get(partes[0]);
 		}
 		return p;
 	}
