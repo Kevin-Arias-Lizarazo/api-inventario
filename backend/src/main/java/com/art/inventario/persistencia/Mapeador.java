@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import com.art.inventario.dominio.Ajuste;
 import com.art.inventario.dominio.AsignacionConsumible;
 import com.art.inventario.dominio.AsignacionHerramienta;
+import com.art.inventario.dominio.AsignacionMaterial;
 import com.art.inventario.dominio.Compra;
 import com.art.inventario.dominio.Consumible;
 import com.art.inventario.dominio.Contrato;
@@ -38,6 +39,7 @@ import com.art.inventario.dominio.Usuario;
 import com.art.inventario.persistencia.entidad.EntidadAjuste;
 import com.art.inventario.persistencia.entidad.EntidadAsignacionConsumible;
 import com.art.inventario.persistencia.entidad.EntidadAsignacionHerramienta;
+import com.art.inventario.persistencia.entidad.EntidadAsignacionMaterial;
 import com.art.inventario.persistencia.entidad.EntidadCompra;
 import com.art.inventario.persistencia.entidad.EntidadConsumible;
 import com.art.inventario.persistencia.entidad.EntidadContrato;
@@ -373,6 +375,41 @@ public final class Mapeador {
 	}
 
 	public static List<AsignacionConsumible> aDominioAsignacionesConsumibles(List<EntidadAsignacionConsumible> lista) {
+		return lista.stream().map(Mapeador::aDominio).collect(Collectors.toList());
+	}
+
+	public static EntidadAsignacionMaterial aEntidad(AsignacionMaterial a, EntidadMaterial material,
+			EntidadProyecto proyecto) {
+		if (a == null) {
+			return null;
+		}
+		EntidadAsignacionMaterial ea = new EntidadAsignacionMaterial();
+		ea.setId(a.getId());
+		ea.setCantidad(a.getCantidad());
+		ea.setFecha(a.getFecha());
+		ea.setObservacion(a.getObservacion());
+		ea.setMovimientoId(a.getMovimientoId());
+		ea.setMaterial(material);
+		ea.setProyecto(proyecto);
+		return ea;
+	}
+
+	public static AsignacionMaterial aDominio(EntidadAsignacionMaterial a) {
+		if (a == null) {
+			return null;
+		}
+		AsignacionMaterial d = new AsignacionMaterial();
+		d.setId(a.getId());
+		d.setCantidad(a.getCantidad());
+		d.setFecha(a.getFecha());
+		d.setObservacion(a.getObservacion());
+		d.setMovimientoId(a.getMovimientoId());
+		d.setMaterial(aDominio(a.getMaterial()));
+		d.setProyecto(aDominio(a.getProyecto()));
+		return d;
+	}
+
+	public static List<AsignacionMaterial> aDominioAsignacionesMateriales(List<EntidadAsignacionMaterial> lista) {
 		return lista.stream().map(Mapeador::aDominio).collect(Collectors.toList());
 	}
 
