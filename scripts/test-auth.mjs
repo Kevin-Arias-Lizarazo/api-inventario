@@ -135,6 +135,19 @@ async function main() {
   r = await peticion("/api/auth/cambiar-contrasena-usuario", { method: "POST", body: { contrasena: ROOT_PWD, secretoRoot }, csrf });
   ok("ROOT restaura clave compartida del admin (204)", r.status === 204, `status=${r.status}`);
 
+  // LECTOR en asignaciones-materiales: lectura permitida, escritura bloqueada (AM-1).
+  // Después de restaurar la clave del admin para no contaminar el jar compartido.
+  r = await peticion("/api/auth/login", { method: "POST", body: { username: "lec1", password: "Lector12345" } });
+  ok("login LECTOR", r.status === 200 && !!r.data.accessToken && r.data.usuario?.nivel === "LECTOR", `status=${r.status}`);
+  const tokenLector = r.data.accessToken;
+  r = await peticion("/api/auth/csrf");
+  const csrfLector = r.data.token;
+  ok("CSRF de la sesión LECTOR", !!csrfLector);
+  r = await peticion("/api/asignaciones-materiales", { token: tokenLector });
+  ok("LECTOR puede leer asignaciones-materiales (200)", r.status === 200 && Array.isArray(r.data), `status=${r.status}`);
+  r = await peticion("/api/asignaciones-materiales", { method: "POST", body: { material: { id: 1 }, proyecto: { id: 1 }, cantidad: 1 }, token: tokenLector, csrf: csrfLector });
+  ok("LECTOR no puede crear asignaciones-materiales (403)", r.status === 403, `status=${r.status}`);
+
   console.log(`\nResultado: ${pasos} pasos, ${fallos} fallos`);
   process.exit(fallos === 0 ? 0 : 1);
 }

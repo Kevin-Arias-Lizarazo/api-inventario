@@ -444,6 +444,67 @@ async function main() {
   const consStock3 = await request(`/api/consumibles/${cons.data.id}`);
   ok("stock restaurado tras eliminar = 50", consStock3.data.stock === 50, `stock=${consStock3.data.stock}`);
 
+  // ===== Asignaciones de materiales (PR2, AM-1..AM-4) =====
+  const asigMat = await request("/api/asignaciones-materiales", {
+    method: "POST",
+    body: { material: { id: mat.data.id }, proyecto: { id: proy.data.id }, cantidad: 5, fecha: "2026-08-12", observacion: "Entrega a obra" },
+  });
+  ok("POST asignación material", asigMat.status === 201 && asigMat.data.cantidad === 5 && asigMat.data.material?.id === mat.data.id && asigMat.data.proyecto?.id === proy.data.id, `status=${asigMat.status}`);
+
+  const matStock1 = await request(`/api/materiales/${mat.data.id}`);
+  ok("stock material tras asignar 5 = 65", matStock1.data.stock === 65, `stock=${matStock1.data.stock}`);
+
+  const movsMat = await request(`/api/materiales/${mat.data.id}/movimientos`);
+  ok("EGRESO 'Asignación #id' visible en movimientos", movsMat.status === 200 && movsMat.data.some((m) => m.tipo === "EGRESO" && m.observacion === `Asignación #${asigMat.data.id}`), `status=${movsMat.status}`);
+
+  const overMat = await request("/api/asignaciones-materiales", {
+    method: "POST",
+    body: { material: { id: mat.data.id }, proyecto: { id: proy.data.id }, cantidad: 9999, fecha: "2026-08-12" },
+  });
+  ok("rechaza asignar más de lo disponible (400)", overMat.status === 400, `status=${overMat.status}`);
+
+  const sinProyectoMat = await request("/api/asignaciones-materiales", {
+    method: "POST",
+    body: { material: { id: mat.data.id }, cantidad: 1, fecha: "2026-08-12" },
+  });
+  ok("rechaza asignación de material sin proyecto (400)", sinProyectoMat.status === 400, `status=${sinProyectoMat.status}`);
+
+  const putMat = await request(`/api/asignaciones-materiales/${asigMat.data.id}`, {
+    method: "PUT",
+    body: { material: { id: mat.data.id }, proyecto: { id: proy.data.id }, cantidad: 8, fecha: "2026-08-12", observacion: "Entrega a obra" },
+  });
+  ok("PUT delta mismo material (5 → 8)", putMat.status === 200 && putMat.data.cantidad === 8, `status=${putMat.status}`);
+  const matStock2 = await request(`/api/materiales/${mat.data.id}`);
+  ok("stock tras delta 5→8 = 62", matStock2.data.stock === 62, `stock=${matStock2.data.stock}`);
+
+  const matB = await request("/api/materiales", {
+    method: "POST",
+    body: { nombre: "Aditivo Fraguar " + runId, unidad: "litro", stock: 10 },
+  });
+  ok("siembra material B para swap", matB.status === 201 && matB.data.stock === 10, `status=${matB.status}`);
+
+  const swapMat = await request(`/api/asignaciones-materiales/${asigMat.data.id}`, {
+    method: "PUT",
+    body: { material: { id: matB.data.id }, proyecto: { id: proy.data.id }, cantidad: 4, fecha: "2026-08-12", observacion: "Entrega a obra" },
+  });
+  ok("PUT swap de material", swapMat.status === 200 && swapMat.data.material?.id === matB.data.id, `status=${swapMat.status}`);
+  const matAStock = await request(`/api/materiales/${mat.data.id}`);
+  ok("stock A restaurado tras swap = 70", matAStock.data.stock === 70, `stock=${matAStock.data.stock}`);
+  const matBStock = await request(`/api/materiales/${matB.data.id}`);
+  ok("stock B tras swap = 6", matBStock.data.stock === 6, `stock=${matBStock.data.stock}`);
+  const movsMatA = await request(`/api/materiales/${mat.data.id}/movimientos`);
+  ok("movimientos de A vuelven a 2 tras swap", movsMatA.data.length === 2, `len=${movsMatA.data.length}`);
+
+  const pagMat = await request("/api/asignaciones-materiales/paginado");
+  ok("paginado asignaciones-materiales", pagMat.status === 200 && Array.isArray(pagMat.data.contenido) && pagMat.data.contenido.some((x) => x.id === asigMat.data.id), `status=${pagMat.status}`);
+
+  const delMat = await request(`/api/asignaciones-materiales/${asigMat.data.id}`, { method: "DELETE" });
+  ok("eliminar asignación material (204)", delMat.status === 204, `status=${delMat.status}`);
+  const matBStock2 = await request(`/api/materiales/${matB.data.id}`);
+  ok("stock B restaurado tras eliminar = 10", matBStock2.data.stock === 10, `stock=${matBStock2.data.stock}`);
+  const movsMatB = await request(`/api/materiales/${matB.data.id}/movimientos`);
+  ok("movimientos de B vuelven a 0 tras eliminar", movsMatB.data.length === 0, `len=${movsMatB.data.length}`);
+
   const eEsc = await request("/api/empleados", { method: "POST", body: { nombre: "Escan " + runId } });
   await request("/api/contratos", { method: "POST", body: { empleado: { id: eEsc.data.id }, fechaInicio: "2026-01-01" } });
   const codEmp = "E" + eEsc.data.id;

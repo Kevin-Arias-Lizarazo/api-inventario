@@ -18,6 +18,7 @@ export const TABS_INVENTARIO = [
 export const TABS_PROYECTOS = [
   { to: '/proyectos', label: 'Proyectos', end: true },
   { to: '/proyectos/asignaciones-consumibles', label: 'Asignaciones de consumibles' },
+  { to: '/proyectos/asignaciones-materiales', label: 'Asignaciones de materiales' },
 ];
 
 export const TABS_COMPRAS = [

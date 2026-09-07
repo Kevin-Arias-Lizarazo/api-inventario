@@ -104,7 +104,7 @@ Objetivo: crear un **archivo de datos base** (SQL/JSON/seed script) que iniciali
 - Ruta `GET /proyectos/{id}` (ya reservada en el router) → detalle con:
   - Empleados asignados con tiempos (minutas).
   - Consumibles utilizados (`AsignacionConsumible`).
-  - **Materiales utilizados** → requiere definir el **vínculo materiales→proyecto** (hoy no existe).
+  - **Materiales utilizados** → **implementado** (PR `asignacion-materiales-proyecto`): `CRUD /api/asignaciones-materiales` con EGRESO `"Asignación #<id>"` vinculado por `movimientoId` (stock gestionado como único escritor por los movimientos de `Material`); página "Asignaciones de materiales" en `/proyectos/asignaciones-materiales`, accesible desde el tab Proyectos. Pendiente: sumar ese consumo al costo del proyecto.
   - Tiempo transcurrido / estado (concluido o en curso).
   - **Costo del proyecto** (suma de mano de obra por prestaciones + consumibles + materiales + gastos extra).
   - **Gastos extra por proyecto** (feature pedida por el dueño 2026-08-30, NO mezclar con Fase A): registrar contra un proyecto gastos que no son consumibles ni materiales — ej. incentivos al equipo al terminar el trabajo, una carrera pagada por algún motivo, etc. Requiere tabla nueva (`proyecto_gasto_extra`: proyecto_id, concepto, valor, fecha, observacion) + CRUD + sumar al costo del proyecto. Hoy no existe vínculo.

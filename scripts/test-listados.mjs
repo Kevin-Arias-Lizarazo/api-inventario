@@ -218,6 +218,20 @@ async function main() {
   const asigConsQ = await request(`/api/asignaciones-consumibles/paginado?q=${encodeURIComponent(rf)}`);
   ok("F2 asignaciones-consumibles q observacion", asigConsQ.status === 200 && asigConsQ.data.contenido.some((x) => x.id === asigConsF2.data.id), `status=${asigConsQ.status}`);
 
+  // asignaciones-materiales /paginado
+  const matAM = await request("/api/materiales", {
+    method: "POST",
+    body: { nombre: "F2 MatAM " + runId, unidad: "bulto", stock: 20 },
+  });
+  const asigMatAM = await request("/api/asignaciones-materiales", {
+    method: "POST",
+    body: { material: { id: matAM.data.id }, proyecto: { id: proyF2.data.id }, cantidad: 4, fecha: "2026-08-12", observacion: rf },
+  });
+  const asigMatPag = await request(`/api/asignaciones-materiales/paginado?materialId=${matAM.data.id}`);
+  ok("F2 asignaciones-materiales filtro materialId", asigMatPag.status === 200 && asigMatPag.data.contenido.some((x) => x.id === asigMatAM.data.id), `status=${asigMatPag.status}`);
+  const asigMatQ = await request(`/api/asignaciones-materiales/paginado?q=${encodeURIComponent(rf)}`);
+  ok("F2 asignaciones-materiales q observacion", asigMatQ.status === 200 && asigMatQ.data.contenido.some((x) => x.id === asigMatAM.data.id), `status=${asigMatQ.status}`);
+
   // asignaciones-herramientas /paginado (reusar asig ya creada y borrada? no: se crea una)
   const empH2 = await request("/api/empleados", { method: "POST", body: { nombre: "F2 EmpH " + runId, cargo: "Oficial" } });
   await request("/api/contratos", { method: "POST", body: { empleado: { id: empH2.data.id }, fechaInicio: "2026-01-01" } });
@@ -516,6 +530,7 @@ async function main() {
   await request(`/api/herramientas/${herrF2.data.id}`, { method: "DELETE" });
   await request(`/api/asignaciones-consumibles/${asigConsF2.data.id}`, { method: "DELETE" });
   await request(`/api/consumibles/${consF2.data.id}`, { method: "DELETE" });
+  await request(`/api/asignaciones-materiales/${asigMatAM.data.id}`, { method: "DELETE" });
   await request(`/api/entregas-epp/${entregaEppF2.data.id}`, { method: "DELETE" });
   await request(`/api/epp/${eppF2.data.id}`, { method: "DELETE" });
   await request(`/api/entregas-ropa/${ropaF2.data.id}`, { method: "DELETE" });

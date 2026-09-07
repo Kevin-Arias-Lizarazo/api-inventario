@@ -11,6 +11,7 @@ import EntregasRopa from './pages/EntregasRopa';
 import EntregasEpp from './pages/EntregasEpp';
 import Asignaciones from './pages/Asignaciones';
 import AsignacionesConsumibles from './pages/AsignacionesConsumibles';
+import AsignacionesMateriales from './pages/AsignacionesMateriales';
 import Herramientas from './pages/Herramientas';
 import DetalleHerramienta from './pages/DetalleHerramienta';
 import Epp from './pages/Epp';
@@ -73,6 +74,7 @@ export default function App() {
         <Route path="/inventario/codigos/escaneo" element={<Escaneo />} />
         <Route path="/proyectos" element={<Proyectos />} />
         <Route path="/proyectos/asignaciones-consumibles" element={<AsignacionesConsumibles />} />
+        <Route path="/proyectos/asignaciones-materiales" element={<AsignacionesMateriales />} />
         <Route path="/compras" element={<Compras />} />
         <Route path="/compras/ordenes" element={<OrdenesCompra />} />
         <Route path="/compras/cuentas-pagar" element={<CuentasPorPagar />} />
