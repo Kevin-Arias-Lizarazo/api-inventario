@@ -477,6 +477,12 @@ async function main() {
   const matStock2 = await request(`/api/materiales/${mat.data.id}`);
   ok("stock tras delta 5→8 = 62", matStock2.data.stock === 62, `stock=${matStock2.data.stock}`);
 
+  const putOverMat = await request(`/api/asignaciones-materiales/${asigMat.data.id}`, {
+    method: "PUT",
+    body: { material: { id: mat.data.id }, proyecto: { id: proy.data.id }, cantidad: 9999, fecha: "2026-08-12", observacion: "Entrega a obra" },
+  });
+  ok("PUT rechaza sobre-asignar (400)", putOverMat.status === 400, `status=${putOverMat.status}`);
+
   const matB = await request("/api/materiales", {
     method: "POST",
     body: { nombre: "Aditivo Fraguar " + runId, unidad: "litro", stock: 10 },
@@ -504,6 +510,18 @@ async function main() {
   ok("stock B restaurado tras eliminar = 10", matBStock2.data.stock === 10, `stock=${matBStock2.data.stock}`);
   const movsMatB = await request(`/api/materiales/${matB.data.id}/movimientos`);
   ok("movimientos de B vuelven a 0 tras eliminar", movsMatB.data.length === 0, `len=${movsMatB.data.length}`);
+
+  // MA-2: un material con asignación activa (EGRESO) no se puede borrar (tieneMovimientos)
+  const matProt = await request("/api/materiales", {
+    method: "POST",
+    body: { nombre: "Material Protegido " + runId, unidad: "bulto", stock: 10 },
+  });
+  await request("/api/asignaciones-materiales", {
+    method: "POST",
+    body: { material: { id: matProt.data.id }, proyecto: { id: proy.data.id }, cantidad: 2, fecha: "2026-08-12", observacion: "Protección" },
+  });
+  const delMaterialProtegido = await request(`/api/materiales/${matProt.data.id}`, { method: "DELETE" });
+  ok("DELETE material con asignación activa -> 4xx", delMaterialProtegido.status >= 400, `status=${delMaterialProtegido.status}`);
 
   const eEsc = await request("/api/empleados", { method: "POST", body: { nombre: "Escan " + runId } });
   await request("/api/contratos", { method: "POST", body: { empleado: { id: eEsc.data.id }, fechaInicio: "2026-01-01" } });
