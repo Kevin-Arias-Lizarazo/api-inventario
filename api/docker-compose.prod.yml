@@ -1,0 +1,28 @@
+# Production: same base image, non-root, read-only rootfs, only /data and /tmp writable.
+services:
+  api:
+    build:
+      context: .
+      target: final
+      additional_contexts:
+        frontend: ../frontend
+    image: inventario-api:latest
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      NODE_ENV: production
+      TZ: America/Bogota
+      DATA_DIR: /data
+      PORT: "8080"
+    env_file:
+      - path: ./.env
+        required: false
+    volumes:
+      - inventario-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+volumes:
+  inventario-data:

@@ -1,0 +1,308 @@
+// @ts-check
+// Purchases, invoices and invoice payments (Java Compra, LineaCompra, Factura, LineaFactura,
+// PagoFactura). Pure rules with the exact Java messages.
+// - Each non-clothing purchase line writes an INGRESO labelled "Compra #id"; voiding (C4) or
+//   editing the purchase voids those movements with compensation.
+// - Money is still stored as Double (A5), but every calculation (subtotals, totals, paid amount,
+//   balance, payment state) is exact through the Decimal port; the Java 0.001 tolerances are kept.
+import { invalido } from '#nucleo/errores.js';
+
+/** @typedef {'HERRAMIENTA' | 'EPP' | 'CONSUMIBLE' | 'MATERIAL' | 'ROPA'} TipoLinea */
+/** @typedef {'HERRAMIENTA' | 'EPP' | 'CONSUMIBLE' | 'MATERIAL'} TipoProducto */
+/** Derived payment state of an invoice (Java Factura.estadoPago). */
+/** @typedef {'PENDIENTE' | 'PARCIAL' | 'PAGADA'} EstadoPago */
+
+/**
+ * Exact decimal arithmetic (subset of the Decimal dependency contract).
+ * @typedef {{
+ *   sumar: (a: string | number, b: string | number) => string,
+ *   restar: (a: string | number, b: string | number) => string,
+ *   multiplicar: (a: string | number, b: string | number) => string,
+ *   comparar: (a: string | number, b: string | number) => number,
+ *   aNumero: (a: string | number) => number,
+ * }} Aritmetica
+ */
+
+/**
+ * @typedef {{
+ *   id: number, nombre: string | null, telefono: string | null, correo: string | null, direccion: string | null,
+ * }} Proveedor
+ */
+
+/**
+ * @typedef {{
+ *   id: number, tipo: string | null, productoId: number | null, descripcion: string | null, cantidad: number | null,
+ * }} LineaCompra
+ */
+
+/**
+ * @typedef {{
+ *   id: number, fecha: string | null, observacion: string | null, proveedor: Proveedor | null,
+ *   facturaId: number | null, lineas: LineaCompra[],
+ * }} Compra
+ */
+
+/** @typedef {Omit<LineaCompra, 'id'>} DatosLineaCompra */
+
+/**
+ * @typedef {{
+ *   fecha: string | null, observacion: string | null, proveedorId: number | null, facturaId: number | null,
+ *   lineas: DatosLineaCompra[],
+ * }} DatosCompra
+ */
+
+/**
+ * @typedef {{
+ *   id: number, tipo: string | null, productoId: number | null, descripcion: string | null,
+ *   cantidad: number | null, costoUnitario: number | null, subtotal: number | null,
+ * }} LineaFactura
+ */
+
+/**
+ * Invoice as stored (without the payment summary).
+ * @typedef {{
+ *   id: number, numero: string | null, fecha: string | null, observacion: string | null,
+ *   proveedor: Proveedor | null, compraId: number | null, total: number | null, lineas: LineaFactura[],
+ * }} Factura
+ */
+
+/** @typedef {Omit<LineaFactura, 'id'>} DatosLineaFactura */
+
+/**
+ * @typedef {{
+ *   numero: string | null, fecha: string | null, observacion: string | null, proveedorId: number | null,
+ *   compraId: number | null, total: number, lineas: DatosLineaFactura[],
+ * }} DatosFactura
+ */
+
+/**
+ * @typedef {{
+ *   id: number, facturaId: number | null, fecha: string | null, monto: number | null, observacion: string | null,
+ * }} PagoFactura
+ */
+
+/** @typedef {Omit<PagoFactura, 'id'>} DatosPago */
+
+/** @typedef {{ totalPagado: number, saldo: number, estadoPago: EstadoPago }} ResumenPagos */
+
+/**
+ * Invoice as the API serializes it (Java FacturaAplicacion.enriquecerPagos; crearCompra is a
+ * write-only flag that Jackson always serializes as false).
+ * @typedef {Factura & ResumenPagos & { crearCompra: boolean, pagos: PagoFactura[] }} FacturaVista
+ */
+
+/** @typedef {{ en: string, por: string | null, motivo: string | null }} Anulacion */
+
+/**
+ * @typedef {{
+ *   tipo?: string | null, productoId?: number | null, descripcion?: string | null, cantidad?: number | null,
+ * }} ComandoLineaCompra
+ */
+
+/**
+ * @typedef {{
+ *   fecha?: string | null, observacion?: string | null, proveedorId?: number | null, facturaId?: number | null,
+ *   lineas?: ComandoLineaCompra[] | null,
+ * }} ComandoCompra
+ */
+
+/**
+ * @typedef {ComandoLineaCompra & { costoUnitario?: number | null }} ComandoLineaFactura
+ */
+
+/**
+ * @typedef {{
+ *   numero?: string | null, fecha?: string | null, observacion?: string | null, proveedorId?: number | null,
+ *   compraId?: number | null, crearCompra?: boolean | null, lineas?: ComandoLineaFactura[] | null,
+ * }} ComandoFactura
+ */
+
+/** @typedef {{ fecha?: string | null, monto?: number | null, observacion?: string | null }} ComandoPago */
+
+/** Java tolerance used for every money comparison (0.001). */
+const TOLERANCIA = '0.001';
+
+/** @param {string | null | undefined} tipo @returns {tipo is TipoLinea} */
+export const esTipoLinea = (tipo) =>
+  tipo === 'HERRAMIENTA' || tipo === 'EPP' || tipo === 'CONSUMIBLE' || tipo === 'MATERIAL' || tipo === 'ROPA';
+
+/** @param {string | null | undefined} tipo @returns {tipo is TipoProducto} */
+export const esTipoProducto = (tipo) => esTipoLinea(tipo) && tipo !== 'ROPA';
+
+/** @param {string | null | undefined} s */
+const vacio = (s) => s == null || s.trim() === '';
+
+/**
+ * Observation that links the movements generated by a purchase (Java CompraAplicacion.etiqueta).
+ * @param {number} compraId
+ */
+export const etiquetaCompra = (compraId) => `Compra #${compraId}`;
+
+/**
+ * Line checks shared by purchases and invoices (Java validarCompra / validarFactura tail).
+ * @param {ComandoLineaCompra} l
+ */
+const validarTipoYProducto = (l) => {
+  if (!esTipoLinea(l.tipo)) throw invalido(`Tipo de producto no válido: ${l.tipo == null ? 'null' : l.tipo}`);
+  if (l.tipo === 'ROPA') {
+    if (vacio(l.descripcion)) throw invalido('La ropa requiere una descripción');
+  } else if (l.productoId == null) {
+    throw invalido('Seleccione un producto válido');
+  }
+};
+
+/**
+ * Java CompraAplicacion.validarCompra (same order and messages).
+ * @param {ComandoCompra} cmd
+ * @returns {DatosCompra}
+ */
+export const validarCompra = (cmd) => {
+  if (vacio(cmd.fecha)) throw invalido('La fecha es obligatoria');
+  if (cmd.lineas == null || cmd.lineas.length === 0) throw invalido('Debe agregar al menos un artículo');
+  for (const l of cmd.lineas) {
+    if (l.cantidad == null || l.cantidad <= 0) throw invalido('La cantidad debe ser mayor a cero');
+    validarTipoYProducto(l);
+  }
+  return {
+    fecha: cmd.fecha ?? null,
+    observacion: cmd.observacion ?? null,
+    proveedorId: cmd.proveedorId ?? null,
+    facturaId: cmd.facturaId ?? null,
+    lineas: cmd.lineas.map((l) => ({
+      tipo: l.tipo ?? null, productoId: l.productoId ?? null, descripcion: l.descripcion ?? null, cantidad: l.cantidad ?? null,
+    })),
+  };
+};
+
+/**
+ * Java FacturaAplicacion.validarFactura (same order and messages).
+ * @param {ComandoFactura} cmd
+ */
+export const validarFactura = (cmd) => {
+  if (vacio(cmd.fecha)) throw invalido('La fecha es obligatoria');
+  if (cmd.lineas == null || cmd.lineas.length === 0) throw invalido('Debe agregar al menos un artículo');
+  for (const l of cmd.lineas) {
+    if (l.cantidad == null || l.cantidad <= 0) throw invalido('La cantidad debe ser mayor a cero');
+    if (l.costoUnitario == null || l.costoUnitario < 0) {
+      throw invalido('El costo unitario es obligatorio y no puede ser negativo');
+    }
+    validarTipoYProducto(l);
+  }
+  return cmd.lineas;
+};
+
+/**
+ * Java completarSubtotales, exact: subtotal = cantidad * costoUnitario, total = sum of subtotals.
+ * @param {ComandoLineaFactura[]} lineas already validated (cantidad and costoUnitario present)
+ * @param {Aritmetica} decimal
+ * @returns {{ lineas: DatosLineaFactura[], total: number }}
+ */
+export const completarSubtotales = (lineas, decimal) => {
+  /** @type {string} */
+  let total = '0';
+  const conSubtotal = lineas.map((l) => {
+    const subtotal = decimal.multiplicar(/** @type {number} */ (l.cantidad), /** @type {number} */ (l.costoUnitario));
+    total = decimal.sumar(total, subtotal);
+    return {
+      tipo: l.tipo ?? null,
+      productoId: l.productoId ?? null,
+      descripcion: l.descripcion ?? null,
+      cantidad: l.cantidad ?? null,
+      costoUnitario: l.costoUnitario ?? null,
+      subtotal: decimal.aNumero(subtotal),
+    };
+  });
+  return { lineas: conSubtotal, total: decimal.aNumero(total) };
+};
+
+/**
+ * Exact sum of the payment amounts (null amounts count as 0, like Java).
+ * @param {PagoFactura[]} pagos
+ * @param {Aritmetica} decimal
+ * @returns {string}
+ */
+export const sumaPagos = (pagos, decimal) => pagos.reduce((acc, p) => decimal.sumar(acc, p.monto ?? 0), '0');
+
+/**
+ * Java enriquecerPagos: paid amount, balance (never negative) and payment state.
+ * @param {number | null} total
+ * @param {PagoFactura[]} pagos non-voided payments of the invoice
+ * @param {Aritmetica} decimal
+ * @returns {ResumenPagos}
+ */
+export const resumenPagos = (total, pagos, decimal) => {
+  const pagado = sumaPagos(pagos, decimal);
+  const diferencia = decimal.restar(total ?? 0, pagado);
+  const saldo = decimal.comparar(diferencia, 0) > 0 ? diferencia : '0';
+  /** @type {EstadoPago} */
+  let estadoPago;
+  if (decimal.comparar(pagado, 0) <= 0) estadoPago = 'PENDIENTE';
+  else if (decimal.comparar(saldo, TOLERANCIA) <= 0) estadoPago = 'PAGADA';
+  else estadoPago = 'PARCIAL';
+  return { totalPagado: decimal.aNumero(pagado), saldo: decimal.aNumero(saldo), estadoPago };
+};
+
+/**
+ * Java PagoFacturaAplicacion.crear checks (after the invoice lookup), same order and messages.
+ * @param {ComandoPago} cmd
+ * @param {number | null} total invoice total
+ * @param {string} pagado exact sum of the non-voided payments
+ * @param {Aritmetica} decimal
+ * @returns {{ fecha: string, monto: number, observacion: string | null }}
+ */
+export const validarPago = (cmd, total, pagado, decimal) => {
+  if (vacio(cmd.fecha)) throw invalido('La fecha es obligatoria');
+  if (cmd.monto == null || cmd.monto <= 0) throw invalido('El monto debe ser mayor a cero');
+  if (decimal.comparar(decimal.sumar(pagado, cmd.monto), decimal.sumar(total ?? 0, TOLERANCIA)) > 0) {
+    throw invalido('El pago excede el saldo pendiente');
+  }
+  return { fecha: /** @type {string} */ (cmd.fecha), monto: cmd.monto, observacion: cmd.observacion ?? null };
+};
+
+/**
+ * Java FacturaAplicacion.actualizar: the new total cannot drop below what is already paid.
+ * @param {number} nuevoTotal
+ * @param {string} pagado exact sum of the non-voided payments
+ * @param {Aritmetica} decimal
+ */
+export const validarTotalContraPagado = (nuevoTotal, pagado, decimal) => {
+  if (decimal.comparar(pagado, decimal.sumar(nuevoTotal, TOLERANCIA)) > 0) {
+    throw invalido(`El total no puede ser menor a lo ya pagado (${dobleJava(decimal.aNumero(pagado))}) de la factura`);
+  }
+};
+
+/**
+ * Java Double.toString: "100.0", "0.5", "1.0E7", "1.0E-4" (shortest representation, JDK 19+).
+ * @param {number} n
+ * @returns {string}
+ */
+export const dobleJava = (n) => {
+  if (Number.isNaN(n)) return 'NaN';
+  if (!Number.isFinite(n)) return n > 0 ? 'Infinity' : '-Infinity';
+  if (n === 0) return Object.is(n, -0) ? '-0.0' : '0.0';
+  const abs = Math.abs(n);
+  if (abs >= 1e-3 && abs < 1e7) {
+    const s = String(n);
+    return s.includes('.') ? s : `${s}.0`;
+  }
+  const [mantisa, exponente] = n.toExponential().split('e');
+  const m = mantisa.includes('.') ? mantisa : `${mantisa}.0`;
+  return `${m}E${exponente.startsWith('+') ? exponente.slice(1) : exponente}`;
+};
+
+/**
+ * Distinct non-clothing (tipo, productoId) pairs of some lines, in first-seen order
+ * (Java recalcularCostos de-duplication).
+ * @param {{ tipo: string | null, productoId: number | null }[]} lineas
+ * @returns {{ tipo: TipoProducto, productoId: number }[]}
+ */
+export const productosDistintos = (lineas) => {
+  /** @type {Map<string, { tipo: TipoProducto, productoId: number }>} */
+  const mapa = new Map();
+  for (const l of lineas) {
+    if (!esTipoProducto(l.tipo) || l.productoId == null) continue;
+    const k = `${l.tipo}:${l.productoId}`;
+    if (!mapa.has(k)) mapa.set(k, { tipo: l.tipo, productoId: l.productoId });
+  }
+  return [...mapa.values()];
+};

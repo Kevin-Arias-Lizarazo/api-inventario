@@ -1,0 +1,99 @@
+// @ts-check
+// Drizzle adapter for ordenes_compra (+lineas_ordenes_compra). Voided orders (C4) never leave
+// this adapter. Paged listing ports Java OrdenCompraPersistenciaJpa (proveedor.* through a
+// LEFT JOIN). Edits replace the lines (Java orphanRemoval).
+import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
+import { ordenesCompra, lineasOrdenesCompra, proveedores } from '#plataforma/db/esquema/index.js';
+import { paginar } from '#plataforma/db/listados.js';
+
+/** @typedef {import('./dominio.js').OrdenCompra} OrdenCompra */
+
+/** @type {import('#plataforma/db/listados.js').ConfigListado} */
+const LISTADO = {
+  campos: {
+    proveedorId: { columna: ordenesCompra.proveedorId, tipo: 'ID' },
+    fecha: { columna: ordenesCompra.fecha, tipo: 'FECHA' },
+  },
+  buscables: [ordenesCompra.observacion, proveedores.nombre],
+  ordenables: { id: ordenesCompra.id, fecha: ordenesCompra.fecha, total: ordenesCompra.total, 'proveedor.nombre': proveedores.nombre },
+  ordenPorDefecto: 'id',
+  id: ordenesCompra.id,
+};
+
+/**
+ * @param {import('#plataforma/db/conexion.js').Bd} bd
+ * @returns {import('./casos-de-uso.js').RepositorioOrdenesCompra}
+ */
+export const crearRepositorioOrdenesCompra = (bd) => {
+  const vigente = isNull(ordenesCompra.anuladoEn);
+
+  const seleccion = () => bd.select({ o: ordenesCompra, p: proveedores }).from(ordenesCompra)
+    .leftJoin(proveedores, eq(proveedores.id, ordenesCompra.proveedorId));
+
+  /** @param {{ o: typeof ordenesCompra.$inferSelect, p: typeof proveedores.$inferSelect | null }[]} filas @returns {OrdenCompra[]} */
+  const conLineas = (filas) => {
+    if (filas.length === 0) return [];
+    const lineas = bd.select().from(lineasOrdenesCompra)
+      .where(inArray(lineasOrdenesCompra.ordenId, filas.map((f) => f.o.id))).orderBy(asc(lineasOrdenesCompra.id)).all();
+    return filas.map(({ o, p }) => ({
+      id: o.id,
+      fecha: o.fecha,
+      observacion: o.observacion,
+      proveedor: p == null ? null : { id: p.id, nombre: p.nombre, telefono: p.telefono, correo: p.correo, direccion: p.direccion },
+      total: o.total,
+      lineas: lineas.filter((l) => l.ordenId === o.id).map((l) => ({
+        id: l.id, tipo: l.tipo, productoId: l.productoId, descripcion: l.descripcion,
+        cantidad: l.cantidad, costoUnitario: l.costoUnitario, subtotal: l.subtotal,
+      })),
+    }));
+  };
+
+  /** @param {number} id */
+  const porId = (id) => conLineas(seleccion().where(and(eq(ordenesCompra.id, id), vigente)).all())[0] ?? null;
+
+  /** @param {number} ordenId @param {import('./dominio.js').DatosLineaOrden[]} lineas */
+  const insertarLineas = (ordenId, lineas) => {
+    for (const l of lineas) {
+      bd.insert(lineasOrdenesCompra).values({
+        ordenId, tipo: l.tipo, productoId: l.productoId, descripcion: l.descripcion,
+        cantidad: l.cantidad, costoUnitario: l.costoUnitario, subtotal: l.subtotal,
+      }).run();
+    }
+  };
+
+  return {
+    todos: () => conLineas(seleccion().where(vigente).orderBy(asc(ordenesCompra.id)).all()),
+
+    paginar: (c) => paginar(c, LISTADO, {
+      base: vigente,
+      contar: (where) => bd.select({ n: count() }).from(ordenesCompra)
+        .leftJoin(proveedores, eq(proveedores.id, ordenesCompra.proveedorId)).where(where).get()?.n ?? 0,
+      listar: (where, orderBy, limit, offset) =>
+        conLineas(seleccion().where(where).orderBy(...orderBy).limit(limit).offset(offset).all()),
+    }),
+
+    porId,
+
+    existeProveedor: (id) => !!bd.select({ id: proveedores.id }).from(proveedores).where(eq(proveedores.id, id)).get(),
+
+    insertar: (d) => {
+      const { id } = bd.insert(ordenesCompra).values({ fecha: d.fecha, observacion: d.observacion, total: d.total, proveedorId: d.proveedorId })
+        .returning({ id: ordenesCompra.id }).get();
+      insertarLineas(id, d.lineas);
+      return /** @type {OrdenCompra} */ (porId(id));
+    },
+
+    actualizar: (id, d) => {
+      bd.update(ordenesCompra).set({ fecha: d.fecha, observacion: d.observacion, total: d.total, proveedorId: d.proveedorId })
+        .where(and(eq(ordenesCompra.id, id), vigente)).run();
+      bd.delete(lineasOrdenesCompra).where(eq(lineasOrdenesCompra.ordenId, id)).run();
+      insertarLineas(id, d.lineas);
+      return /** @type {OrdenCompra} */ (porId(id));
+    },
+
+    anular: (id, a) => {
+      bd.update(ordenesCompra).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(and(eq(ordenesCompra.id, id), vigente)).run();
+    },
+  };
+};

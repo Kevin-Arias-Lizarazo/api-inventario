@@ -1,0 +1,557 @@
+// @ts-check
+// Composition root: config -> dependencies -> databases + migrations -> platform services ->
+// modules (use cases wired with their ports) -> routes -> HTTP server.
+// Modules never import each other; cross-module needs are wired here.
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cargarConfig } from '#config/index.js';
+import { crearDependencias } from '#dependencias/index.js';
+import { abrirBasesDeDatos } from '#plataforma/db/conexion.js';
+import { migrar } from '#plataforma/db/migrador.js';
+import { crearBitacora, CONTEXTO_SISTEMA } from '#plataforma/auditoria/bitacora.js';
+import { crearLogAccesos } from '#plataforma/auditoria/log-accesos.js';
+import { crearSesiones } from '#plataforma/seguridad/sesiones.js';
+import { crearIntentosLogin } from '#plataforma/seguridad/intentos-login.js';
+import { crearCsrf } from '#plataforma/seguridad/csrf.js';
+import { crearLimites } from '#plataforma/seguridad/limites.js';
+import { crearSecretoRecuperacion } from '#plataforma/seguridad/secreto-recuperacion.js';
+import { crearTokenInstalacion } from '#plataforma/seguridad/token-instalacion.js';
+import { crearUrlsFirmadas } from '#plataforma/archivos/urls-firmadas.js';
+import { crearArchivos, registrarRutasArchivos } from '#plataforma/archivos/subidas.js';
+import { crearCambios, registrarRutasCambios } from '#plataforma/cambios/sse.js';
+import { crearRegistroRutas } from '#plataforma/http/ruta.js';
+import { crearApp } from '#plataforma/http/app.js';
+
+import { crearRepositorioUsuarios } from '#modulos/usuarios/repositorio.js';
+import { crearCasosUsuarios } from '#modulos/usuarios/casos-de-uso.js';
+import { registrarRutasUsuarios } from '#modulos/usuarios/rutas.js';
+import { crearCasosAuth } from '#modulos/auth/casos-de-uso.js';
+import { registrarRutasAuth } from '#modulos/auth/rutas.js';
+import { crearCasosInstalacion } from '#modulos/instalacion/casos-de-uso.js';
+import { registrarRutasInstalacion } from '#modulos/instalacion/rutas.js';
+import { crearRepositorioProveedores } from '#modulos/proveedores/repositorio.js';
+import { crearCasosProveedores } from '#modulos/proveedores/casos-de-uso.js';
+import { registrarRutasProveedores } from '#modulos/proveedores/rutas.js';
+import { crearRepositorioAuditoria } from '#modulos/auditoria/repositorio.js';
+import { crearCasosAuditoria } from '#modulos/auditoria/casos-de-uso.js';
+import { registrarRutasAuditoria } from '#modulos/auditoria/rutas.js';
+import { crearRepositorioProyectos } from '#modulos/proyectos/repositorio.js';
+import { crearCasosProyectos } from '#modulos/proyectos/casos-de-uso.js';
+import { registrarRutasProyectos } from '#modulos/proyectos/rutas.js';
+import { crearRepositorioEmpleados } from '#modulos/empleados/repositorio.js';
+import { crearCasosEmpleados } from '#modulos/empleados/casos-de-uso.js';
+import { registrarRutasEmpleados } from '#modulos/empleados/rutas.js';
+import { crearRepositorioInventario } from '#modulos/inventario/repositorio.js';
+import { crearCasosInventario } from '#modulos/inventario/casos-de-uso.js';
+import { registrarRutasInventario } from '#modulos/inventario/rutas.js';
+import { crearRepositorioAsignaciones } from '#modulos/asignaciones/repositorio.js';
+import { crearCasosAsignaciones } from '#modulos/asignaciones/casos-de-uso.js';
+import { registrarRutasAsignaciones } from '#modulos/asignaciones/rutas.js';
+import { crearRepositorioDevoluciones } from '#modulos/devoluciones/repositorio.js';
+import { crearCasosDevoluciones } from '#modulos/devoluciones/casos-de-uso.js';
+import { registrarRutasDevoluciones } from '#modulos/devoluciones/rutas.js';
+import { crearRepositorioCompras } from '#modulos/compras/repositorio.js';
+import { crearCasosCompras } from '#modulos/compras/casos-de-uso.js';
+import { registrarRutasCompras } from '#modulos/compras/rutas.js';
+import { crearRepositorioOrdenesCompra } from '#modulos/ordenes-compra/repositorio.js';
+import { crearCasosOrdenesCompra } from '#modulos/ordenes-compra/casos-de-uso.js';
+import { registrarRutasOrdenesCompra } from '#modulos/ordenes-compra/rutas.js';
+import { crearRepositorioCatalogos } from '#modulos/catalogos-prestaciones/repositorio.js';
+import { crearCasosCatalogos } from '#modulos/catalogos-prestaciones/casos-de-uso.js';
+import { registrarRutasCatalogos } from '#modulos/catalogos-prestaciones/rutas.js';
+import { crearRepositorioContratos } from '#modulos/contratos/repositorio.js';
+import { crearCasosContratos } from '#modulos/contratos/casos-de-uso.js';
+import { registrarRutasContratos } from '#modulos/contratos/rutas.js';
+import { crearRepositorioMinutas } from '#modulos/minutas/repositorio.js';
+import { crearCasosMinutas } from '#modulos/minutas/casos-de-uso.js';
+import { registrarRutasMinutas } from '#modulos/minutas/rutas.js';
+import { crearRepositorioEntregas } from '#modulos/entregas/repositorio.js';
+import { crearCasosEntregas } from '#modulos/entregas/casos-de-uso.js';
+import { registrarRutasEntregas } from '#modulos/entregas/rutas.js';
+import { aplicarRestauracionPendiente } from '#plataforma/db/respaldo.js';
+import { crearRepositorioRespaldo } from '#modulos/respaldo/repositorio.js';
+import { crearCasosRespaldo } from '#modulos/respaldo/casos-de-uso.js';
+import { registrarRutasRespaldo } from '#modulos/respaldo/rutas.js';
+import { crearCasosImportacion } from '#modulos/importacion/casos-de-uso.js';
+import { registrarRutasImportacion } from '#modulos/importacion/rutas.js';
+import { crearRepositorioReportes } from '#modulos/reportes/repositorio.js';
+import { crearCasosReportes } from '#modulos/reportes/casos-de-uso.js';
+import { registrarRutasReportes } from '#modulos/reportes/rutas.js';
+import { crearRepositorioBusqueda } from '#modulos/busqueda/repositorio.js';
+import { crearCasosBusqueda } from '#modulos/busqueda/casos-de-uso.js';
+import { registrarRutasBusqueda } from '#modulos/busqueda/rutas.js';
+import { crearRepositorioDashboard } from '#modulos/dashboard/repositorio.js';
+import { crearCasosDashboard } from '#modulos/dashboard/casos-de-uso.js';
+import { registrarRutasDashboard } from '#modulos/dashboard/rutas.js';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const UN_DIA_MS = 24 * 60 * 60 * 1000;
+
+const iniciar = async () => {
+  const config = cargarConfig(process.env);
+  const deps = crearDependencias(config);
+  const log = deps.registro;
+
+  // ---- Pending restore (Java RestauracionPendiente): swap the file BEFORE opening the database ----
+  const restauracion = await aplicarRestauracionPendiente({
+    rutaBd: config.rutaBd,
+    dirBackups: config.dirBackups,
+    marcaTiempo: deps.reloj.ahoraLocalIso().replace(/\D/g, '').slice(0, 14),
+    sha256Archivo: deps.resumen.sha256Archivo,
+    registro: log,
+  });
+
+  // ---- Databases and migrations ----
+  const bases = abrirBasesDeDatos(config);
+  const aplicadas = [
+    ...migrar(bases.sqlite, path.join(RAIZ, 'drizzle', 'principal'), deps.reloj),
+    ...migrar(bases.sqliteSesiones, path.join(RAIZ, 'drizzle', 'sesiones'), deps.reloj),
+  ];
+  if (aplicadas.length) log.info({ aplicadas }, 'migrations applied');
+
+  /** @type {import('#nucleo/puertos.js').Transaccion} */
+  const transaccion = (fn) => bases.sqlite.transaction(fn)();
+
+  // ---- Platform services ----
+  const bitacora = crearBitacora({ bd: bases.bd, resumen: deps.resumen, reloj: deps.reloj, aleatorio: deps.aleatorio });
+  /** @type {import('#nucleo/puertos.js').Auditor} */
+  const auditor = { registrar: bitacora.registrar };
+  if (aplicadas.length) transaccion(() => bitacora.registrar(CONTEXTO_SISTEMA, { accion: 'sistema.migracion', motivo: aplicadas.join(', ') }));
+
+  const cambios = crearCambios({ registro: log });
+  const sesiones = crearSesiones({ bdSesiones: bases.bdSesiones, resumen: deps.resumen, aleatorio: deps.aleatorio, reloj: deps.reloj });
+  if (restauracion) {
+    // Recorded in the restored database; every session is revoked after a successful swap.
+    transaccion(() => bitacora.registrar(CONTEXTO_SISTEMA, {
+      accion: 'backup.restaurar',
+      entidad: { tipo: 'backup', id: null },
+      despues: { sha256: restauracion.sha256, copiaAnterior: restauracion.copiaAnterior, estado: restauracion.aplicada ? 'aplicada' : 'no-aplicada' },
+      motivo: restauracion.aplicada ? 'Restauración aplicada al arranque' : restauracion.motivo,
+      resultado: restauracion.aplicada ? 'OK' : 'RECHAZADO',
+    }));
+    if (restauracion.aplicada) sesiones.bloquearTodas();
+  }
+  const intentos = crearIntentosLogin({ bd: bases.bd, reloj: deps.reloj });
+  const csrf = crearCsrf({ secreto: config.secretoFirma, resumen: deps.resumen, aleatorio: deps.aleatorio });
+  const limites = crearLimites({ bdSesiones: bases.bdSesiones, globalPorMinuto: config.limiteGlobalPorMinuto, authPorMinuto: config.limiteAuthPorMinuto });
+  const logAccesos = crearLogAccesos({ dirLogs: config.dirLogs, reloj: deps.reloj, registro: log, retencionDias: config.logRetencionDias });
+  const urls = crearUrlsFirmadas({ secreto: config.secretoFirma, resumen: deps.resumen, reloj: deps.reloj });
+  const archivos = crearArchivos({ dirUploads: config.dirUploads, aleatorio: deps.aleatorio, urls, bitacora, transaccion });
+  const secreto = crearSecretoRecuperacion({
+    archivo: config.archivoSecreto, desdeEntorno: config.secretoRecuperacionEntorno,
+    hasher: deps.hasher, resumen: deps.resumen, aleatorio: deps.aleatorio,
+  });
+  const tokenInstalacion = crearTokenInstalacion({ archivo: config.archivoTokenInstalacion, aleatorio: deps.aleatorio, resumen: deps.resumen, registro: log });
+  await secreto.migrarArchivo();
+
+  /** @type {Promise<string> | null} */
+  let ficticio = null;
+  const hashFicticio = () => (ficticio ??= deps.hasher.hash(deps.aleatorio.token(16)));
+
+  // ---- Modules ----
+  const repoUsuarios = crearRepositorioUsuarios(bases.bd);
+
+  const casosUsuarios = crearCasosUsuarios({
+    usuarios: repoUsuarios,
+    revocarSesiones: (id) => sesiones.bloquearPorUsuario(id),
+    hashear: deps.hasher.hash,
+    ahoraLocal: deps.reloj.ahoraLocalIso,
+    transaccion, auditor,
+    passwordMin: config.passwordMin,
+  });
+
+  const casosAuth = crearCasosAuth({
+    usuarios: repoUsuarios,
+    sesiones,
+    intentos,
+    hasher: deps.hasher,
+    secreto,
+    hashFicticio,
+    ahora: deps.reloj.ahora,
+    ahoraLocal: deps.reloj.ahoraLocalIso,
+    transaccion, auditor,
+    passwordMin: config.passwordMin,
+  });
+
+  // ---- Backup / restore (also used by the installation restore) ----
+  const casosRespaldo = crearCasosRespaldo({
+    repo: crearRepositorioRespaldo({
+      sqlite: bases.sqlite,
+      rutaBd: config.rutaBd,
+      dirBackups: config.dirBackups,
+      dirUploads: config.dirUploads,
+      zip: deps.zip,
+      escritorZip: deps.escritorZip,
+      resumen: deps.resumen,
+      aleatorio: deps.aleatorio,
+    }),
+    ahoraLocal: deps.reloj.ahoraLocalIso,
+    transaccion, auditor,
+  });
+
+  const casosInstalacion = crearCasosInstalacion({
+    usuarios: repoUsuarios,
+    hashear: deps.hasher.hash,
+    enteroHasta: deps.aleatorio.enteroHasta,
+    secreto: { generar: secreto.generar, desdeEntorno: config.secretoRecuperacionEntorno !== '' },
+    token: tokenInstalacion,
+    // Java InstalacionAplicacion calls backup.restaurar(db) directly (raw messages, no wrapping).
+    restaurarBd: (ruta, ctx) => casosRespaldo.restaurar(ruta, ctx),
+    extraerUploads: async (zip) => {
+      await deps.zip.extraer(zip, config.dirUploads, { maxEntradas: 20_000, maxBytes: 2 * 1024 * 1024 * 1024, maxRazon: 200 });
+    },
+    revocarTodasLasSesiones: () => sesiones.bloquearTodas(),
+    ahoraLocal: deps.reloj.ahoraLocalIso,
+    transaccion, auditor,
+    passwordMin: config.passwordMin,
+  });
+
+  // Purchasing documents (compras module) are read by proveedores and devoluciones through ports.
+  const repoCompras = crearRepositorioCompras(bases.bd);
+
+  // Supplier deletion guard (Java existsByProveedorId on compras/facturas). Voided documents no
+  // longer count, so deleting every document of a supplier still lets it be deleted (Java).
+  const casosProveedores = crearCasosProveedores({
+    repo: crearRepositorioProveedores(bases.bd, {
+      tieneDocumentos: (id) => repoCompras.compras.tieneProveedor(id) || repoCompras.facturas.tieneProveedor(id),
+    }),
+    transaccion, auditor, notificador: cambios,
+  });
+
+  // Schema introspection still used by the empleados and inventario repositories.
+  const existeTabla = (/** @type {string} */ t) =>
+    !!bases.sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+  const existeColumna = (/** @type {string} */ t, /** @type {string} */ c) =>
+    !!bases.sqlite.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(t, c);
+
+  // Repositories of ported modules that other modules read through ports.
+  const repoAsignaciones = crearRepositorioAsignaciones(bases.bd);
+  const repoDevoluciones = crearRepositorioDevoluciones(bases.bd);
+  const repoEmpleados = crearRepositorioEmpleados(bases.bd, { existeTabla, existeColumna });
+  const repoProyectos = crearRepositorioProyectos(bases.bd);
+  const repoContratos = crearRepositorioContratos(bases.bd);
+  const repoMinutas = crearRepositorioMinutas(bases.bd);
+  const repoEntregas = crearRepositorioEntregas(bases.bd);
+
+  // Non-voided minutas referencing a project block its deletion (a voided one no longer exists in Java).
+  const casosProyectos = crearCasosProyectos({
+    repo: repoProyectos,
+    tieneMinutas: repoMinutas.tieneProyecto,
+    hoyLocal: deps.reloj.hoyLocal,
+    transaccion, auditor, notificador: cambios,
+  });
+
+  // "Contratado" = an ACTIVO, non-voided contract; voided contracts do not block deleting the employee.
+  /** @type {import('#modulos/empleados/casos-de-uso.js').PuertoContratos} */
+  const contratosEmpleado = {
+    empleadosContratados: repoContratos.empleadosContratados,
+    empleadoContratado: repoContratos.empleadoContratado,
+    tieneContratos: repoContratos.tieneContratos,
+  };
+
+  // Equipment view: non-voided deliveries only.
+  /** @type {import('#modulos/empleados/casos-de-uso.js').PuertoEquipamiento} */
+  const equipamientoEmpleado = {
+    entregasEpp: repoEntregas.epp.porEmpleado,
+    entregasRopa: repoEntregas.ropa.porEmpleado,
+    asignacionesHerramientas: (id) => repoAsignaciones.herramientas.porEmpleado(id).map((a) => ({
+      id: a.id, lugar: a.lugar, fecha: a.fecha, devuelta: a.devuelta, fechaDevolucion: a.fechaDevolucion, cantidad: a.cantidad,
+      herramienta: a.herramienta ? { ...a.herramienta, cantidadAsignada: null, cantidadDisponible: null } : null,
+    })),
+  };
+
+  // Deletion guard: non-voided minutas, deliveries and tool assignments (a voided row never blocks, as in Java where it no longer exists).
+  const casosEmpleados = crearCasosEmpleados({
+    repo: repoEmpleados,
+    contratos: contratosEmpleado,
+    referencias: {
+      tieneReferencias: (id) =>
+        repoMinutas.tieneEmpleado(id) || repoEntregas.ropa.tieneEmpleado(id) || repoEntregas.epp.tieneEmpleado(id)
+        || repoAsignaciones.herramientas.tieneEmpleado(id),
+    },
+    equipamiento: equipamientoEmpleado,
+    firmador: urls,
+    transaccion, auditor, notificador: cambios,
+  });
+
+  // ---- Inventory: cross-module ports ----
+  // Tool assignments, purchase returns and PPE deliveries come from their real repositories.
+  // Voided rows do not count.
+  const repoAsigHerramientas = repoAsignaciones.herramientas;
+
+  /** @type {import('#modulos/inventario/casos-de-uso.js').PuertoAsignacionesHerramientas} */
+  const asignacionesHerramientas = {
+    activasPorHerramienta: repoAsigHerramientas.activasPorHerramienta,
+    activas: (id) => repoAsigHerramientas.activas(id, null),
+    tieneActiva: repoAsigHerramientas.tieneActiva,
+    desvincular: repoAsigHerramientas.desvincular,
+    paginar: repoAsigHerramientas.paginar,
+  };
+
+  /** @type {import('#modulos/inventario/casos-de-uso.js').PuertoDevoluciones} */
+  const devolucionesInventario = { tieneProducto: repoDevoluciones.tieneProducto };
+
+  /** @type {import('#modulos/inventario/casos-de-uso.js').PuertoEntregasEpp} */
+  const entregasEppInventario = {
+    tieneEpp: repoEntregas.epp.tieneEpp,
+    conVencimiento: () => repoEntregas.epp.conVencimiento().map((e) => ({
+      id: e.id,
+      fechaVencimiento: e.fechaVencimiento,
+      epp: e.epp == null ? null : { nombre: e.epp.nombre },
+      empleado: e.empleado == null ? null : { nombre: e.empleado.nombre },
+    })),
+  };
+
+  const casosInventario = crearCasosInventario({
+    repo: crearRepositorioInventario(bases.bd, { existeTabla, existeColumna }),
+    asignaciones: asignacionesHerramientas,
+    devoluciones: devolucionesInventario,
+    entregasEpp: entregasEppInventario,
+    decimal: deps.decimal,
+    reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
+    firmador: urls,
+    transaccion, auditor, notificador: cambios,
+  });
+
+  // ---- Administration: CSV import, PDF reports, global search, dashboard ----
+  // Import rows go through the regular creation use cases (validation, audit, SSE) inside one
+  // outer transaction (nested calls use savepoints).
+  const casosImportacion = crearCasosImportacion({
+    leerCsv: (texto) => deps.csv.leerConLineas(texto, { delimitador: ',' }),
+    creadores: {
+      proveedor: (cmd, ctx) => casosProveedores.crear(cmd, ctx),
+      material: (cmd, ctx) => casosInventario.materiales.crear(cmd, ctx),
+      consumible: (cmd, ctx) => casosInventario.consumibles.crear(cmd, ctx),
+      epp: (cmd, ctx) => casosInventario.epp.crear(cmd, ctx),
+    },
+    sha256: deps.resumen.sha256,
+    transaccion, auditor,
+  });
+
+  const casosReportes = crearCasosReportes({
+    repo: crearRepositorioReportes(bases.bd),
+    alertasReposicion: () => casosInventario.alertas.reposicion(),
+    pdf: deps.pdf,
+    decimal: deps.decimal,
+  });
+
+  const casosBusqueda = crearCasosBusqueda({ repo: crearRepositorioBusqueda(bases.bd) });
+
+  const casosDashboard = crearCasosDashboard({
+    repo: crearRepositorioDashboard(bases.bd),
+    contarAlertasReposicion: () => casosInventario.alertas.reposicion().length,
+    contarVencimientosEpp: (dias) => casosInventario.alertas.vencimientoEpp(dias).length,
+    decimal: deps.decimal,
+  });
+
+  // ---- Personnel: benefit catalogs, contracts (+ simulator), minutas and deliveries ----
+  const casosCatalogos = crearCasosCatalogos({
+    repo: crearRepositorioCatalogos(bases.bd),
+    reloj: { hoyLocal: deps.reloj.hoyLocal },
+    transaccion, auditor, notificador: cambios,
+  });
+
+  /** @param {number} id */
+  const empleadoExiste = (id) => repoEmpleados.porId(id) != null;
+
+  const casosContratos = crearCasosContratos({
+    repo: repoContratos,
+    empleados: { existe: empleadoExiste },
+    catalogos: {
+      tipoPorId: casosCatalogos.consultas.tipoPorId,
+      lineasMatriz: casosCatalogos.consultas.lineasMatriz,
+      parametroVigente: casosCatalogos.consultas.parametroVigente,
+    },
+    decimal: deps.decimal,
+    reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
+    firmador: urls,
+    transaccion, auditor, notificador: cambios,
+  });
+
+  const casosMinutas = crearCasosMinutas({
+    repo: repoMinutas,
+    empleados: {
+      porId: (id) => {
+        const e = repoEmpleados.porId(id);
+        return e == null ? null : { id: e.id, nombre: e.nombre };
+      },
+      todos: () => repoEmpleados.todos().map((e) => ({ id: e.id, nombre: e.nombre })),
+    },
+    proyectos: { existe: (id) => repoProyectos.porId(id) != null },
+    contratos: { empleadoContratado: repoContratos.empleadoContratado },
+    reloj: { ahoraIso: deps.reloj.ahoraIso },
+    firmador: urls,
+    transaccion, auditor, notificador: cambios,
+  });
+
+  // PPE deliveries move stock only through the inventory movement ports.
+  const casosEntregas = crearCasosEntregas({
+    repo: repoEntregas,
+    empleados: { existe: empleadoExiste },
+    contratos: { empleadoContratado: repoContratos.empleadoContratado },
+    stock: {
+      registrarMovimientoEnTx: casosInventario.stock.registrarMovimientoEnTx,
+      anularConEtiquetaEnTx: casosInventario.stock.anularConEtiquetaEnTx,
+    },
+    reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
+    firmador: urls,
+    transaccion, auditor, notificador: cambios,
+  });
+
+  // ---- Assignments and scans: stock through the inventory movement ports ----
+  const casosAsignaciones = crearCasosAsignaciones({
+    repo: repoAsignaciones,
+    contratos: { empleadoContratado: repoContratos.empleadoContratado },
+    stock: casosInventario.stock,
+    inventario: {
+      registrarMovimiento: (tipo, productoId, d, ctx) => casosInventario.movimientos[tipo].registrar(productoId, d, ctx),
+      crearHerramientaConCodigo: (cmd, ctx) => casosInventario.herramientas.crearConCodigo(cmd, ctx),
+      crearConsumibleConCodigo: (cmd, ctx) => casosInventario.consumibles.crearConCodigo(cmd, ctx),
+    },
+    decimal: deps.decimal,
+    reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
+    firmador: urls,
+    transaccion, auditor, notificador: cambios,
+  });
+
+  // ---- Purchase returns: the purchase (non-voided) comes from the compras repository ----
+  /** @type {import('#modulos/devoluciones/casos-de-uso.js').PuertoCompras} */
+  const comprasDevoluciones = {
+    obtener: (id) => {
+      const compra = repoCompras.compras.porId(id);
+      return compra == null ? null : {
+        id: compra.id,
+        lineas: compra.lineas.map((l) => ({ tipo: l.tipo, productoId: l.productoId, cantidad: l.cantidad })),
+      };
+    },
+  };
+
+  const casosDevoluciones = crearCasosDevoluciones({
+    repo: repoDevoluciones,
+    compras: comprasDevoluciones,
+    inventario: {
+      // Java DevolucionAplicacion.stockActual (obtener throws the inventory 404 messages).
+      disponible: (tipo, id) => {
+        switch (tipo) {
+          case 'HERRAMIENTA': return casosInventario.herramientas.obtener(id).cantidadDisponible ?? 0;
+          case 'MATERIAL': return casosInventario.materiales.obtener(id).stock ?? 0;
+          case 'CONSUMIBLE': return Math.trunc(casosInventario.consumibles.obtener(id).stock ?? 0);
+          default: return casosInventario.epp.obtener(id).stock ?? 0;
+        }
+      },
+      registrarMovimientoEnTx: casosInventario.stock.registrarMovimientoEnTx,
+      anularConEtiquetaEnTx: casosInventario.stock.anularConEtiquetaEnTx,
+    },
+    reloj: { ahoraIso: deps.reloj.ahoraIso },
+    transaccion, auditor, notificador: cambios,
+  });
+
+  // ---- Purchases, invoices and payments: stock and last cost through the inventory ports ----
+  const casosCompras = crearCasosCompras({
+    repo: repoCompras,
+    devoluciones: { tienePorCompra: repoDevoluciones.tienePorCompra },
+    inventario: {
+      // Java validarProductos: herramientas/epps/consumibles/materiales.obtener (404 messages).
+      verificarProducto: (tipo, id) => {
+        switch (tipo) {
+          case 'HERRAMIENTA': casosInventario.herramientas.obtener(id); return;
+          case 'MATERIAL': casosInventario.materiales.obtener(id); return;
+          case 'CONSUMIBLE': casosInventario.consumibles.obtener(id); return;
+          default: casosInventario.epp.obtener(id);
+        }
+      },
+      registrarMovimientoEnTx: casosInventario.stock.registrarMovimientoEnTx,
+      anularConEtiquetaEnTx: casosInventario.stock.anularConEtiquetaEnTx,
+      actualizarUltimoCostoEnTx: casosInventario.costos.actualizarUltimoCostoEnTx,
+    },
+    decimal: deps.decimal,
+    reloj: { ahoraIso: deps.reloj.ahoraIso },
+    transaccion, auditor, notificador: cambios,
+  });
+
+  const casosOrdenesCompra = crearCasosOrdenesCompra({
+    repo: crearRepositorioOrdenesCompra(bases.bd),
+    decimal: deps.decimal,
+    reloj: { ahoraIso: deps.reloj.ahoraIso },
+    transaccion, auditor, notificador: cambios,
+  });
+
+  const casosAuditoria = crearCasosAuditoria({
+    repo: crearRepositorioAuditoria(bases.bd),
+    verificarCadena: bitacora.verificar,
+    transaccion, auditor,
+  });
+
+  // ---- Routes ----
+  const rutas = crearRegistroRutas({ csrf, registro: log });
+  registrarRutasArchivos(rutas.ruta, archivos);
+  registrarRutasCambios(rutas.ruta, cambios, sesiones);
+  registrarRutasAuth(rutas.ruta, casosAuth, csrf);
+  registrarRutasUsuarios(rutas.ruta, casosUsuarios);
+  registrarRutasInstalacion(rutas.ruta, casosInstalacion);
+  registrarRutasProveedores(rutas.ruta, casosProveedores);
+  registrarRutasAuditoria(rutas.ruta, casosAuditoria);
+  registrarRutasProyectos(rutas.ruta, casosProyectos);
+  registrarRutasEmpleados(rutas.ruta, casosEmpleados);
+  registrarRutasInventario(rutas.ruta, casosInventario);
+  registrarRutasAsignaciones(rutas.ruta, casosAsignaciones);
+  registrarRutasDevoluciones(rutas.ruta, casosDevoluciones);
+  registrarRutasCompras(rutas.ruta, casosCompras);
+  registrarRutasOrdenesCompra(rutas.ruta, casosOrdenesCompra);
+  registrarRutasCatalogos(rutas.ruta, casosCatalogos);
+  registrarRutasContratos(rutas.ruta, casosContratos);
+  registrarRutasMinutas(rutas.ruta, casosMinutas);
+  registrarRutasEntregas(rutas.ruta, casosEntregas);
+  registrarRutasRespaldo(rutas.ruta, casosRespaldo);
+  registrarRutasImportacion(rutas.ruta, casosImportacion);
+  registrarRutasReportes(rutas.ruta, casosReportes);
+  registrarRutasBusqueda(rutas.ruta, casosBusqueda);
+  registrarRutasDashboard(rutas.ruta, casosDashboard);
+
+  const app = crearApp({ config, deps, sesiones, limites, logAccesos, rutas });
+
+  // ---- Startup and periodic tasks ----
+  if (casosInstalacion.pendiente()) await tokenInstalacion.emitir(config.tokenInstalacionFijo);
+
+  const mantenimiento = () => {
+    try {
+      const barridas = sesiones.barrer();
+      if (barridas.length) {
+        transaccion(() => bitacora.registrar(CONTEXTO_SISTEMA, { accion: 'sesiones.barrido', motivo: `Barrido diario: ${barridas.length} sesiones finalizadas` }));
+      }
+      intentos.purgar();
+      limites.purgar();
+      void logAccesos.purgar();
+    } catch (err) {
+      log.error({ err }, 'maintenance failed');
+    }
+  };
+  mantenimiento();
+  const temporizador = setInterval(mantenimiento, UN_DIA_MS);
+  temporizador.unref();
+
+  const servidor = app.listen(config.puerto, config.host, () => {
+    log.info({ puerto: config.puerto, rutas: rutas.definiciones.length }, 'API listening');
+  });
+  servidor.headersTimeout = 30_000;
+  servidor.requestTimeout = 120_000;
+
+  const detener = (/** @type {string} */ senal) => {
+    log.info({ senal }, 'shutting down');
+    clearInterval(temporizador);
+    cambios.cerrar();
+    servidor.close(() => {
+      bases.cerrar();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.on('SIGTERM', () => detener('SIGTERM'));
+  process.on('SIGINT', () => detener('SIGINT'));
+};
+
+iniciar().catch((err) => {
+  // Config errors and migration failures abort startup.
+  console.error(err);
+  process.exit(1);
+});

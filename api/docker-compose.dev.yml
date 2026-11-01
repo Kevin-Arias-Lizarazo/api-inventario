@@ -1,0 +1,39 @@
+# Development: API with node --watch and Vite. Nothing is installed on the host.
+#   docker compose -f api/docker-compose.dev.yml up
+#   docker compose -f api/docker-compose.dev.yml run --rm api pnpm ci
+services:
+  api:
+    build:
+      context: .
+      target: dev
+    working_dir: /app
+    environment:
+      NODE_ENV: development
+      TZ: America/Bogota
+      DATA_DIR: /data
+      PORT: "8080"
+      CORS_ORIGENES: http://localhost:5173,http://127.0.0.1:5173
+      SECRETO_FIRMA: dev-solo-local-cambiar-0123456789abcdef0123456789abcdef
+    volumes:
+      - ./:/app
+      - api-node-modules:/app/node_modules
+      - api-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  web:
+    image: node:26.13.0-alpine
+    working_dir: /web
+    command: sh -c "npm install -g pnpm@12.16.1 && pnpm install && pnpm exec vite --host 0.0.0.0"
+    volumes:
+      - ../frontend:/web
+      - web-node-modules:/web/node_modules
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - api
+
+volumes:
+  api-node-modules:
+  web-node-modules:
+  api-data:

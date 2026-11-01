@@ -1,0 +1,55 @@
+# Environment template for the inventory API (plays the role of .env.example).
+# Copy it to api/.env and fill in the values: cp example.txt .env
+# docker-compose.prod.yml loads ./.env automatically. Never commit the real .env.
+# Variables validated in src/config/index.js; the server does not start if one is invalid.
+
+# ---- Runtime ----
+# development | test | production (compose files already set it)
+NODE_ENV=production
+PORT=8080
+HOST=0.0.0.0
+TZ=America/Bogota
+
+# ---- Data (everything persistent lives under DATA_DIR, the /data volume in Docker) ----
+DATA_DIR=/data
+# Optional overrides, relative to DATA_DIR when not absolute:
+# INVENTARIO_DB=inventario.db
+# SESIONES_DB=sesiones/sesiones.db
+# APP_UPLOADS_DIR=uploads
+# APP_LOGS_DIR=logs
+# APP_BACKUPS_DIR=backups
+# AUTH_SECRET_FILE=.env.auth
+
+# ---- Secrets (REQUIRED) ----
+# HMAC key for signed file URLs (/archivos/*) and CSRF tokens. At least 32 characters.
+# Generate one with: openssl rand -hex 32
+SECRETO_FIRMA=
+
+# Optional root recovery secret. Empty = generated at install time and stored hashed in DATA_DIR.
+AUTH_RECOVERY_SECRET=
+
+# ---- HTTP ----
+# Exact allowed origins, comma separated. Never '*'. Empty = same origin only (SPA served by the API).
+# Dev example: http://localhost:5173,http://127.0.0.1:5173
+CORS_ORIGENES=
+# Reverse proxies to trust for client IPs, comma separated (e.g. 127.0.0.1). Empty = disabled.
+TRUST_PROXY=
+# Folder of the built React SPA. The production image sets /app/public.
+# SPA_DIR=
+
+# ---- Security ----
+# Minimum password length (8..72).
+PASSWORD_MIN=8
+# Requests per minute per IP: global, and for login/recovery endpoints.
+LIMITE_GLOBAL_POR_MINUTO=600
+LIMITE_AUTH_POR_MINUTO=30
+
+# ---- Logging ----
+# fatal | error | warn | info | debug | trace | silent
+LOG_NIVEL=info
+# Days to keep daily access log files.
+LOG_RETENCION_DIAS=90
+
+# ---- Test environments only ----
+# Fixed install token so automated suites can complete the installation. Rejected in production.
+# INSTALL_TOKEN=
