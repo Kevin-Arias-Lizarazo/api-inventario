@@ -32,6 +32,7 @@ import Usuarios from './pages/Usuarios';
 import Auditoria from './pages/Auditoria';
 import MiCuenta from './pages/MiCuenta';
 import Busqueda from './pages/Busqueda';
+import HistorialAsignaciones from './pages/HistorialAsignaciones';
 import Login from './pages/Login';
 import Instalacion from './pages/Instalacion';
 
@@ -89,6 +90,7 @@ export default function App() {
           </>
         )}
         <Route path="/buscar" element={<Busqueda />} />
+        <Route path="/historial" element={<HistorialAsignaciones />} />
         <Route path="/mi-cuenta" element={<MiCuenta />} />
         <Route path="*" element={<Home nivel={usuario.nivel} />} />
       </Route>

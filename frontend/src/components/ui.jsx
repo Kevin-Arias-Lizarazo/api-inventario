@@ -14,8 +14,10 @@ export function Cargando({ texto = 'Cargando…' }) {
 /**
  * Data table. A column becomes sortable when it declares `orden` (the backend sort field)
  * and the table receives `onOrdenar`; `orden`/`dir` mark the active column.
+ * Optional `claveFila(fila, i)` gives the row key when `id` is not unique (mixed sources), and
+ * `atributosFila(fila)` adds attributes such as `title` to the row.
  */
-export function Tabla({ columnas, filas, vacio, orden, dir, onOrdenar }) {
+export function Tabla({ columnas, filas, vacio, orden, dir, onOrdenar, claveFila, atributosFila }) {
   if (filas.length === 0) {
     return <p className="vacio">{vacio || 'No hay registros todavía.'}</p>;
   }
@@ -49,7 +51,7 @@ export function Tabla({ columnas, filas, vacio, orden, dir, onOrdenar }) {
         </thead>
         <tbody>
           {filas.map((fila, i) => (
-            <tr key={fila.id ?? i}>
+            <tr key={claveFila ? claveFila(fila, i) : (fila.id ?? i)} {...(atributosFila ? atributosFila(fila) : {})}>
               {columnas.map((c) => (
                 <td key={c.clave || c.titulo} data-label={typeof c.titulo === 'string' ? c.titulo : undefined}>
                   {c.render ? c.render(fila, i) : fila[c.clave]}

@@ -38,6 +38,7 @@ export const NAV = [
     items: [
       { to: '/', label: 'Inicio', end: true },
       { to: '/buscar', label: 'Búsqueda' },
+      { to: '/historial', label: 'Histórico de asignaciones' },
       { to: '/mi-cuenta', label: 'Mi cuenta' },
     ],
   },
