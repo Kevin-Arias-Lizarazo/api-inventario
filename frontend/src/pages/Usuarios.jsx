@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useState } from 'react';
 import { get, patch, post } from '../api';
 import { Badge, Microsofto, Tabla } from '../components/ui';
+import { fmtFechaHora } from '../formato';
 
 export default function Usuarios() {
   const [usuarios, setUsuarios] = useState([]);
@@ -138,7 +139,7 @@ export default function Usuarios() {
           },
           {
             titulo: 'Último acceso',
-            render: (u) => (u.ultimoAcceso ? new Date(u.ultimoAcceso).toLocaleString() : '—'),
+            render: (u) => fmtFechaHora(u.ultimoAcceso),
           },
           {
             titulo: 'Acciones',

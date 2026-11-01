@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { post, put, del, hoy, subirArchivo, firmaAArchivo } from '../api';
 import { useLista, useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, MiniImagen, Paginacion } from '../components/ui';
+import { Tabla, Microsofto, MiniImagen, Paginacion, Cargando } from '../components/ui';
 import SelectEmpleado from '../components/SelectEmpleado';
 import SubidaImagen from '../components/SubidaImagen';
 import SignaturePad from '../components/SignaturePad';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha } from '../formato';
 
 const inicial = () => ({
   fecha: hoy(),
@@ -23,9 +25,24 @@ function aDominio(f) {
 }
 
 export default function EntregasRopa() {
-const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar } =
-    useListaPaginada('entregas-ropa', '/api/entregas-ropa/paginado');
-const { lista: empleados } = useLista('empleados', '/api/empleados');
+  const {
+    lista,
+    cargando,
+    error,
+    pagina,
+    tamano,
+    total,
+    totalPaginas,
+    setPagina,
+    setTamano,
+    recargar,
+    filtros,
+    setFiltros,
+    orden,
+    dir,
+    ordenarPor,
+  } = useListaPaginada('entregas-ropa', '/api/entregas-ropa/paginado', 30, {}, { enUrl: true });
+  const { lista: empleados } = useLista('empleados', '/api/empleados');
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -73,18 +90,23 @@ const { lista: empleados } = useLista('empleados', '/api/empleados');
   }
 
   async function eliminar(item) {
-    if (!window.confirm('¿Eliminar esta entrega de ropa?')) return;
+    if (!await confirmar('¿Eliminar esta entrega de ropa?')) return;
     try {
       await del(`/api/entregas-ropa/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
   const columnas = [
-    { clave: 'fecha', titulo: 'Fecha' },
-    { clave: 'empleado', titulo: 'Empleado', render: (x) => x.empleado?.nombre || <span className="sin-dato">&mdash;</span> },
+    { clave: 'fecha', titulo: 'Fecha', orden: 'fecha', render: (x) => fmtFecha(x.fecha) },
+    {
+      clave: 'empleado',
+      titulo: 'Empleado',
+      orden: 'empleado.nombre',
+      render: (x) => x.empleado?.nombre || <span className="sin-dato">&mdash;</span>,
+    },
     { clave: 'fotoUrl', titulo: 'Foto', render: (x) => <MiniImagen url={x.fotoUrl} alt="foto de la entrega" /> },
     { clave: 'firmaUrl', titulo: 'Firma', render: (x) => <MiniImagen url={x.firmaUrl} alt="firma" /> },
     { clave: 'observacion', titulo: 'Observación' },
@@ -114,10 +136,26 @@ const { lista: empleados } = useLista('empleados', '/api/empleados');
         </button>
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      <div className="busqueda-lista">
+        <input
+          type="search"
+          aria-label="Buscar entrega"
+          placeholder="Buscar entrega…"
+          value={filtros.q ?? ''}
+          onChange={(e) => setFiltros({ ...filtros, q: e.target.value })}
+        />
+      </div>
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla columnas={columnas} filas={lista} vacio="No hay entregas de ropa registradas." />
+        <Tabla
+          columnas={columnas}
+          filas={lista}
+          vacio="No hay entregas de ropa registradas."
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
+        />
       )}
       <Paginacion
         pagina={pagina}

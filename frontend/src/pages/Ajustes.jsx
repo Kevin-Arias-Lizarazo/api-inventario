@@ -4,8 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { get, post, del, hoy } from '../api';
 import { useEventos } from '../eventos-contexto';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Badge } from '../components/ui';
+import { Tabla, Microsofto, Badge, Cargando } from '../components/ui';
 import SelectorProducto from '../components/SelectorProducto';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha } from '../formato';
 
 const MOTIVOS = [
   { valor: 'CONTEO', etiqueta: 'Conteo físico' },
@@ -102,18 +104,18 @@ export default function Ajustes() {
   }
 
   async function eliminar(item) {
-    if (!window.confirm(`¿Eliminar el ajuste #${item.id}? (se revierte el stock)`)) return;
+    if (!await confirmar(`¿Eliminar el ajuste #${item.id}? (se revierte el stock)`)) return;
     try {
       await del(`/api/ajustes/${item.id}`);
       await cargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
   const columnas = [
     { clave: 'id', titulo: '#' },
-    { clave: 'fecha', titulo: 'Fecha' },
+    { clave: 'fecha', titulo: 'Fecha', render: (a) => fmtFecha(a.fecha) },
     {
       clave: 'motivo',
       titulo: 'Motivo',
@@ -158,7 +160,7 @@ export default function Ajustes() {
           + Nuevo ajuste
         </button>
       </div>
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
         <Tabla columnas={columnas} filas={lista} vacio="No hay ajustes registrados." />

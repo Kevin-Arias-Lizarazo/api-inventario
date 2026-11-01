@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { get } from '../api';
 import { useEventos } from '../eventos-contexto';
-import { Tabla, Badge } from '../components/ui';
+import { Tabla, Badge, Cargando } from '../components/ui';
+import { fmtFecha } from '../formato';
 
 export default function Alertas() {
   const { suscribir } = useEventos();
@@ -66,7 +67,7 @@ export default function Alertas() {
       titulo: 'Empleado',
       render: (a) => a.empleadoNombre || <span className="sin-dato">&mdash;</span>,
     },
-    { clave: 'fechaVencimiento', titulo: 'Vence' },
+    { clave: 'fechaVencimiento', titulo: 'Vence', render: (a) => fmtFecha(a.fechaVencimiento) },
     {
       clave: 'diasRestantes',
       titulo: 'Días',
@@ -82,17 +83,17 @@ export default function Alertas() {
           Actualizar
         </button>
       </div>
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
 
-      <h3>Reposición de stock</h3>
+      <h3 id="alertas-reposicion">Reposición de stock</h3>
       <p className="texto-aviso">Productos con stock ≤ mínimo configurado.</p>
       {!cargando && !error && (
         <Tabla columnas={colRepo} filas={reposicion} vacio="No hay productos bajo el stock mínimo." />
       )}
 
       <div className="pagina-cabecera" style={{ marginTop: '1.5rem' }}>
-        <h3>Vencimientos de EPP</h3>
+        <h3 id="alertas-vencimientos">Vencimientos de EPP</h3>
         <label className="campo" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           Ventana (días)
           <input

@@ -5,9 +5,10 @@ import { Link } from 'react-router-dom';
 import { post, put, del, hoy } from '../api';
 import { useListaPaginada, useDebounce } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, MiniImagen, Badge, Paginacion } from '../components/ui';
+import { Tabla, Microsofto, MiniImagen, Badge, Paginacion, Cargando } from '../components/ui';
 import SubidaImagen from '../components/SubidaImagen';
 import QrCodigo from '../components/QrCodigo';
+import { confirmar, avisar } from '../components/dialogos-api';
 
 const inicial = () => ({
   nombre: '',
@@ -25,8 +26,8 @@ export default function Empleados() {
   const [busqueda, setBusqueda] = useState('');
   const q = useDebounce(busqueda, 300);
   const url = q.trim() ? `/api/empleados/paginado?q=${encodeURIComponent(q.trim())}` : '/api/empleados/paginado';
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar } =
-    useListaPaginada('empleados', url);
+  const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar, orden, dir, ordenarPor } =
+    useListaPaginada('empleados', url, 30, {}, { enUrl: true });
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -63,12 +64,12 @@ export default function Empleados() {
   }
 
   async function eliminar(item) {
-    if (!window.confirm(`¿Eliminar al empleado "${item.nombre}"?`)) return;
+    if (!await confirmar(`¿Eliminar al empleado "${item.nombre}"?`)) return;
     try {
       await del(`/api/empleados/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
@@ -78,10 +79,10 @@ export default function Empleados() {
       titulo: 'Foto',
       render: (e) => <MiniImagen url={e.fotoUrl} alto={40} />,
     },
-    { clave: 'codigo', titulo: 'Código', render: (e) => <QrCodigo codigo={e.codigo} tamano={40} /> },
-    { clave: 'nombre', titulo: 'Nombre' },
-    { clave: 'documento', titulo: 'Documento' },
-    { clave: 'cargo', titulo: 'Cargo' },
+    { clave: 'codigo', titulo: 'Código', orden: 'codigo', render: (e) => <QrCodigo codigo={e.codigo} tamano={40} /> },
+    { clave: 'nombre', titulo: 'Nombre', orden: 'nombre' },
+    { clave: 'documento', titulo: 'Documento', orden: 'documento' },
+    { clave: 'cargo', titulo: 'Cargo', orden: 'cargo' },
     {
       clave: 'contratado',
       titulo: 'Contrato',
@@ -136,10 +137,17 @@ export default function Empleados() {
         />
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla columnas={columnas} filas={lista} vacio="No hay empleados registrados." />
+        <Tabla
+          columnas={columnas}
+          filas={lista}
+          vacio="No hay empleados registrados."
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
+        />
       )}
       <Paginacion
         pagina={pagina}

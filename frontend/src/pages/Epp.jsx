@@ -4,7 +4,10 @@ import Inventario from './Inventario';
 export default function Epp() {
   const hook = useListaPaginada(
     ['epp', 'movimientos-epp', 'entregas-epp'],
-    '/api/epp/paginado'
+    '/api/epp/paginado',
+    30,
+    {},
+    { enUrl: true }
   );
   return (
     <Inventario

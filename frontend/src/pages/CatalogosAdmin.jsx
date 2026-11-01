@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { useLista } from '../hooks';
 import { post, put, del } from '../api';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto } from '../components/ui';
+import { Tabla, Microsofto, Cargando } from '../components/ui';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtMoneda } from '../formato';
 
 const TIPOS_CATEGORIA = ['LABORAL', 'PRESTACION_SERVICIOS', 'APRENDIZAJE'];
 const PRESTACION_CATEGORIA = ['PRESTACION', 'SEGURIDAD_SOCIAL', 'PARAFISCAL'];
@@ -60,12 +62,12 @@ function CrudTab({ recurso, url, titulo, vacio, columnas, inicial, alEditar, alE
 
   async function eliminar(item) {
     const mensaje = confirmarEliminar ? confirmarEliminar(item) : `¿Eliminar el registro?`;
-    if (!window.confirm(mensaje)) return;
+    if (!await confirmar(mensaje)) return;
     try {
       await del(`${url}/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
@@ -79,7 +81,7 @@ function CrudTab({ recurso, url, titulo, vacio, columnas, inicial, alEditar, alE
           + Nuevo
         </button>
       </div>
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && <Tabla columnas={columnasConAcciones} filas={lista} vacio={vacio} />}
 
@@ -226,7 +228,7 @@ function TabPrestaciones() {
     { clave: 'categoria', titulo: 'Categoría' },
     { clave: 'quienPaga', titulo: 'Quién paga' },
     { clave: 'porcentaje', titulo: 'Porcentaje' },
-    { clave: 'valorBase', titulo: 'Valor base' },
+    { clave: 'valorBase', titulo: 'Valor base', render: (p) => (p.valorBase != null ? fmtMoneda(p.valorBase) : '') },
     { clave: 'obligatoria', titulo: 'Obligatoria' },
     { clave: 'activo', titulo: 'Activo' },
   ];
@@ -287,8 +289,12 @@ function TabPrestaciones() {
 function TabParametros() {
   const columnas = [
     { clave: 'anio', titulo: 'Año' },
-    { clave: 'smlmv', titulo: 'SMLMV' },
-    { clave: 'auxilioTransporte', titulo: 'Auxilio' },
+    { clave: 'smlmv', titulo: 'SMLMV', render: (p) => (p.smlmv != null ? fmtMoneda(p.smlmv) : '') },
+    {
+      clave: 'auxilioTransporte',
+      titulo: 'Auxilio',
+      render: (p) => (p.auxilioTransporte != null ? fmtMoneda(p.auxilioTransporte) : ''),
+    },
     { clave: 'porcentajeSalud', titulo: 'Salud %' },
     { clave: 'porcentajePension', titulo: 'Pensión %' },
     { clave: 'porcentajeArl', titulo: 'ARL %' },
@@ -430,12 +436,12 @@ function TabMatriz() {
     const prestacion = prestacionPorId.get(item.prestacionId);
     const nombreTipo = tipo ? tipo.nombre : String(item.tipoContratoId);
     const nombrePrestacion = prestacion ? prestacion.nombre : String(item.prestacionId);
-    if (!window.confirm(`¿Eliminar la fila de matriz (${nombreTipo} / ${nombrePrestacion})?`)) return;
+    if (!await confirmar(`¿Eliminar la fila de matriz (${nombreTipo} / ${nombrePrestacion})?`)) return;
     try {
       await del(`/api/matriz-prestaciones/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
@@ -474,7 +480,7 @@ function TabMatriz() {
           + Nueva fila
         </button>
       </div>
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
         <Tabla columnas={columnas} filas={matriz} vacio="No hay filas en la matriz." />

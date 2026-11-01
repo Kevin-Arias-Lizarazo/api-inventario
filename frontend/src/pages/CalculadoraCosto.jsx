@@ -3,6 +3,7 @@ import SeccionTabs from '../components/SeccionTabs';
 import { TABS_EMPLEADOS } from '../secciones';
 import { get, post } from '../api';
 import { Tabla, Microsofto, Badge } from '../components/ui';
+import { fmtMoneda } from '../formato';
 
 // CC3 (task 4.1, R1): the employer-cost simulator. Defaults come from the
 // legal snapshot (GET /api/parametros-legales, most recent year) — never
@@ -15,12 +16,6 @@ const PARAFISCALES = [
 
 function numero(n) {
   return n == null ? 0 : Number(n);
-}
-
-function formatoMoneda(n) {
-  return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(
-    numero(n)
-  );
 }
 
 export default function CalculadoraCosto() {
@@ -110,7 +105,7 @@ export default function CalculadoraCosto() {
         l.quienPaga === 'EMPLEADOR' ? <Badge tipo="azul">Empleador</Badge> : <Badge tipo="gris">Contratista</Badge>,
     },
     { clave: 'porcentaje', titulo: '%', render: (l) => `${l.porcentaje}%` },
-    { clave: 'valorMensual', titulo: 'Mensual', render: (l) => formatoMoneda(l.valorMensual) },
+    { clave: 'valorMensual', titulo: 'Mensual', render: (l) => fmtMoneda(l.valorMensual) },
   ];
 
   return (
@@ -198,10 +193,10 @@ export default function CalculadoraCosto() {
         <div>
           <Tabla columnas={columnas} filas={resultado.conceptos} vacio="Sin líneas." />
           <p>
-            Salario mensual: <strong>{formatoMoneda(resultado.salario)}</strong>
+            Salario mensual: <strong>{fmtMoneda(resultado.salario)}</strong>
           </p>
           <p>
-            Total costo empleador: <strong>{formatoMoneda(resultado.totalEmpleador)}</strong>
+            Total costo empleador: <strong>{fmtMoneda(resultado.totalEmpleador)}</strong>
           </p>
         </div>
       )}

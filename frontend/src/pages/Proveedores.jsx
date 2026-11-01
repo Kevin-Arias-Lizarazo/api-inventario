@@ -4,13 +4,29 @@ import { useState } from 'react';
 import { post, put, del } from '../api';
 import { useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Paginacion } from '../components/ui';
+import { Tabla, Microsofto, Paginacion, Cargando } from '../components/ui';
+import { confirmar, avisar } from '../components/dialogos-api';
 
 const inicial = () => ({ nombre: '', telefono: '', correo: '', direccion: '' });
 
 export default function Proveedores() {
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar } =
-    useListaPaginada(['proveedores'], '/api/proveedores/paginado');
+  const {
+    lista,
+    cargando,
+    error,
+    pagina,
+    tamano,
+    total,
+    totalPaginas,
+    setPagina,
+    setTamano,
+    recargar,
+    filtros,
+    setFiltros,
+    orden,
+    dir,
+    ordenarPor,
+  } = useListaPaginada(['proveedores'], '/api/proveedores/paginado', 30, {}, { enUrl: true });
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -52,17 +68,17 @@ export default function Proveedores() {
   }
 
   async function eliminar(item) {
-    if (!window.confirm(`¿Eliminar el proveedor "${item.nombre}"?`)) return;
+    if (!await confirmar(`¿Eliminar el proveedor "${item.nombre}"?`)) return;
     try {
       await del(`/api/proveedores/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
   const columnas = [
-    { clave: 'nombre', titulo: 'Proveedor' },
+    { clave: 'nombre', titulo: 'Proveedor', orden: 'nombre' },
     { clave: 'telefono', titulo: 'Teléfono' },
     { clave: 'correo', titulo: 'Correo' },
     { clave: 'direccion', titulo: 'Dirección' },
@@ -92,10 +108,26 @@ export default function Proveedores() {
         </button>
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      <div className="busqueda-lista">
+        <input
+          type="search"
+          aria-label="Buscar proveedor"
+          placeholder="Buscar proveedor…"
+          value={filtros.q ?? ''}
+          onChange={(e) => setFiltros({ ...filtros, q: e.target.value })}
+        />
+      </div>
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla columnas={columnas} filas={lista} vacio="No hay proveedores registrados. Crea el primero." />
+        <Tabla
+          columnas={columnas}
+          filas={lista}
+          vacio="No hay proveedores registrados. Crea el primero."
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
+        />
       )}
       <Paginacion
         pagina={pagina}

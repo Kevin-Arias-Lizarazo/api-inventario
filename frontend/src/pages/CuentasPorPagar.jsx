@@ -4,10 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { get, post, del, hoy } from '../api';
 import { useEventos } from '../eventos-contexto';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Badge } from '../components/ui';
-
-const COP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
-const fmt = (n) => COP.format(n || 0);
+import { Tabla, Microsofto, Badge, Cargando } from '../components/ui';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha, fmtMoneda } from '../formato';
 
 export default function CuentasPorPagar() {
   const { suscribir } = useEventos();
@@ -61,22 +60,22 @@ export default function CuentasPorPagar() {
   }
 
   async function eliminarPago(id) {
-    if (!window.confirm('¿Eliminar este abono?')) return;
+    if (!await confirmar('¿Eliminar este abono?')) return;
     try {
       await del(`/api/pagos-factura/${id}`);
       await cargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
   const columnas = [
-    { clave: 'fecha', titulo: 'Fecha' },
+    { clave: 'fecha', titulo: 'Fecha', render: (f) => fmtFecha(f.fecha) },
     { clave: 'numero', titulo: 'N°', render: (f) => f.numero || '—' },
     { clave: 'proveedor', titulo: 'Proveedor', render: (f) => f.proveedor?.nombre || 'Informal' },
-    { clave: 'total', titulo: 'Total', render: (f) => fmt(f.total) },
-    { clave: 'totalPagado', titulo: 'Pagado', render: (f) => fmt(f.totalPagado) },
-    { clave: 'saldo', titulo: 'Saldo', render: (f) => fmt(f.saldo) },
+    { clave: 'total', titulo: 'Total', render: (f) => fmtMoneda(f.total) },
+    { clave: 'totalPagado', titulo: 'Pagado', render: (f) => fmtMoneda(f.totalPagado) },
+    { clave: 'saldo', titulo: 'Saldo', render: (f) => fmtMoneda(f.saldo) },
     {
       clave: 'estadoPago',
       titulo: 'Estado',
@@ -117,12 +116,12 @@ export default function CuentasPorPagar() {
           <option value="TODAS">Todas</option>
         </select>
       </div>
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && <Tabla columnas={columnas} filas={lista} vacio="No hay facturas." />}
       <Modal titulo={factura ? `Abono factura #${factura.id}` : 'Abono'} abierto={abierto} onCerrar={() => setAbierto(false)}>
         <form className="form" onSubmit={guardar}>
-          <p className="texto-aviso">Saldo pendiente: {fmt(factura?.saldo)}</p>
+          <p className="texto-aviso">Saldo pendiente: {fmtMoneda(factura?.saldo)}</p>
           <div className="form-grid">
             <div className="campo"><label>Fecha *</label>
               <input type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} required />

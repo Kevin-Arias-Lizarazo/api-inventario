@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { post, put, del, hoy } from '../api';
 import { useLista, useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Badge, Paginacion } from '../components/ui';
+import { Tabla, Microsofto, Badge, Paginacion, Cargando } from '../components/ui';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha } from '../formato';
 
 const inicial = () => ({
   consumibleId: null,
@@ -24,8 +26,29 @@ function aDominio(f) {
 }
 
 export default function AsignacionesConsumibles() {
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar } =
-    useListaPaginada(['asignaciones-consumibles', 'consumibles', 'proyectos'], '/api/asignaciones-consumibles/paginado');
+  const {
+    lista,
+    cargando,
+    error,
+    pagina,
+    tamano,
+    total,
+    totalPaginas,
+    setPagina,
+    setTamano,
+    recargar,
+    filtros,
+    setFiltros,
+    orden,
+    dir,
+    ordenarPor,
+  } = useListaPaginada(
+    ['asignaciones-consumibles', 'consumibles', 'proyectos'],
+    '/api/asignaciones-consumibles/paginado',
+    30,
+    {},
+    { enUrl: true }
+  );
   const { lista: consumibles } = useLista(['consumibles', 'asignaciones-consumibles'], '/api/consumibles');
   const { lista: proyectos } = useLista(['proyectos', 'asignaciones-consumibles'], '/api/proyectos');
   const [abierto, setAbierto] = useState(false);
@@ -71,12 +94,12 @@ export default function AsignacionesConsumibles() {
   }
 
   async function eliminar(item) {
-    if (!window.confirm('¿Eliminar esta asignación? (el stock se restaurará)')) return;
+    if (!await confirmar('¿Eliminar esta asignación? (el stock se restaurará)')) return;
     try {
       await del(`/api/asignaciones-consumibles/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
@@ -92,10 +115,11 @@ export default function AsignacionesConsumibles() {
     {
       clave: 'proyecto',
       titulo: 'Proyecto',
+      orden: 'proyecto.nombre',
       render: (x) => x.proyecto?.nombre || <Badge tipo="gris">—</Badge>,
     },
     { clave: 'cantidad', titulo: 'Cantidad' },
-    { clave: 'fecha', titulo: 'Fecha' },
+    { clave: 'fecha', titulo: 'Fecha', orden: 'fecha', render: (x) => fmtFecha(x.fecha) },
     { clave: 'observacion', titulo: 'Observación' },
     {
       clave: 'acciones',
@@ -123,10 +147,26 @@ export default function AsignacionesConsumibles() {
         </button>
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      <div className="busqueda-lista">
+        <input
+          type="search"
+          aria-label="Buscar asignación"
+          placeholder="Buscar asignación…"
+          value={filtros.q ?? ''}
+          onChange={(e) => setFiltros({ ...filtros, q: e.target.value })}
+        />
+      </div>
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla columnas={columnas} filas={lista} vacio="No hay consumibles asignados." />
+        <Tabla
+          columnas={columnas}
+          filas={lista}
+          vacio="No hay consumibles asignados."
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
+        />
       )}
       <Paginacion
         pagina={pagina}

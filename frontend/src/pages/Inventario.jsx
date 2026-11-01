@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { post, put, del, hoy } from '../api';
 import { useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Badge, MiniImagen, Paginacion } from '../components/ui';
+import { Tabla, Microsofto, Badge, MiniImagen, Paginacion, Cargando } from '../components/ui';
 import SubidaImagen from '../components/SubidaImagen';
 import QrCodigo from '../components/QrCodigo';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha } from '../formato';
 
 const inicialItem = () => ({
   nombre: '',
@@ -31,7 +33,7 @@ const formatoNumero = (n) => {
 };
 
 export default function Inventario({ config, titulo }) {
-  const { lista, cargando, error, recargar } = config;
+  const { lista, cargando, error, recargar, filtros, setFiltros, orden, dir, ordenarPor } = config;
   const [abiertoItem, setAbiertoItem] = useState(false);
   const [editandoItem, setEditandoItem] = useState(null);
   const [formItem, setFormItem] = useState(inicialItem);
@@ -55,6 +57,9 @@ export default function Inventario({ config, titulo }) {
     setPagina: setMovPagina,
     setTamano: setMovTamano,
     recargar: recargarMovimientos,
+    orden: movOrden,
+    dir: movDir,
+    ordenarPor: ordenarMovPor,
   } = useListaPaginada(movUrl ? config.recursoMovimientos : '', movUrl, 30, {}, { habilitado: !!movUrl });
 
   function abrirNuevoItem() {
@@ -103,12 +108,12 @@ export default function Inventario({ config, titulo }) {
   }
 
   async function eliminarItem(item) {
-    if (!window.confirm(`¿Eliminar ${config.nombreSingular} "${item.nombre}"?`)) return;
+    if (!await confirmar(`¿Eliminar ${config.nombreSingular} "${item.nombre}"?`)) return;
     try {
       await del(`${config.base}/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
@@ -143,7 +148,7 @@ export default function Inventario({ config, titulo }) {
   }
 
   async function eliminarMov(mov) {
-    if (!window.confirm('¿Eliminar este movimiento? (el stock se ajustará)')) return;
+    if (!await confirmar('¿Eliminar este movimiento? (el stock se ajustará)')) return;
     try {
       await del(`${config.baseMovimientos}/${mov.id}`);
       setErrores(null);
@@ -156,13 +161,20 @@ export default function Inventario({ config, titulo }) {
   const columnas = [
     { clave: 'fotoUrl', titulo: 'Foto', render: (x) => <MiniImagen url={x.fotoUrl} alt={x.nombre} /> },
     ...(config.mostrarCodigo
-      ? [{ clave: 'codigo', titulo: 'Código', render: (x) => <QrCodigo codigo={x.codigo} tamano={40} /> }]
+      ? [{ clave: 'codigo', titulo: 'Código', orden: 'codigo', render: (x) => <QrCodigo codigo={x.codigo} tamano={40} /> }]
       : []),
-    { clave: 'nombre', titulo: config.tituloNombre || (config.nombreSingular === 'material' ? 'Material' : 'Consumible') },
-    ...(config.mostrarMarca ? [{ clave: 'marca', titulo: 'Marca', render: (x) => x.marca || <span className="sin-dato">&mdash;</span> }] : []),
+    {
+      clave: 'nombre',
+      titulo: config.tituloNombre || (config.nombreSingular === 'material' ? 'Material' : 'Consumible'),
+      orden: 'nombre',
+    },
+    ...(config.mostrarMarca
+      ? [{ clave: 'marca', titulo: 'Marca', orden: 'marca', render: (x) => x.marca || <span className="sin-dato">&mdash;</span> }]
+      : []),
     {
       clave: 'stock',
       titulo: 'Stock',
+      orden: 'stock',
       render: (x) => {
         const bajo =
           x.stockMinimo != null && x.stockMinimo > 0 && (x.stock ?? 0) <= x.stockMinimo;
@@ -177,6 +189,7 @@ export default function Inventario({ config, titulo }) {
     {
       clave: 'stockMinimo',
       titulo: 'Mín.',
+      orden: 'stockMinimo',
       render: (x) => (x.stockMinimo != null && x.stockMinimo > 0 ? formatoNumero(x.stockMinimo) : <span className="sin-dato">&mdash;</span>),
     },
     ...(config.mostrarVencimiento
@@ -184,7 +197,8 @@ export default function Inventario({ config, titulo }) {
           {
             clave: 'fechaVencimiento',
             titulo: 'Vence',
-            render: (x) => x.fechaVencimiento || <span className="sin-dato">&mdash;</span>,
+            orden: 'fechaVencimiento',
+            render: (x) => (x.fechaVencimiento ? fmtFecha(x.fechaVencimiento) : <span className="sin-dato">&mdash;</span>),
           },
         ]
       : []),
@@ -213,11 +227,12 @@ export default function Inventario({ config, titulo }) {
     {
       clave: 'tipo',
       titulo: 'Tipo',
+      orden: 'tipo',
       render: (m) =>
         m.tipo === 'INGRESO' ? <Badge tipo="verde">Ingreso</Badge> : <Badge tipo="rojo">Egreso</Badge>,
     },
-    { clave: 'cantidad', titulo: 'Cantidad', render: (m) => formatoNumero(m.cantidad) },
-    { clave: 'fecha', titulo: 'Fecha' },
+    { clave: 'cantidad', titulo: 'Cantidad', orden: 'cantidad', render: (m) => formatoNumero(m.cantidad) },
+    { clave: 'fecha', titulo: 'Fecha', orden: 'fecha', render: (m) => fmtFecha(m.fecha) },
     { clave: 'observacion', titulo: 'Observación' },
     {
       clave: 'acciones',
@@ -245,13 +260,25 @@ export default function Inventario({ config, titulo }) {
         </button>
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      <div className="busqueda-lista">
+        <input
+          type="search"
+          aria-label={`Buscar ${config.nombreSingular}`}
+          placeholder={`Buscar ${config.nombreSingular}…`}
+          value={filtros.q ?? ''}
+          onChange={(e) => setFiltros({ ...filtros, q: e.target.value })}
+        />
+      </div>
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
         <Tabla
           columnas={columnas}
           filas={lista}
           vacio={`No hay ${config.nombrePlural} registrados.`}
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
         />
       )}
       <Paginacion
@@ -352,10 +379,17 @@ export default function Inventario({ config, titulo }) {
         ancho={860}
       >
         {movCarga ? (
-          <p className="vacio">Cargando…</p>
+          <Cargando />
         ) : (
           <>
-            <Tabla columnas={colMov} filas={movimientos} vacio="No hay movimientos." />
+            <Tabla
+              columnas={colMov}
+              filas={movimientos}
+              vacio="No hay movimientos."
+              orden={movOrden}
+              dir={movDir}
+              onOrdenar={ordenarMovPor}
+            />
             {movTotal > 0 && (
               <Paginacion
                 pagina={movPagina}

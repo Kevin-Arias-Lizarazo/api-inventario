@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get } from '../api';
-import { Badge, MiniImagen } from '../components/ui';
+import { Badge, MiniImagen, Cargando } from '../components/ui';
+import { fmtFecha } from '../formato';
 
 export default function DetalleEmpleado() {
   const { id } = useParams();
@@ -26,7 +27,7 @@ export default function DetalleEmpleado() {
   }, [id]);
 
   if (error) return <p className="texto-error">{error}</p>;
-  if (!emp) return <p className="vacio">Cargando…</p>;
+  if (!emp) return <Cargando />;
 
   const herramientas = equipo?.asignacionesHerramientas || [];
   const pendientes = herramientas.filter((h) => !h.devuelta);
@@ -48,7 +49,7 @@ export default function DetalleEmpleado() {
             <dt>Cargo</dt><dd>{emp.cargo || '—'}</dd>
             <dt>Teléfono</dt><dd>{emp.telefono || '—'}</dd>
             <dt>Correo</dt><dd>{emp.correo || '—'}</dd>
-            <dt>Ingreso</dt><dd>{emp.fechaIngreso || '—'}</dd>
+            <dt>Ingreso</dt><dd>{fmtFecha(emp.fechaIngreso)}</dd>
             <dt>Contrato</dt>
             <dd>{emp.contratado ? <Badge tipo="verde">Contratado</Badge> : <Badge tipo="gris">Sin contrato</Badge>}</dd>
             <dt>Foto</dt><dd>{emp.fotoUrl ? <MiniImagen url={emp.fotoUrl} alto={60} /> : '—'}</dd>
@@ -70,7 +71,7 @@ export default function DetalleEmpleado() {
             <ul className="lista-detalle">
               {pendientes.map((a) => (
                 <li key={a.id}>
-                  {a.herramienta?.nombre || 'Herramienta'} · {a.lugar || 'sin lugar'} · {a.fecha}
+                  {a.herramienta?.nombre || 'Herramienta'} · {a.lugar || 'sin lugar'} · {fmtFecha(a.fecha)}
                 </li>
               ))}
             </ul>
@@ -82,7 +83,7 @@ export default function DetalleEmpleado() {
             <ul className="lista-detalle">
               {devueltas.map((a) => (
                 <li key={a.id}>
-                  {a.herramienta?.nombre || 'Herramienta'} · devuelta {a.fechaDevolucion}
+                  {a.herramienta?.nombre || 'Herramienta'} · devuelta {a.fechaDevolucion ? fmtFecha(a.fechaDevolucion) : ''}
                 </li>
               ))}
             </ul>
@@ -97,7 +98,7 @@ export default function DetalleEmpleado() {
           ) : (
             <ul className="lista-detalle">
               {equipo.entregasRopa.map((x) => (
-                <li key={`r-${x.id}`}>{x.observacion || 'Entrega'} · {x.fecha}</li>
+                <li key={`r-${x.id}`}>{x.observacion || 'Entrega'} · {fmtFecha(x.fecha)}</li>
               ))}
             </ul>
           )}
@@ -107,7 +108,7 @@ export default function DetalleEmpleado() {
           ) : (
             <ul className="lista-detalle">
               {equipo.entregasEpp.map((x) => (
-                <li key={`e-${x.id}`}>{x.epp?.nombre || 'EPP'} · vence {x.fechaVencimiento || '—'}</li>
+                <li key={`e-${x.id}`}>{x.epp?.nombre || 'EPP'} · vence {fmtFecha(x.fechaVencimiento)}</li>
               ))}
             </ul>
           )}
@@ -120,7 +121,7 @@ export default function DetalleEmpleado() {
           ) : (
             <ul className="lista-detalle">
               {minutas.map((m) => (
-                <li key={m.id}>{m.fecha} · {m.hora} · {m.proyecto?.nombre || 'Sin proyecto'}</li>
+                <li key={m.id}>{fmtFecha(m.fecha)} ·{m.hora} · {m.proyecto?.nombre || 'Sin proyecto'}</li>
               ))}
             </ul>
           )}

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get } from '../api';
-import { Badge, Paginacion } from '../components/ui';
+import { Badge, Paginacion, Cargando } from '../components/ui';
 import { useListaPaginada } from '../hooks';
+import { fmtFecha } from '../formato';
 
 export default function DetalleHerramienta() {
   const { id } = useParams();
@@ -24,7 +25,7 @@ export default function DetalleHerramienta() {
   }, [id]);
 
   if (error) return <p className="texto-error">{error}</p>;
-  if (!herr) return <p className="vacio">Cargando…</p>;
+  if (!herr) return <Cargando />;
 
   const badges = [
     { label: 'Total', valor: herr.cantidadTotal ?? 0, tipo: null },
@@ -66,7 +67,7 @@ export default function DetalleHerramienta() {
           <tbody>
             {movimientos.map((m) => (
               <tr key={m.id}>
-                <td>{m.fecha}</td>
+                <td>{fmtFecha(m.fecha)}</td>
                 <td>{m.tipo}</td>
                 <td>{m.cantidad}</td>
                 <td>{m.observacion || '—'}</td>
@@ -78,7 +79,7 @@ export default function DetalleHerramienta() {
 
       <h3>Asignaciones ({asignaciones.total})</h3>
       {asignaciones.cargando ? (
-        <p className="vacio">Cargando…</p>
+        <Cargando />
       ) : asignaciones.lista.length === 0 ? (
         <p className="sin-dato">Sin asignaciones.</p>
       ) : (
@@ -101,10 +102,10 @@ export default function DetalleHerramienta() {
                         <Badge tipo="verde">{cantidad}</Badge>
                       )}
                     </td>
-                    <td>{a.fecha}</td>
+                    <td>{fmtFecha(a.fecha)}</td>
                     <td>
                       {cantidad <= 0
-                        ? <Badge tipo="verde">Devuelta {a.fechaDevolucion}</Badge>
+                        ? <Badge tipo="verde">Devuelta {a.fechaDevolucion ? fmtFecha(a.fechaDevolucion) : ''}</Badge>
                         : <Badge tipo="rojo">Asignada</Badge>}
                     </td>
                   </tr>

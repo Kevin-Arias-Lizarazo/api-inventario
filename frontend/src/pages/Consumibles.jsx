@@ -4,7 +4,10 @@ import Inventario from './Inventario';
 export default function Consumibles() {
   const hook = useListaPaginada(
     ['consumibles', 'movimientos-consumibles', 'asignaciones-consumibles'],
-    '/api/consumibles/paginado'
+    '/api/consumibles/paginado',
+    30,
+    {},
+    { enUrl: true }
   );
   return (
     <Inventario

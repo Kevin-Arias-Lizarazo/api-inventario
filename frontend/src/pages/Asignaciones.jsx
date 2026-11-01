@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { post, put, del, hoy } from '../api';
 import { useLista, useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Badge, Paginacion } from '../components/ui';
+import { Tabla, Microsofto, Badge, Paginacion, Cargando } from '../components/ui';
 import SelectEmpleado from '../components/SelectEmpleado';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha } from '../formato';
 
 const inicial = () => ({
   lugar: '',
@@ -27,8 +29,25 @@ function aDominio(f) {
 }
 
 export default function Asignaciones() {
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar } =
-    useListaPaginada('asignaciones-herramientas', '/api/asignaciones-herramientas/paginado');
+  const {
+    lista,
+    cargando,
+    error,
+    pagina,
+    tamano,
+    total,
+    totalPaginas,
+    setPagina,
+    setTamano,
+    recargar,
+    filtros,
+    setFiltros,
+    orden,
+    dir,
+    ordenarPor,
+  } = useListaPaginada('asignaciones-herramientas', '/api/asignaciones-herramientas/paginado', 30, {}, {
+    enUrl: true,
+  });
   const { lista: empleados } = useLista('empleados', '/api/empleados');
   const { lista: herramientas } = useLista(
     ['herramientas', 'asignaciones-herramientas'],
@@ -85,12 +104,12 @@ export default function Asignaciones() {
   }
 
   async function eliminar(item) {
-    if (!window.confirm('¿Eliminar esta asignación?')) return;
+    if (!await confirmar('¿Eliminar esta asignación?')) return;
     try {
       await del(`/api/asignaciones-herramientas/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
@@ -105,12 +124,18 @@ export default function Asignaciones() {
       titulo: 'Herramienta',
       render: (x) => x.herramienta?.nombre || <Badge tipo="gris">sin herramienta</Badge>,
     },
-    { clave: 'empleado', titulo: 'Empleado', render: (x) => x.empleado?.nombre || <Badge tipo="gris">sin asignar</Badge> },
+    {
+      clave: 'empleado',
+      titulo: 'Empleado',
+      orden: 'empleado.nombre',
+      render: (x) => x.empleado?.nombre || <Badge tipo="gris">sin asignar</Badge>,
+    },
     { clave: 'lugar', titulo: 'Lugar' },
-    { clave: 'fecha', titulo: 'Fecha' },
+    { clave: 'fecha', titulo: 'Fecha', orden: 'fecha', render: (x) => fmtFecha(x.fecha) },
     {
       clave: 'cantidad',
       titulo: 'Cantidad',
+      orden: 'devuelta',
       render: (x) => {
         const cantidad = x.cantidad != null ? x.cantidad : x.devuelta ? -1 : 1;
         return cantidad > 0 ? (
@@ -123,7 +148,7 @@ export default function Asignaciones() {
     {
       clave: 'fechaDevolucion',
       titulo: 'Devolución',
-      render: (x) => x.fechaDevolucion || <span className="sin-dato">&mdash;</span>,
+      render: (x) => (x.fechaDevolucion ? fmtFecha(x.fechaDevolucion) : <span className="sin-dato">&mdash;</span>),
     },
     {
       clave: 'acciones',
@@ -151,10 +176,26 @@ export default function Asignaciones() {
         </button>
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      <div className="busqueda-lista">
+        <input
+          type="search"
+          aria-label="Buscar asignación"
+          placeholder="Buscar asignación…"
+          value={filtros.q ?? ''}
+          onChange={(e) => setFiltros({ ...filtros, q: e.target.value })}
+        />
+      </div>
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla columnas={columnas} filas={lista} vacio="No hay herramientas asignadas." />
+        <Tabla
+          columnas={columnas}
+          filas={lista}
+          vacio="No hay herramientas asignadas."
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
+        />
       )}
       <Paginacion
         pagina={pagina}

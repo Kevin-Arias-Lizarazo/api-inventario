@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { post, put, del, hoy } from '../api';
 import { useListaPaginada, useDebounce } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Badge, Paginacion } from '../components/ui';
+import { Tabla, Microsofto, Badge, Paginacion, Cargando } from '../components/ui';
 import QrCodigo from '../components/QrCodigo';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha } from '../formato';
 
 const inicial = () => ({ nombre: '', cliente: '', ubicacion: '', descripcion: '', fechaInicio: hoy(), fechaFin: '', estado: 'ACTIVO' });
 
@@ -13,8 +15,8 @@ export default function Proyectos() {
   const [busqueda, setBusqueda] = useState('');
   const q = useDebounce(busqueda, 300);
   const url = q.trim() ? `/api/proyectos/paginado?q=${encodeURIComponent(q.trim())}` : '/api/proyectos/paginado';
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar } =
-    useListaPaginada(['proyectos', 'minutas'], url);
+  const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar, orden, dir, ordenarPor } =
+    useListaPaginada(['proyectos', 'minutas'], url, 30, {}, { enUrl: true });
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -59,39 +61,41 @@ export default function Proyectos() {
   }
 
   async function finalizar(item) {
-    if (!window.confirm(`¿Marcar como finalizado el proyecto "${item.nombre}"?`)) return;
+    if (!await confirmar(`¿Marcar como finalizado el proyecto "${item.nombre}"?`)) return;
     try {
       await post(`/api/proyectos/${item.id}/finalizar`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
   async function eliminar(item) {
-    if (!window.confirm(`¿Eliminar el proyecto "${item.nombre}"?`)) return;
+    if (!await confirmar(`¿Eliminar el proyecto "${item.nombre}"?`)) return;
     try {
       await del(`/api/proyectos/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
   const columnas = [
-    { clave: 'nombre', titulo: 'Proyecto' },
-    { clave: 'codigo', titulo: 'Código', render: (p) => <QrCodigo codigo={p.codigo} tamano={40} /> },
-    { clave: 'cliente', titulo: 'Cliente' },
+    { clave: 'nombre', titulo: 'Proyecto', orden: 'nombre' },
+    { clave: 'codigo', titulo: 'Código', orden: 'codigo', render: (p) => <QrCodigo codigo={p.codigo} tamano={40} /> },
+    { clave: 'cliente', titulo: 'Cliente', orden: 'cliente' },
     { clave: 'ubicacion', titulo: 'Ubicación' },
-    { clave: 'fechaInicio', titulo: 'Inicio' },
+    { clave: 'fechaInicio', titulo: 'Inicio', orden: 'fechaInicio', render: (p) => fmtFecha(p.fechaInicio) },
     {
       clave: 'fechaFin',
       titulo: 'Fin',
-      render: (p) => p.fechaFin || <span className="sin-dato">—</span>,
+      orden: 'fechaFin',
+      render: (p) => (p.fechaFin ? fmtFecha(p.fechaFin) : <span className="sin-dato">—</span>),
     },
     {
       clave: 'estado',
       titulo: 'Estado',
+      orden: 'estado',
       render: (p) =>
         p.estado === 'FINALIZADO' ? <Badge tipo="gris">Finalizado</Badge> : <Badge tipo="verde">Activo</Badge>,
     },
@@ -136,10 +140,17 @@ export default function Proyectos() {
         />
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla columnas={columnas} filas={lista} vacio="No hay proyectos registrados." />
+        <Tabla
+          columnas={columnas}
+          filas={lista}
+          vacio="No hay proyectos registrados."
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
+        />
       )}
       <Paginacion
         pagina={pagina}

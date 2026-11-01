@@ -5,7 +5,9 @@ import { useNavigate } from 'react-router-dom';
 import { post, put, del, get, hoy } from '../api';
 import { useLista, useListaPaginada, useDebounce } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Badge, Paginacion } from '../components/ui';
+import { Tabla, Microsofto, Badge, Paginacion, Cargando } from '../components/ui';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha, fmtMoneda } from '../formato';
 
 // R5: the type's categoria column drives esAprendizaje; the legacy name set is
 // only a fallback for pre-codigo rows whose categoria is null (mirrors the
@@ -57,16 +59,6 @@ function aForm(d) {
   };
 }
 
-function numero(n) {
-  return n == null ? 0 : Number(n);
-}
-
-function formatoMoneda(n) {
-  return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(
-    numero(n)
-  );
-}
-
 export default function Contratos() {
   const navigate = useNavigate();
   const { lista: empleados } = useLista('empleados', '/api/empleados');
@@ -74,8 +66,8 @@ export default function Contratos() {
   const [busqueda, setBusqueda] = useState('');
   const q = useDebounce(busqueda, 300);
   const url = q.trim() ? `/api/contratos/paginado?q=${encodeURIComponent(q.trim())}` : '/api/contratos/paginado';
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar } =
-    useListaPaginada(['contratos', 'empleados'], url);
+  const { lista, cargando, error, pagina, tamano, total, totalPaginas, setPagina, setTamano, recargar, orden, dir, ordenarPor } =
+    useListaPaginada(['contratos', 'empleados'], url, 30, {}, { enUrl: true });
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -164,36 +156,42 @@ export default function Contratos() {
   }
 
   async function eliminarExtra(extra) {
-    if (!window.confirm(`¿Eliminar la prestación extra "${extra.concepto}"?`)) return;
+    if (!await confirmar(`¿Eliminar la prestación extra "${extra.concepto}"?`)) return;
     try {
       await del(`/api/contratos/${contratoPrest.id}/prestaciones/${extra.id}`);
       setPrestaciones(await get(`/api/contratos/${contratoPrest.id}/prestaciones`));
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
-  function concluir(item) {
-    if (!window.confirm(`¿Concluir el contrato de "${item.empleado?.nombre}"?`)) return;
+  async function concluir(item) {
+    if (!await confirmar(`¿Concluir el contrato de "${item.empleado?.nombre}"?`)) return;
     post(`/api/contratos/${item.id}/concluir`)
       .then(() => recargar())
-      .catch((err) => window.alert(err.message));
+      .catch((err) => avisar(err.message));
   }
 
-  function eliminar(item) {
-    if (!window.confirm('¿Eliminar este contrato?')) return;
+  async function eliminar(item) {
+    if (!await confirmar('¿Eliminar este contrato?')) return;
     del(`/api/contratos/${item.id}`)
       .then(() => recargar())
-      .catch((err) => window.alert(err.message));
+      .catch((err) => avisar(err.message));
   }
 
   const columnas = [
-    { clave: 'empleado', titulo: 'Empleado', render: (c) => c.empleado?.nombre || <Badge tipo="gris">—</Badge> },
-    { clave: 'fechaInicio', titulo: 'Inicio' },
+    {
+      clave: 'empleado',
+      titulo: 'Empleado',
+      orden: 'empleado.nombre',
+      render: (c) => c.empleado?.nombre || <Badge tipo="gris">—</Badge>,
+    },
+    { clave: 'fechaInicio', titulo: 'Inicio', orden: 'fechaInicio', render: (c) => fmtFecha(c.fechaInicio) },
     {
       clave: 'fechaFin',
       titulo: 'Fin',
-      render: (c) => c.fechaFin || <span className="sin-dato">Indefinido</span>,
+      orden: 'fechaFin',
+      render: (c) => (c.fechaFin ? fmtFecha(c.fechaFin) : <span className="sin-dato">Indefinido</span>),
     },
     {
       clave: 'tipoContrato',
@@ -203,11 +201,13 @@ export default function Contratos() {
     {
       clave: 'remuneracionMensual',
       titulo: 'Remuneración',
-      render: (c) => (c.remuneracionMensual != null ? formatoMoneda(c.remuneracionMensual) : '—'),
+      orden: 'remuneracionMensual',
+      render: (c) => (c.remuneracionMensual != null ? fmtMoneda(c.remuneracionMensual) : '—'),
     },
     {
       clave: 'estado',
       titulo: 'Estado',
+      orden: 'estado',
       render: (c) =>
         c.estado === 'ACTIVO' ? <Badge tipo="verde">Activo</Badge> : <Badge tipo="gris">Concluido</Badge>,
     },
@@ -246,7 +246,7 @@ export default function Contratos() {
     {
       clave: 'base',
       titulo: 'Base',
-      render: (l) => (l.base != null ? formatoMoneda(l.base) : '—'),
+      render: (l) => (l.base != null ? fmtMoneda(l.base) : '—'),
     },
     {
       clave: 'porcentaje',
@@ -256,12 +256,12 @@ export default function Contratos() {
     {
       clave: 'valorMensual',
       titulo: 'Mensual',
-      render: (l) => formatoMoneda(l.valorMensual),
+      render: (l) => fmtMoneda(l.valorMensual),
     },
     {
       clave: 'valorAnual',
       titulo: 'Anual',
-      render: (l) => formatoMoneda(l.valorAnual),
+      render: (l) => fmtMoneda(l.valorAnual),
     },
   ];
 
@@ -287,10 +287,17 @@ export default function Contratos() {
         />
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla columnas={columnas} filas={lista} vacio="No hay contratos registrados." />
+        <Tabla
+          columnas={columnas}
+          filas={lista}
+          vacio="No hay contratos registrados."
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
+        />
       )}
       <Paginacion
         pagina={pagina}
@@ -420,7 +427,7 @@ export default function Contratos() {
         abierto={prestaciones !== null}
         onCerrar={() => setPrestaciones(null)}
       >
-        {prestacionesCargando && <p className="vacio">Cargando…</p>}
+        {prestacionesCargando && <Cargando />}
         {!prestacionesCargando && prestaciones && prestaciones.error && (
           <p className="texto-error">{prestaciones.error}</p>
         )}
@@ -435,7 +442,7 @@ export default function Contratos() {
               )}
             </div>
             <p>
-              <strong>Total costo empleador:</strong> {formatoMoneda(prestaciones.totalEmpleador)}
+              <strong>Total costo empleador:</strong> {fmtMoneda(prestaciones.totalEmpleador)}
             </p>
             <div className="form-acciones">
               <button type="button" className="btn btn-primario" onClick={recalcular} disabled={prestacionesCargando}>
@@ -451,12 +458,15 @@ export default function Contratos() {
                 columnas={[
                   { clave: 'concepto', titulo: 'Concepto' },
                   { clave: 'tipo', titulo: 'Tipo' },
-                  { clave: 'valor', titulo: 'Valor', render: (x) => formatoMoneda(x.valor) },
-                  { clave: 'fecha', titulo: 'Fecha', render: (x) => x.fecha || '—' },
+                  { clave: 'valor', titulo: 'Valor', render: (x) => fmtMoneda(x.valor) },
+                  { clave: 'fecha', titulo: 'Fecha', render: (x) => fmtFecha(x.fecha) },
                   {
                     clave: 'vigencia',
                     titulo: 'Vigencia',
-                    render: (x) => (x.vigenciaDesde || x.vigenciaHasta ? `${x.vigenciaDesde || '?'} → ${x.vigenciaHasta || '?'}` : '—'),
+                    render: (x) =>
+                      x.vigenciaDesde || x.vigenciaHasta
+                        ? `${x.vigenciaDesde ? fmtFecha(x.vigenciaDesde) : '?'} → ${x.vigenciaHasta ? fmtFecha(x.vigenciaHasta) : '?'}`
+                        : '—',
                   },
                   {
                     clave: 'acciones',

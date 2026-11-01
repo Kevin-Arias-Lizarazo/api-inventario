@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { post, put, del, hoy } from '../api';
 import { useLista, useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Paginacion, FilterBar } from '../components/ui';
+import { Tabla, Microsofto, Paginacion, FilterBar, Cargando } from '../components/ui';
 import SelectorProducto from '../components/SelectorProducto';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha, fmtMoneda } from '../formato';
 
 const TIPOS = [
   { valor: 'MATERIAL', etiqueta: 'Material' },
@@ -14,16 +16,31 @@ const TIPOS = [
   { valor: 'HERRAMIENTA', etiqueta: 'Herramienta' },
   { valor: 'ROPA', etiqueta: 'Ropa' },
 ];
-const COP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
-const fmt = (n) => COP.format(n || 0);
 const lineaVacia = () => ({ tipo: 'MATERIAL', productoId: '', descripcion: '', cantidad: '', costoUnitario: '' });
 const inicial = () => ({ fecha: hoy(), observacion: '', proveedorId: '', lineas: [lineaVacia()] });
 const filtrosIniciales = { proveedorId: '', fecha: '', q: '' };
 
 export default function OrdenesCompra() {
   const { lista: proveedores } = useLista('proveedores', '/api/proveedores');
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, filtros, setFiltros, setPagina, setTamano, recargar } =
-    useListaPaginada(['ordenes-compra', 'proveedores'], '/api/ordenes-compra/paginado', 30, filtrosIniciales);
+  const {
+    lista,
+    cargando,
+    error,
+    pagina,
+    tamano,
+    total,
+    totalPaginas,
+    filtros,
+    setFiltros,
+    setPagina,
+    setTamano,
+    recargar,
+    orden,
+    dir,
+    ordenarPor,
+  } = useListaPaginada(['ordenes-compra', 'proveedores'], '/api/ordenes-compra/paginado', 30, filtrosIniciales, {
+    enUrl: true,
+  });
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -61,17 +78,17 @@ export default function OrdenesCompra() {
   }
 
   async function eliminar(item) {
-    if (!window.confirm(`¿Eliminar orden #${item.id}?`)) return;
+    if (!await confirmar(`¿Eliminar orden #${item.id}?`)) return;
     try { await del(`/api/ordenes-compra/${item.id}`); await recargar(); }
-    catch (err) { window.alert(err.message); }
+    catch (err) { avisar(err.message); }
   }
 
   const columnas = [
-    { clave: 'id', titulo: '#' },
-    { clave: 'fecha', titulo: 'Fecha' },
-    { clave: 'proveedor', titulo: 'Proveedor', render: (o) => o.proveedor?.nombre || '—' },
+    { clave: 'id', titulo: '#', orden: 'id' },
+    { clave: 'fecha', titulo: 'Fecha', orden: 'fecha', render: (o) => fmtFecha(o.fecha) },
+    { clave: 'proveedor', titulo: 'Proveedor', orden: 'proveedor.nombre', render: (o) => o.proveedor?.nombre || '—' },
     { clave: 'lineas', titulo: 'Artículos', render: (o) => (o.lineas || []).length },
-    { clave: 'total', titulo: 'Total est.', render: (o) => fmt(o.total) },
+    { clave: 'total', titulo: 'Total est.', orden: 'total', render: (o) => fmtMoneda(o.total) },
     {
       clave: 'acciones', titulo: '',
       render: (o) => (
@@ -121,9 +138,11 @@ export default function OrdenesCompra() {
         onCambio={(nuevos) => setFiltros({ ...nuevos, q: (nuevos.q || '').trim() })}
         onLimpiar={() => setFiltros(filtrosIniciales)}
       />
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
-      {!cargando && !error && <Tabla columnas={columnas} filas={lista} vacio="No hay órdenes." />}
+      {!cargando && !error && (
+        <Tabla columnas={columnas} filas={lista} vacio="No hay órdenes." orden={orden} dir={dir} onOrdenar={ordenarPor} />
+      )}
       <Paginacion
         pagina={pagina}
         total={total}

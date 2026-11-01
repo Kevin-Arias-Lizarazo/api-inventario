@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { post, put, del, hoy, ahora, get } from '../api';
 import { useLista, useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Badge, Paginacion, FilterBar } from '../components/ui';
+import { Tabla, Microsofto, Badge, Paginacion, FilterBar, Cargando } from '../components/ui';
 import SelectEmpleado from '../components/SelectEmpleado';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha } from '../formato';
 
 const inicial = () => ({
   hora: ahora(),
@@ -37,11 +39,29 @@ export default function Minutas() {
   const { lista: empleadosFiltro } = useLista('empleados', '/api/empleados');
   const { lista: proyectos } = useLista('proyectos', '/api/proyectos');
   const filtrosIniciales = { q: '', fechaDesde: '', fechaHasta: '', empleadoId: '' };
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, filtros, setFiltros, setPagina, setTamano, recargar, setOrden, dir, setDir } =
-    useListaPaginada(['minutas', 'proyectos'], '/api/minutas/paginado', 30, filtrosIniciales, {
-      ordenInicial: 'fecha',
-      dirInicial: 'desc',
-    });
+  const {
+    lista,
+    cargando,
+    error,
+    pagina,
+    tamano,
+    total,
+    totalPaginas,
+    filtros,
+    setFiltros,
+    setPagina,
+    setTamano,
+    recargar,
+    orden,
+    setOrden,
+    dir,
+    setDir,
+    ordenarPor,
+  } = useListaPaginada(['minutas', 'proyectos'], '/api/minutas/paginado', 30, filtrosIniciales, {
+    ordenInicial: 'fecha',
+    dirInicial: 'desc',
+    enUrl: true,
+  });
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -159,18 +179,18 @@ export default function Minutas() {
   }
 
   async function eliminar(item) {
-    if (!window.confirm('¿Eliminar esta minuta?')) return;
+    if (!await confirmar('¿Eliminar esta minuta?')) return;
     try {
       await del(`/api/minutas/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
   const columnas = [
-    { clave: 'fecha', titulo: 'Fecha' },
-    { clave: 'hora', titulo: 'Hora' },
+    { clave: 'fecha', titulo: 'Fecha', orden: 'fecha', render: (m) => fmtFecha(m.fecha) },
+    { clave: 'hora', titulo: 'Hora', orden: 'hora' },
     {
       clave: 'proyecto',
       titulo: 'Proyecto',
@@ -179,6 +199,7 @@ export default function Minutas() {
     {
       clave: 'empleado',
       titulo: 'Empleado',
+      orden: 'empleado.nombre',
       render: (m) => m.empleado?.nombre || <Badge tipo="gris">sin asignar</Badge>,
     },
     {
@@ -245,10 +266,17 @@ export default function Minutas() {
         </select>
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla columnas={columnas} filas={lista} vacio="No hay minutas registradas." />
+        <Tabla
+          columnas={columnas}
+          filas={lista}
+          vacio="No hay minutas registradas."
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
+        />
       )}
       <Paginacion
         pagina={pagina}

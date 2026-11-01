@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { get, post, put, del, hoy } from '../api';
 import { useListaPaginada } from '../hooks';
@@ -6,9 +6,11 @@ import { useEventos } from '../eventos-contexto';
 import Modal from '../components/Modal';
 import SeccionTabs from '../components/SeccionTabs';
 import { TABS_INVENTARIO } from '../secciones';
-import { Tabla, Microsofto, Badge, MiniImagen, Paginacion } from '../components/ui';
+import { Tabla, Microsofto, Badge, MiniImagen, Paginacion, Cargando } from '../components/ui';
 import SubidaImagen from '../components/SubidaImagen';
 import QrCodigo from '../components/QrCodigo';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha } from '../formato';
 
 const inicial = () => ({ nombre: '', marca: '', descripcion: '', cantidadTotal: 1, fotoUrl: null, stockMinimo: '' });
 
@@ -38,12 +40,23 @@ export default function Herramientas() {
     setPagina,
     setTamano,
     recargar,
+    filtros: filtrosLista,
+    setFiltros,
+    orden,
+    dir,
+    ordenarPor,
   } = useListaPaginada(
     ['herramientas', 'asignaciones-herramientas', 'movimientos-herramientas'],
     '/api/herramientas/paginado',
     30,
-    filtros
+    filtros,
+    { enUrl: true }
   );
+
+  // The hook only reads its initial filters once; keep the state tab (?estado=) in sync.
+  useEffect(() => {
+    setFiltros((f) => (f.estado === filtros.estado ? f : { ...f, estado: filtros.estado }));
+  }, [filtros, setFiltros]);
 
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
@@ -126,17 +139,17 @@ export default function Herramientas() {
       await post(`/api/herramientas/${item.id}${ruta}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
   async function eliminar(item) {
-    if (!window.confirm(`¿Eliminar la herramienta "${item.nombre}"?`)) return;
+    if (!await confirmar(`¿Eliminar la herramienta "${item.nombre}"?`)) return;
     try {
       await del(`/api/herramientas/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
@@ -172,7 +185,7 @@ export default function Herramientas() {
   }
 
   async function eliminarMov(mov) {
-    if (!window.confirm('¿Eliminar este movimiento? (la cantidad total se ajustará)')) return;
+    if (!await confirmar('¿Eliminar este movimiento? (la cantidad total se ajustará)')) return;
     try {
       await del(`/api/movimientos-herramientas/${mov.id}`);
       setErrores(null);
@@ -192,10 +205,10 @@ export default function Herramientas() {
 
   const columnas = [
     { clave: 'fotoUrl', titulo: 'Foto', render: (h) => <MiniImagen url={h.fotoUrl} alt={h.nombre} /> },
-    { clave: 'codigo', titulo: 'Código', render: (h) => <QrCodigo codigo={h.codigo} tamano={40} /> },
-    { clave: 'nombre', titulo: 'Herramienta' },
-    { clave: 'marca', titulo: 'Marca' },
-    { clave: 'cantidadTotal', titulo: 'Cantidad' },
+    { clave: 'codigo', titulo: 'Código', orden: 'codigo', render: (h) => <QrCodigo codigo={h.codigo} tamano={40} /> },
+    { clave: 'nombre', titulo: 'Herramienta', orden: 'nombre' },
+    { clave: 'marca', titulo: 'Marca', orden: 'marca' },
+    { clave: 'cantidadTotal', titulo: 'Cantidad', orden: 'cantidadTotal' },
     {
       clave: 'cantidadDisponible',
       titulo: 'Disponible',
@@ -204,6 +217,7 @@ export default function Herramientas() {
     {
       clave: 'stockMinimo',
       titulo: 'Mín.',
+      orden: 'stockMinimo',
       render: (h) => (h.stockMinimo != null && h.stockMinimo > 0 ? h.stockMinimo : <span className="sin-dato">&mdash;</span>),
     },
     { clave: 'cantidadAsignada', titulo: 'Asignada' },
@@ -288,7 +302,7 @@ export default function Herramientas() {
         m.tipo === 'INGRESO' ? <Badge tipo="verde">Ingreso</Badge> : <Badge tipo="rojo">Egreso</Badge>,
     },
     { clave: 'cantidad', titulo: 'Cantidad' },
-    { clave: 'fecha', titulo: 'Fecha' },
+    { clave: 'fecha', titulo: 'Fecha', render: (m) => fmtFecha(m.fecha) },
     { clave: 'observacion', titulo: 'Observación' },
     {
       clave: 'acciones',
@@ -327,7 +341,16 @@ export default function Herramientas() {
         ]}
       />
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      <div className="busqueda-lista">
+        <input
+          type="search"
+          aria-label="Buscar herramienta"
+          placeholder="Buscar herramienta…"
+          value={filtrosLista.q ?? ''}
+          onChange={(e) => setFiltros({ ...filtrosLista, q: e.target.value })}
+        />
+      </div>
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
         <>
@@ -335,6 +358,9 @@ export default function Herramientas() {
             columnas={columnas}
             filas={lista}
             vacio="No hay herramientas en este estado."
+            orden={orden}
+            dir={dir}
+            onOrdenar={ordenarPor}
           />
           {total > 0 && (
             <Paginacion
@@ -428,7 +454,7 @@ export default function Herramientas() {
         ancho={860}
       >
         {movCarga ? (
-          <p className="vacio">Cargando…</p>
+          <Cargando />
         ) : (
           <Tabla columnas={colMov} filas={movimientos} vacio="No hay movimientos." />
         )}

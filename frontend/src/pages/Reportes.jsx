@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { descargar, hoy, primerDiaMes } from '../api';
+import { avisar } from '../components/dialogos-api';
 
 const REPORTES = [
   { id: 'inventario', etiqueta: 'Inventario completo', url: () => '/api/reportes/inventario.pdf' },
@@ -19,7 +20,7 @@ export default function Reportes() {
     try {
       await descargar(r.url(desde, hasta));
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { get } from './api';
 import { useEventos } from './eventos-contexto';
 
@@ -41,19 +42,50 @@ export function useLista(recurso, url) {
   return { lista, cargando, error, recargar };
 }
 
+const TAMANOS = [15, 30, 50, 100];
+
+/**
+ * Reads the list state saved in the URL. Keys: pagina, tamano, orden, dir and one "f.<filtro>"
+ * per filter, all behind an optional prefix so two lists on one page do not collide.
+ */
+function leerEstadoUrl(params, pre) {
+  const filtros = {};
+  for (const [clave, valor] of params) {
+    if (clave.startsWith(`${pre}f.`)) filtros[clave.slice(pre.length + 2)] = valor;
+  }
+  const pagina = Number.parseInt(params.get(`${pre}pagina`) ?? '', 10);
+  const tamano = Number.parseInt(params.get(`${pre}tamano`) ?? '', 10);
+  const dir = params.get(`${pre}dir`);
+  return {
+    filtros,
+    pagina: Number.isInteger(pagina) && pagina > 0 ? pagina - 1 : null,
+    tamano: TAMANOS.includes(tamano) ? tamano : null,
+    orden: params.get(`${pre}orden`),
+    dir: dir === 'asc' || dir === 'desc' ? dir : null,
+  };
+}
+
+/**
+ * Paged list bound to a backend /paginado endpoint, refreshed over SSE.
+ * opciones.enUrl: true (or a prefix string) mirrors page, size, sort and filters in the URL,
+ * so the back button and shared links restore the same view.
+ */
 export function useListaPaginada(recurso, url, tamanoInicial = 30, filtros = {}, opciones = {}) {
   const { suscribir } = useEventos();
-  const { ordenInicial = '', dirInicial = '', habilitado = true } = opciones || {};
+  const { ordenInicial = '', dirInicial = '', habilitado = true, enUrl = false } = opciones || {};
+  const pre = !enUrl ? null : enUrl === true ? '' : `${enUrl}.`;
+  const [params, setParams] = useSearchParams();
+  const [inicio] = useState(() => (pre === null ? null : leerEstadoUrl(params, pre)));
   const [lista, setLista] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
-  const [pagina, setPagina] = useState(0);
-  const [tamano, setTamano] = useState(tamanoInicial);
+  const [pagina, setPagina] = useState(inicio?.pagina ?? 0);
+  const [tamano, setTamano] = useState(inicio?.tamano ?? tamanoInicial);
   const [total, setTotal] = useState(0);
   const [totalPaginas, setTotalPaginas] = useState(0);
-  const [filtrosEstado, setFiltrosEstado] = useState(filtros || {});
-  const [orden, setOrden] = useState(ordenInicial);
-  const [dir, setDir] = useState(dirInicial);
+  const [filtrosEstado, setFiltrosEstado] = useState(() => ({ ...(filtros || {}), ...(inicio?.filtros || {}) }));
+  const [orden, setOrden] = useState(inicio?.orden ?? ordenInicial);
+  const [dir, setDir] = useState(inicio?.dir ?? dirInicial);
   const ultimaRef = useRef(0);
   const urlRef = useRef(url);
   const tamanoRef = useRef(tamano);
@@ -149,7 +181,41 @@ export function useListaPaginada(recurso, url, tamanoInicial = 30, filtros = {},
     });
   }, [recurso, suscribir, pagina, tamano, cargar, habilitado]);
 
+  // Mirror the (debounced) state into the URL. replace: true keeps typing out of the history.
+  useEffect(() => {
+    if (pre === null) return;
+    const nuevos = new URLSearchParams(params);
+    for (const clave of [...nuevos.keys()]) {
+      if (clave.startsWith(`${pre}f.`)) nuevos.delete(clave);
+    }
+    Object.entries(filtrosDeb).forEach(([clave, valor]) => {
+      if (valor !== '' && valor !== null && valor !== undefined) nuevos.set(`${pre}f.${clave}`, String(valor));
+    });
+    const poner = (clave, valor, porDefecto) => {
+      if (valor === porDefecto || valor === '' || valor === null) nuevos.delete(`${pre}${clave}`);
+      else nuevos.set(`${pre}${clave}`, String(valor));
+    };
+    poner('pagina', pagina + 1, 1);
+    poner('tamano', tamano, tamanoInicial);
+    poner('orden', ordenDeb, ordenInicial);
+    poner('dir', dirDeb, dirInicial);
+    if (nuevos.toString() !== params.toString()) setParams(nuevos, { replace: true });
+  }, [pre, params, setParams, filtrosDeb, ordenDeb, dirDeb, pagina, tamano, tamanoInicial, ordenInicial, dirInicial]);
+
   const limpiarFiltros = useCallback(() => setFiltrosEstado({}), []);
+
+  // Header click: same column flips the direction, a new column starts ascending.
+  const ordenarPor = useCallback(
+    (campo) => {
+      if (orden === campo) {
+        setDir((d) => (d === 'desc' ? 'asc' : 'desc'));
+      } else {
+        setOrden(campo);
+        setDir('asc');
+      }
+    },
+    [orden]
+  );
 
   return {
     lista,
@@ -166,6 +232,7 @@ export function useListaPaginada(recurso, url, tamanoInicial = 30, filtros = {},
     setOrden,
     dir,
     setDir,
+    ordenarPor,
     setPagina,
     setTamano,
     recargar: () => cargar(pagina, tamano),

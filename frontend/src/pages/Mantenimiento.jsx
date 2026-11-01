@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { descargar, post } from '../api';
 import { Microsofto } from '../components/ui';
+import { confirmar } from '../components/dialogos-api';
 
 export default function Mantenimiento() {
   const [recurso, setRecurso] = useState('proveedores');
@@ -22,7 +23,7 @@ export default function Mantenimiento() {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    if (!window.confirm('¿Restaurar la base de datos con este archivo? Reinicia el backend después.')) return;
+    if (!await confirmar('¿Restaurar la base de datos con este archivo? Reinicia el backend después.')) return;
     setMsg(null);
     try {
       const fd = new FormData();
@@ -36,7 +37,7 @@ export default function Mantenimiento() {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    if (!window.confirm('¿Restaurar las imágenes/archivos subidos con este ZIP?')) return;
+    if (!await confirmar('¿Restaurar las imágenes/archivos subidos con este ZIP?')) return;
     setMsg(null);
     try {
       const fd = new FormData();

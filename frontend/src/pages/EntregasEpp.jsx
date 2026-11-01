@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { post, put, del, hoy, subirArchivo, firmaAArchivo } from '../api';
 import { useLista, useListaPaginada } from '../hooks';
 import Modal from '../components/Modal';
-import { Tabla, Microsofto, Badge, MiniImagen, Paginacion, FilterBar } from '../components/ui';
+import { Tabla, Microsofto, Badge, MiniImagen, Paginacion, FilterBar, Cargando } from '../components/ui';
 import SelectEmpleado from '../components/SelectEmpleado';
 import SubidaImagen from '../components/SubidaImagen';
 import SignaturePad from '../components/SignaturePad';
+import { confirmar, avisar } from '../components/dialogos-api';
+import { fmtFecha } from '../formato';
 
 const inicial = () => ({ fecha: hoy(), empleadoId: null, eppId: null, fechaVencimiento: '', observacion: '', fotoUrl: null, firma: null });
 
@@ -25,11 +27,29 @@ export default function EntregasEpp() {
   const { lista: empleadosFiltro } = useLista('empleados', '/api/empleados');
   const { lista: epps } = useLista(['epp', 'entregas-epp'], '/api/epp');
   const filtrosIniciales = { fechaDesde: '', fechaHasta: '', empleadoId: '', eppId: '' };
-  const { lista, cargando, error, pagina, tamano, total, totalPaginas, filtros, setFiltros, setPagina, setTamano, recargar, setOrden, dir, setDir } =
-    useListaPaginada(['entregas-epp', 'epp'], '/api/entregas-epp/paginado', 30, filtrosIniciales, {
-      ordenInicial: 'fecha',
-      dirInicial: 'desc',
-    });
+  const {
+    lista,
+    cargando,
+    error,
+    pagina,
+    tamano,
+    total,
+    totalPaginas,
+    filtros,
+    setFiltros,
+    setPagina,
+    setTamano,
+    recargar,
+    orden,
+    setOrden,
+    dir,
+    setDir,
+    ordenarPor,
+  } = useListaPaginada(['entregas-epp', 'epp'], '/api/entregas-epp/paginado', 30, filtrosIniciales, {
+    ordenInicial: 'fecha',
+    dirInicial: 'desc',
+    enUrl: true,
+  });
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(inicial);
@@ -79,12 +99,12 @@ export default function EntregasEpp() {
   }
 
   async function eliminar(item) {
-    if (!window.confirm('¿Eliminar esta entrega de EPP? (el stock se restaurará)')) return;
+    if (!await confirmar('¿Eliminar esta entrega de EPP? (el stock se restaurará)')) return;
     try {
       await del(`/api/entregas-epp/${item.id}`);
       await recargar();
     } catch (err) {
-      window.alert(err.message);
+      avisar(err.message);
     }
   }
 
@@ -94,14 +114,24 @@ export default function EntregasEpp() {
     .filter((e) => (e.stock ?? 0) > 0 || e.id === editando?.epp?.id);
 
   const columnas = [
-    { clave: 'fecha', titulo: 'Fecha' },
-    { clave: 'empleado', titulo: 'Empleado', render: (x) => x.empleado?.nombre || <Badge tipo="gris">sin asignar</Badge> },
+    { clave: 'fecha', titulo: 'Fecha', orden: 'fecha', render: (x) => fmtFecha(x.fecha) },
+    {
+      clave: 'empleado',
+      titulo: 'Empleado',
+      orden: 'empleado.nombre',
+      render: (x) => x.empleado?.nombre || <Badge tipo="gris">sin asignar</Badge>,
+    },
     {
       clave: 'epp',
       titulo: 'EPP',
       render: (x) => (x.epp?.nombre ? <Badge tipo="azul">{x.epp.nombre}</Badge> : <Badge tipo="gris">sin epp</Badge>),
     },
-    { clave: 'fechaVencimiento', titulo: 'Vence', render: (x) => x.fechaVencimiento || <span className="sin-dato">&mdash;</span> },
+    {
+      clave: 'fechaVencimiento',
+      titulo: 'Vence',
+      orden: 'fechaVencimiento',
+      render: (x) => (x.fechaVencimiento ? fmtFecha(x.fechaVencimiento) : <span className="sin-dato">&mdash;</span>),
+    },
     { clave: 'fotoUrl', titulo: 'Foto', render: (x) => <MiniImagen url={x.fotoUrl} alt="foto de la entrega" /> },
     { clave: 'firmaUrl', titulo: 'Firma', render: (x) => <MiniImagen url={x.firmaUrl} alt="firma" /> },
     { clave: 'observacion', titulo: 'Observación' },
@@ -172,10 +202,17 @@ export default function EntregasEpp() {
         </select>
       </div>
 
-      {cargando && <p className="vacio">Cargando…</p>}
+      {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
       {!cargando && !error && (
-        <Tabla columnas={columnas} filas={lista} vacio="No hay entregas de EPP registradas." />
+        <Tabla
+          columnas={columnas}
+          filas={lista}
+          vacio="No hay entregas de EPP registradas."
+          orden={orden}
+          dir={dir}
+          onOrdenar={ordenarPor}
+        />
       )}
       <Paginacion
         pagina={pagina}

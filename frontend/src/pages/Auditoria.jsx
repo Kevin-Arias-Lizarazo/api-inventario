@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { get } from '../api';
 import { Paginacion, Tabla } from '../components/ui';
 import { useListaPaginada } from '../hooks';
+import { fmtFechaHora } from '../formato';
 
 export default function Auditoria() {
   const filtrosIniciales = { fecha: '', usuario: '', accion: '' };
@@ -59,7 +60,7 @@ export default function Auditoria() {
       <Tabla
         vacio="No hay eventos de auditoría"
         columnas={[
-          { titulo: 'Fecha', render: (e) => new Date(e.fecha).toLocaleString() },
+          { titulo: 'Fecha', render: (e) => fmtFechaHora(e.fecha) },
           { titulo: 'Usuario', clave: 'usuario' },
           { titulo: 'Rol', clave: 'rol' },
           { titulo: 'Método', clave: 'metodo' },

@@ -2,7 +2,9 @@ import { useListaPaginada } from '../hooks';
 import Inventario from './Inventario';
 
 export default function Materiales() {
-  const hook = useListaPaginada(['materiales', 'movimientos-materiales'], '/api/materiales/paginado');
+  const hook = useListaPaginada(['materiales', 'movimientos-materiales'], '/api/materiales/paginado', 30, {}, {
+    enUrl: true,
+  });
   return (
     <Inventario
       config={{
