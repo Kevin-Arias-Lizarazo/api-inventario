@@ -27,7 +27,9 @@ FROM deps AS web
 WORKDIR /web
 COPY --from=frontend . ./
 # vite.config.js writes into the Java backend's static folder; redirect the output here.
-RUN pnpm install --frozen-lockfile=false && pnpm exec vite build --outDir dist --emptyOutDir
+# The frontend is locked with npm (package-lock.json): pnpm import converts it so the image builds
+# exactly the audited versions (--frozen-lockfile fails instead of resolving newer ones).
+RUN pnpm import && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir
 
 # ---------- final: non-root, read-only rootfs (set in compose) ----------
 FROM ${NODE_IMAGE} AS final

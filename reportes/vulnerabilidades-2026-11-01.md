@@ -43,3 +43,16 @@ están corregidos en la versión elegida o no aplican a cómo se usa el paquete.
 - SQLite embebido en better-sqlite3 13.0.3: `3.53.4` (confirmado con `select sqlite_version()`), fuera del rango de los CVE de FTS5.
 - bcrypt y better-sqlite3 cargaron sus binarios precompilados para musl, sin compilar.
 - Pendiente: `osv-scanner` y `trivy image` (requieren descargar esas herramientas).
+
+## Frontend (2026-11-01)
+
+`pnpm audit` sobre `frontend/package-lock.json` (convertido con `pnpm import`) dio 7 avisos, todos en herramientas de desarrollo; ninguno llega al bundle del navegador.
+
+| Paquete | Versión | Avisos | Severidad | Corrección aplicada |
+| --- | --- | --- | --- | --- |
+| vite | 8.2.1 | GHSA-587h-7wmj-h5pm, GHSA-r825-w8mm-5pxw, GHSA-698v-4r3x-3vcv (launch-editor), GHSA-vfpm-58rq-9qcg, GHSA-rq7h-c2jc-7f22 (`server.fs`), GHSA-9jrq-w75r-8gcw | 1 alta, 4 medias, 1 baja | 8.2.4 (publicada 2026-10-06) |
+| source-map-js | 1.2.1 (vía postcss) | GHSA-68fv-2mgg-jv7q (DoS) | Alta | 1.2.2 (publicada 2026-09-30) |
+
+- Tras el cambio: `pnpm audit` → sin vulnerabilidades conocidas.
+- Sin afectación: react/react-dom 19.2.8 (avisos de 2026 solo para Server Components, corregidos en 19.2.8) y react-router 7.18.2 (los 5 CVE de julio corregidos en 7.18.0).
+- La etapa `web` del `Dockerfile` ignoraba el lockfile (`--frozen-lockfile=false`) y resolvía versiones nuevas sin auditar. Ahora usa `pnpm import` + `--frozen-lockfile`.
