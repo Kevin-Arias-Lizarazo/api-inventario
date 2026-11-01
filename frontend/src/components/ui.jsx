@@ -2,7 +2,20 @@ export function Badge({ tipo, children }) {
   return <span className={`badge badge-${tipo || 'neutro'}`}>{children}</span>;
 }
 
-export function Tabla({ columnas, filas, vacio }) {
+export function Cargando({ texto = 'Cargando…' }) {
+  return (
+    <p className="vacio cargando" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      {texto}
+    </p>
+  );
+}
+
+/**
+ * Data table. A column becomes sortable when it declares `orden` (the backend sort field)
+ * and the table receives `onOrdenar`; `orden`/`dir` mark the active column.
+ */
+export function Tabla({ columnas, filas, vacio, orden, dir, onOrdenar }) {
   if (filas.length === 0) {
     return <p className="vacio">{vacio || 'No hay registros todavía.'}</p>;
   }
@@ -11,16 +24,34 @@ export function Tabla({ columnas, filas, vacio }) {
       <table className="tabla">
         <thead>
           <tr>
-            {columnas.map((c) => (
-              <th key={c.clave || c.titulo}>{c.titulo}</th>
-            ))}
+            {columnas.map((c) => {
+              const ordenable = c.orden && onOrdenar;
+              const activo = ordenable && orden === c.orden;
+              return (
+                <th
+                  key={c.clave || c.titulo}
+                  aria-sort={activo ? (dir === 'desc' ? 'descending' : 'ascending') : undefined}
+                >
+                  {ordenable ? (
+                    <button type="button" className="th-orden" onClick={() => onOrdenar(c.orden)}>
+                      {c.titulo}
+                      <span className="th-flecha" aria-hidden="true">
+                        {activo ? (dir === 'desc' ? '▼' : '▲') : '↕'}
+                      </span>
+                    </button>
+                  ) : (
+                    c.titulo
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
           {filas.map((fila, i) => (
             <tr key={fila.id ?? i}>
               {columnas.map((c) => (
-                <td key={c.clave || c.titulo}>
+                <td key={c.clave || c.titulo} data-label={typeof c.titulo === 'string' ? c.titulo : undefined}>
                   {c.render ? c.render(fila, i) : fila[c.clave]}
                 </td>
               ))}
@@ -57,7 +88,7 @@ export function Microsofto({ errores }) {
 export function Paginacion({ pagina, total, totalPaginas, tamano, onPagina, onTamano }) {
   if (total === 0) return null;
   return (
-    <div className="paginacion">
+    <nav className="paginacion" aria-label="Paginación">
       <button
         type="button"
         className="btn btn-borde"
@@ -66,7 +97,7 @@ export function Paginacion({ pagina, total, totalPaginas, tamano, onPagina, onTa
       >
         ‹ Anterior
       </button>
-      <span>
+      <span aria-live="polite">
         Página {pagina + 1} de {totalPaginas} ({total} registros)
       </span>
       <button
@@ -77,14 +108,18 @@ export function Paginacion({ pagina, total, totalPaginas, tamano, onPagina, onTa
       >
         Siguiente ›
       </button>
-      <select value={tamano} onChange={(e) => onTamano(Number(e.target.value))}>
+      <select
+        value={tamano}
+        aria-label="Registros por página"
+        onChange={(e) => onTamano(Number(e.target.value))}
+      >
         {[15, 30, 50, 100].map((n) => (
           <option key={n} value={n}>
             {n} por página
           </option>
         ))}
       </select>
-    </div>
+    </nav>
   );
 }
 
@@ -100,6 +135,7 @@ export function FilterBar({ campos, filtros = {}, onCambio, onLimpiar }) {
               key={campo.clave}
               type="search"
               placeholder={campo.etiqueta}
+              aria-label={campo.etiqueta}
               value={valor}
               onChange={cambiar}
             />
@@ -112,13 +148,14 @@ export function FilterBar({ campos, filtros = {}, onCambio, onLimpiar }) {
               type="date"
               value={valor}
               title={campo.etiqueta}
+              aria-label={campo.etiqueta}
               onChange={cambiar}
             />
           );
         }
         if (campo.tipo === 'select' || campo.tipo === 'orden') {
           return (
-            <select key={campo.clave} value={valor} title={campo.etiqueta} onChange={cambiar}>
+            <select key={campo.clave} value={valor} title={campo.etiqueta} aria-label={campo.etiqueta} onChange={cambiar}>
               {(campo.opciones || []).map((op) => (
                 <option key={op.valor} value={op.valor}>
                   {op.etiqueta}

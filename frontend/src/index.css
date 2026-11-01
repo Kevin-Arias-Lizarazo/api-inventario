@@ -1329,3 +1329,345 @@ a:not(.btn):hover {
   padding-left: 18px;
   font-size: 13px;
 }
+
+/* =========================================================================
+   UX layer: loading, dialogs, toasts, focus, responsive layout
+   ========================================================================= */
+
+body.sin-scroll {
+  overflow: hidden;
+}
+
+.btn-bloque {
+  display: block;
+  width: 100%;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.usuario-actual {
+  margin-bottom: 8px;
+}
+
+.usuario-actual span {
+  display: block;
+  color: #94a3b8;
+}
+
+/* --- skip link (visible only when focused with the keyboard) --- */
+.saltar-contenido {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 100;
+  background: var(--azul);
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 8px;
+  transition: top 0.15s;
+}
+
+.saltar-contenido:focus {
+  top: 8px;
+}
+
+.contenido:focus {
+  outline: none;
+}
+
+/* --- loading --- */
+.cargando {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--borde);
+  border-top-color: var(--azul);
+  border-radius: 50%;
+  animation: girar 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- tables: readable rows --- */
+.tabla tbody tr:hover td {
+  background: #f8fafc;
+}
+
+/* --- modal entrance --- */
+.modal-fondo {
+  animation: aparecer 0.12s ease-out;
+}
+
+.modal {
+  animation: subir 0.15s ease-out;
+}
+
+.modal:focus {
+  outline: none;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes subir {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+/* --- confirmation dialog --- */
+.dialogo-mensaje {
+  margin: 0 0 18px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.dialogo-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* --- toasts --- */
+.avisos {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+.aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--borde);
+  border-left: 4px solid var(--gris);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.15);
+  animation: subir 0.15s ease-out;
+}
+
+.aviso span {
+  flex: 1;
+  line-height: 1.4;
+}
+
+.aviso .btn-icono {
+  flex-shrink: 0;
+}
+
+.aviso-error {
+  border-left-color: var(--rojo);
+}
+
+.aviso-exito {
+  border-left-color: var(--verde);
+}
+
+.aviso-info {
+  border-left-color: var(--azul);
+}
+
+/* --- menu button and drawer (hidden on wide screens) --- */
+.btn-menu,
+.menu-velo {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .btn-menu {
+    display: inline-flex;
+    font-size: 18px;
+    line-height: 1;
+  }
+
+  .barra-lateral {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 40;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: none;
+  }
+
+  .menu-abierto .barra-lateral {
+    transform: translateX(0);
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.3);
+  }
+
+  .menu-abierto .menu-velo {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(15, 23, 42, 0.45);
+  }
+
+  .contenido {
+    padding: 16px;
+  }
+
+  .barra-superior {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--fondo);
+    padding: 8px 0 12px;
+  }
+}
+
+/* --- tables become cards on phones --- */
+@media (max-width: 640px) {
+  .tabla thead {
+    display: none;
+  }
+
+  .tabla,
+  .tabla tbody,
+  .tabla tr,
+  .tabla td {
+    display: block;
+    width: 100%;
+  }
+
+  .tabla tr {
+    border-bottom: 1px solid var(--borde);
+    padding: 8px 0;
+  }
+
+  .tabla td {
+    border-bottom: 0;
+    padding: 4px 12px;
+  }
+
+  .tabla td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--gris);
+  }
+
+  .acciones {
+    justify-content: flex-start;
+  }
+
+  .modal-fondo {
+    padding: 12px 8px;
+  }
+
+  .paginacion {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .btn-menu,
+  .menu-velo,
+  .avisos,
+  .saltar-contenido,
+  .barra-superior {
+    display: none !important;
+  }
+}
+
+/* --- sortable table headers --- */
+.th-orden {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
+
+.th-orden:hover {
+  color: var(--texto);
+}
+
+.th-orden:focus-visible {
+  outline: 2px solid var(--azul);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.th-flecha {
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+th[aria-sort] .th-flecha {
+  opacity: 1;
+  color: var(--azul);
+}
+
+/* --- search box above lists --- */
+.busqueda-lista {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.busqueda-lista input {
+  flex: 1;
+  max-width: 360px;
+  padding: 8px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+/* --- dashboard cards that link somewhere --- */
+a.valor-item {
+  color: inherit;
+  text-decoration: none;
+  margin: -6px -8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+
+a.valor-item:hover,
+a.valor-item:focus-visible {
+  background: #eff6ff;
+}
+
+a.valor-item strong::after {
+  content: " ›";
+  color: var(--azul);
+}
