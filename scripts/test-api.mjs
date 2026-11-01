@@ -4,6 +4,12 @@ import { iniciar, para } from "./auth-lib.mjs";
 let fallos = 0;
 let pasos = 0;
 
+// C1: file URLs come back signed: /archivos/<name>?exp=<epoch>&sig=<hmac>
+function firmada(url, base) {
+  if (typeof url !== "string" || !url.startsWith(base + "?")) return false;
+  return /^exp=\d+&sig=[A-Za-z0-9_-]+$/.test(url.slice(base.length + 1));
+}
+
 function ok(name, cond, detalle = "") {
   pasos++;
   if (cond) {
@@ -137,7 +143,7 @@ async function main() {
     method: "POST",
     body: { nombre: "Casco " + runId, stock: 10, fotoUrl: "/archivos/foto_eppcat.png" },
   });
-  ok("POST epp (inventario)", eppCat.status === 201 && eppCat.data.stock === 10 && eppCat.data.fotoUrl === "/archivos/foto_eppcat.png");
+  ok("POST epp (inventario)", eppCat.status === 201 && eppCat.data.stock === 10 && firmada(eppCat.data.fotoUrl, "/archivos/foto_eppcat.png"));
 
   const epp = await request("/api/entregas-epp", {
     method: "POST",
@@ -150,7 +156,7 @@ async function main() {
       empleado: { id: empId },
     },
   });
-  ok("POST entrega de EPP (con foto y firma)", epp.status === 201 && epp.data.epp?.id === eppCat.data.id && epp.data.fotoUrl === "/archivos/foto_epp.png" && epp.data.firmaUrl === "/archivos/firma_epp.png");
+  ok("POST entrega de EPP (con foto y firma)", epp.status === 201 && epp.data.epp?.id === eppCat.data.id && firmada(epp.data.fotoUrl, "/archivos/foto_epp.png") && firmada(epp.data.firmaUrl, "/archivos/firma_epp.png"));
 
   const eppStock1 = await request(`/api/epp/${eppCat.data.id}`);
   ok("stock epp tras entrega = 9", eppStock1.data.stock === 9, `stock=${eppStock1.data.stock}`);
@@ -185,7 +191,7 @@ async function main() {
     method: "POST",
     body: { nombre: "Martillo " + runId, marca: "Stanley", cantidadTotal: 5, fotoUrl: "/archivos/foto_herr.png" },
   });
-  ok("POST herramienta (inventario)", herr.status === 201 && herr.data.id > 0 && herr.data.cantidadTotal === 5 && herr.data.fotoUrl === "/archivos/foto_herr.png");
+  ok("POST herramienta (inventario)", herr.status === 201 && herr.data.id > 0 && herr.data.cantidadTotal === 5 && firmada(herr.data.fotoUrl, "/archivos/foto_herr.png"));
   const herrId = herr.data.id;
   ok("código auto de herramienta", herr.data.codigo === "H" + herrId, `codigo=${herr.data.codigo}`);
 
@@ -378,7 +384,7 @@ async function main() {
     method: "POST",
     body: { nombre: "Varilla 3/8 " + runId, unidad: "unidad", descripcion: "Acero corrugado", fotoUrl: "/archivos/foto_mat.png" },
   });
-  ok("POST material (con imagen)", mat.status === 201 && mat.data.stock === 0 && mat.data.fotoUrl === "/archivos/foto_mat.png");
+  ok("POST material (con imagen)", mat.status === 201 && mat.data.stock === 0 && firmada(mat.data.fotoUrl, "/archivos/foto_mat.png"));
 
   const ingreso = await request(`/api/materiales/${mat.data.id}/movimientos`, {
     method: "POST",

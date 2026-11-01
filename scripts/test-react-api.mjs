@@ -21,6 +21,12 @@ globalThis.window = {
 };
 
 let fallos = 0;
+// C1: file URLs come back signed: /archivos/<name>?exp=<epoch>&sig=<hmac>
+function firmada(url, base) {
+  if (typeof url !== "string" || !url.startsWith(base + "?")) return false;
+  return /^exp=\d+&sig=[A-Za-z0-9_-]+$/.test(url.slice(base.length + 1));
+}
+
 function ok(nombre, cond) {
   console.log(`${cond ? '  OK   ' : '  FAIL '}${nombre}`);
   if (!cond) fallos++;
@@ -41,7 +47,7 @@ const actualizado = await put(`/api/empleados/${e.id}`, { ...e, cargo: 'QA Teste
 ok('PUT empleado', actualizado.cargo === 'QA Tester');
 
 const leido = await get(`/api/empleados/${e.id}`);
-ok('GET empleado', leido.id === e.id && leido.fotoUrl === '/archivos/prueba-react.png');
+ok('GET empleado', leido.id === e.id && firmada(leido.fotoUrl, '/archivos/prueba-react.png'));
 
 const mat = await post('/api/materiales', { nombre: 'React Mat ' + runId, unidad: 'u' });
 ok('POST material', mat.id > 0);

@@ -5,7 +5,10 @@ async function main() {
   await iniciar(BASE);
 
   const recibidos = [];
-  const res = await fetch(`${BASE}/api/cambios/suscripcion`);
+  // C2 (Node API): the subscription requires the sse_token cookie issued at login.
+  const cabeceras = {};
+  para(cabeceras, "/api/cambios/suscripcion", "GET");
+  const res = await fetch(`${BASE}/api/cambios/suscripcion`, { headers: cabeceras });
   if (!res.ok) {
     console.log(`FALLÓ la suscripción: HTTP ${res.status}`);
     process.exit(1);

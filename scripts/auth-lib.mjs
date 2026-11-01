@@ -47,6 +47,8 @@ export async function iniciar(BASE, rootPassword = 'AdminTest2026') {
     // El backend genera una clave aleatoria para admin si no se provee adminPassword
     // (cambio dc5b8a9); los tests esperan admin/AdminTest2026.
     fd.append('adminPassword', rootPassword);
+    // C3 (Node API): single-use install token; ignored by the Java backend.
+    if (process.env.INSTALL_TOKEN) fd.append('tokenInstalacion', process.env.INSTALL_TOKEN);
     await raw('/api/instalacion/completar', { method: 'POST', body: fd });
   }
 
