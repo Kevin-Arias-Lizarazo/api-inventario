@@ -83,6 +83,9 @@ import { registrarRutasBusqueda } from '#modulos/busqueda/rutas.js';
 import { crearRepositorioDashboard } from '#modulos/dashboard/repositorio.js';
 import { crearCasosDashboard } from '#modulos/dashboard/casos-de-uso.js';
 import { registrarRutasDashboard } from '#modulos/dashboard/rutas.js';
+import { crearRepositorioHistorial } from '#modulos/historial/repositorio.js';
+import { crearCasosHistorial } from '#modulos/historial/casos-de-uso.js';
+import { registrarRutasHistorial } from '#modulos/historial/rutas.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
@@ -476,6 +479,9 @@ const iniciar = async () => {
     transaccion, auditor, notificador: cambios,
   });
 
+  // Read-only unified history of assignments and PPE deliveries.
+  const casosHistorial = crearCasosHistorial({ repo: crearRepositorioHistorial(bases.bd) });
+
   const casosAuditoria = crearCasosAuditoria({
     repo: crearRepositorioAuditoria(bases.bd),
     verificarCadena: bitacora.verificar,
@@ -507,6 +513,7 @@ const iniciar = async () => {
   registrarRutasReportes(rutas.ruta, casosReportes);
   registrarRutasBusqueda(rutas.ruta, casosBusqueda);
   registrarRutasDashboard(rutas.ruta, casosDashboard);
+  registrarRutasHistorial(rutas.ruta, casosHistorial);
 
   const app = crearApp({ config, deps, sesiones, limites, logAccesos, rutas });
 
