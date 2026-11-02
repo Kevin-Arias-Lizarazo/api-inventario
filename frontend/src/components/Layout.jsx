@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/auth-contexto';
-import { NAV, NAV_ADMIN } from '../secciones';
+import { GRUPOS, GRUPO_ADMIN, itemDeRuta } from '../secciones';
+import Icono from './Iconos';
 
 const ETIQUETA_NIVEL = { ADMIN: 'Admin', SUPERVISOR: 'Supervisor', USUARIO: 'Usuario', LECTOR: 'Lector' };
-
-function seccionActiva(nav, path) {
-  return nav.find((s) => {
-    const base = s.prefijo || s.to;
-    if (s.end) return path === s.to;
-    return path === base || path.startsWith(base + '/') || path.startsWith(base + '?');
-  }) || nav[0];
-}
+const CLAVE_PLEGADOS = 'menu-grupos-plegados';
 
 function esCampoEditable(el) {
   return el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+
+function leerPlegados() {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLAVE_PLEGADOS) || '[]');
+    return new Set(Array.isArray(v) ? v : []);
+  } catch {
+    return new Set();
+  }
 }
 
 export default function Layout({ nivel }) {
@@ -23,11 +26,12 @@ export default function Layout({ nivel }) {
   const location = useLocation();
   const [q, setQ] = useState('');
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [plegados, setPlegados] = useState(leerPlegados);
   const campoBusqueda = useRef(null);
   const path = location.pathname + location.search;
 
-  const nav = nivel === 'ADMIN' ? [...NAV, NAV_ADMIN] : NAV;
-  const activo = seccionActiva(nav, path);
+  const grupos = nivel === 'ADMIN' ? [...GRUPOS, GRUPO_ADMIN] : GRUPOS;
+  const actual = itemDeRuta(grupos, path);
 
   // On small screens the side menu is a drawer: close it after every navigation.
   useEffect(() => {
@@ -48,6 +52,20 @@ export default function Layout({ nivel }) {
     return () => document.removeEventListener('keydown', teclado);
   }, []);
 
+  function alternarGrupo(id) {
+    setPlegados((previos) => {
+      const nuevos = new Set(previos);
+      if (nuevos.has(id)) nuevos.delete(id);
+      else nuevos.add(id);
+      try {
+        localStorage.setItem(CLAVE_PLEGADOS, JSON.stringify([...nuevos]));
+      } catch {
+        /* storage unavailable: the choice lasts until reload */
+      }
+      return nuevos;
+    });
+  }
+
   function buscar(e) {
     e.preventDefault();
     navigate(q.trim() ? `/buscar?q=${encodeURIComponent(q.trim())}` : '/buscar');
@@ -66,35 +84,46 @@ export default function Layout({ nivel }) {
             <small>Gestión integral</small>
           </div>
         </div>
-        <nav aria-label="Secciones">
-          {nav.map((s) => {
-            const esActivo = activo === s;
+        <nav aria-label="Secciones" className="menu-grupos">
+          {grupos.map((g) => {
+            const contieneActual = actual?.grupo === g;
+            // The group of the current page always stays open.
+            const abierto = contieneActual || !plegados.has(g.id);
+            const idLista = `grupo-${g.id}`;
             return (
-              <div key={s.to} className="grupo-sector">
-                <NavLink
-                  to={s.to}
-                  end={s.end}
-                  className={`nav-item ${esActivo ? 'nav-item-activo' : ''}`}
-                  aria-current={esActivo ? 'true' : undefined}
+              <div key={g.id} className={`menu-grupo ${contieneActual ? 'menu-grupo-actual' : ''}`}>
+                <button
+                  type="button"
+                  className="menu-grupo-titulo"
+                  aria-expanded={abierto}
+                  aria-controls={idLista}
+                  onClick={() => alternarGrupo(g.id)}
+                  disabled={contieneActual}
+                  title={contieneActual ? 'Contiene la página actual' : undefined}
                 >
-                  <span className="nav-label">{s.label}</span>
-                  {s.descripcion && <span className="nav-descripcion">{s.descripcion}</span>}
-                </NavLink>
-                {esActivo && s.items.length > 0 && (
-                  <div className="submenu">
-                    {s.items.map((i) => (
-                      <NavLink
-                        key={i.to}
-                        to={i.to}
-                        end={i.end}
-                        className={({ isActive }) =>
-                          `submenu-item ${isActive ? 'submenu-item-activo' : ''}`
-                        }
-                      >
-                        {i.label}
-                      </NavLink>
-                    ))}
-                  </div>
+                  <Icono nombre={g.icono} />
+                  <span>{g.label}</span>
+                  <Icono nombre="flecha" tamano={14} className={`menu-flecha ${abierto ? 'menu-flecha-abierta' : ''}`} />
+                </button>
+                {abierto && (
+                  <ul id={idLista} className="menu-items">
+                    {g.items.map((i) => {
+                      const activo = actual?.item === i;
+                      return (
+                        <li key={i.to}>
+                          <NavLink
+                            to={i.to}
+                            end={i.end}
+                            className={`menu-item ${activo ? 'menu-item-activo' : ''}`}
+                            aria-current={activo ? 'page' : undefined}
+                          >
+                            <Icono nombre={i.icono} tamano={16} />
+                            <span>{i.label}</span>
+                          </NavLink>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
               </div>
             );
@@ -105,10 +134,12 @@ export default function Layout({ nivel }) {
             <strong>{usuario.username}</strong>
             <span>{ETIQUETA_NIVEL[usuario.nivel] || usuario.nivel}</span>
           </div>
-          <NavLink to="/mi-cuenta" className="btn btn-borde btn-bloque">
+          <NavLink to="/mi-cuenta" className="btn btn-borde btn-bloque btn-con-icono">
+            <Icono nombre="cuenta" tamano={16} />
             Mi cuenta
           </NavLink>
-          <button type="button" className="btn btn-borde btn-bloque" onClick={() => logout()}>
+          <button type="button" className="btn btn-borde btn-bloque btn-con-icono" onClick={() => logout()}>
+            <Icono nombre="salir" tamano={16} />
             Cerrar sesión
           </button>
         </div>
@@ -124,7 +155,7 @@ export default function Layout({ nivel }) {
             aria-controls="menu-principal"
             onClick={() => setMenuAbierto((v) => !v)}
           >
-            ☰
+            <Icono nombre="menu" tamano={20} />
           </button>
           <form className="busqueda-superior" onSubmit={buscar} role="search">
             <input
@@ -136,7 +167,10 @@ export default function Layout({ nivel }) {
               onChange={(e) => setQ(e.target.value)}
             />
           </form>
-          <NavLink to="/buscar" className="btn btn-borde">Búsqueda</NavLink>
+          <NavLink to="/buscar" className="btn btn-borde btn-con-icono">
+            <Icono nombre="buscar" tamano={16} />
+            Búsqueda
+          </NavLink>
         </header>
         <Outlet />
       </main>

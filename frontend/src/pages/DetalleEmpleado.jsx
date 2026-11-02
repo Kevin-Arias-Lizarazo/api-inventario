@@ -71,7 +71,7 @@ export default function DetalleEmpleado() {
             <ul className="lista-detalle">
               {pendientes.map((a) => (
                 <li key={a.id}>
-                  {a.herramienta?.nombre || 'Herramienta'} · {a.lugar || 'sin lugar'} · {fmtFecha(a.fecha)}
+                  {a.herramienta?.nombre || 'Herramienta'}{a.lugar ? ` · ${a.lugar}` : ''} · {fmtFecha(a.fecha)}
                 </li>
               ))}
             </ul>

@@ -1,5 +1,5 @@
 import SeccionTabs from '../components/SeccionTabs';
-import { TABS_EMPLEADOS } from '../secciones';
+import { TABS_ASIGNACIONES } from '../secciones';
 import { useState } from 'react';
 import { post, put, del, hoy, subirArchivo, firmaAArchivo } from '../api';
 import { useLista, useListaPaginada } from '../hooks';
@@ -153,7 +153,7 @@ export default function EntregasEpp() {
 
   return (
     <section>
-      <SeccionTabs items={TABS_EMPLEADOS} />
+      <SeccionTabs items={TABS_ASIGNACIONES} />
       <div className="pagina-cabecera">
         <h2>Entrega de EPP</h2>
         <button type="button" className="btn btn-primario" onClick={abrirNuevo}>

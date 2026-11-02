@@ -1671,3 +1671,150 @@ a.valor-item strong::after {
   content: " ›";
   color: var(--azul);
 }
+
+/* =========================================================================
+   Grouped side menu with icons
+   ========================================================================= */
+
+.icono {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.menu-grupos {
+  flex: 1;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.menu-grupo-titulo {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.menu-grupo-titulo span {
+  flex: 1;
+}
+
+.menu-grupo-titulo:hover:not(:disabled) {
+  background: #1e293b;
+  color: #fff;
+}
+
+.menu-grupo-titulo:disabled {
+  cursor: default;
+}
+
+.menu-grupo-titulo:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.menu-grupo-actual > .menu-grupo-titulo {
+  color: #fff;
+}
+
+.menu-flecha {
+  opacity: 0.6;
+  transition: transform 0.15s;
+}
+
+.menu-flecha-abierta {
+  transform: rotate(90deg);
+}
+
+.menu-grupo-actual .menu-flecha {
+  visibility: hidden;
+}
+
+.menu-items {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0 0 0 12px;
+  border-left: 1px solid #1e293b;
+  margin-left: 18px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: #94a3b8;
+  text-decoration: none;
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+
+.menu-item:hover {
+  background: #1e293b;
+  color: #fff;
+}
+
+.menu-item:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 1px;
+}
+
+.menu-item-activo,
+.menu-item-activo:hover {
+  background: var(--azul);
+  color: #fff;
+}
+
+/* --- icons next to text in buttons, tabs and lists --- */
+.btn-con-icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-bloque.btn-con-icono {
+  display: flex;
+}
+
+.btn-menu .icono {
+  display: block;
+}
+
+.seccion-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tarjeta-seccion-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tarjeta-seccion-titulo .icono {
+  color: var(--azul);
+}
+
+.enlace-con-icono {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.enlace-con-icono .icono {
+  color: var(--gris);
+}

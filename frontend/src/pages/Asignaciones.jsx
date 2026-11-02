@@ -1,5 +1,5 @@
 import SeccionTabs from '../components/SeccionTabs';
-import { TABS_EMPLEADOS } from '../secciones';
+import { TABS_ASIGNACIONES } from '../secciones';
 import { useState } from 'react';
 import { post, put, del, hoy } from '../api';
 import { useLista, useListaPaginada } from '../hooks';
@@ -69,7 +69,7 @@ export default function Asignaciones() {
     const cantidad = item.cantidad != null ? item.cantidad : item.devuelta ? -1 : 1;
     setEditando(item);
     setForm({
-      lugar: item.lugar,
+      lugar: item.lugar ?? '',
       fecha: item.fecha,
       empleadoId: item.empleado?.id || null,
       herramientaId: item.herramienta?.id || null,
@@ -130,7 +130,7 @@ export default function Asignaciones() {
       orden: 'empleado.nombre',
       render: (x) => x.empleado?.nombre || <Badge tipo="gris">sin asignar</Badge>,
     },
-    { clave: 'lugar', titulo: 'Lugar' },
+    { clave: 'lugar', titulo: 'Lugar', render: (x) => x.lugar || <span className="sin-dato">&mdash;</span> },
     { clave: 'fecha', titulo: 'Fecha', orden: 'fecha', render: (x) => fmtFecha(x.fecha) },
     {
       clave: 'cantidad',
@@ -168,7 +168,7 @@ export default function Asignaciones() {
 
   return (
     <section>
-      <SeccionTabs items={TABS_EMPLEADOS} />
+      <SeccionTabs items={TABS_ASIGNACIONES} />
       <div className="pagina-cabecera">
         <h2>Asignación de herramientas</h2>
         <button type="button" className="btn btn-primario" onClick={abrirNuevo}>
@@ -232,12 +232,11 @@ export default function Asignaciones() {
               </select>
             </div>
             <div className="campo">
-              <label>Lugar *</label>
+              <label>Lugar (opcional)</label>
               <input
                 type="text"
                 value={form.lugar}
                 onChange={(e) => setForm({ ...form, lugar: e.target.value })}
-                required
               />
             </div>
             <div className="campo">
