@@ -1,7 +1,8 @@
 // @ts-check
-// Read-only Drizzle adapter for the dashboard. Voided invoices and purchases excluded (C4).
-import { asc, isNull } from 'drizzle-orm';
-import { materiales, consumibles, epp, herramientas, facturas, compras } from '#plataforma/db/esquema/index.js';
+// Read-only Drizzle adapter for the dashboard. Voided purchases excluded (C4). C6: the invoice
+// spend is the sum of the purchase totals (cents; purchases without prices have no total).
+import { and, asc, isNotNull, isNull } from 'drizzle-orm';
+import { materiales, consumibles, epp, herramientas, compras } from '#plataforma/db/esquema/index.js';
 
 /**
  * @param {import('#plataforma/db/conexion.js').Bd} bd
@@ -22,8 +23,9 @@ export const crearRepositorioDashboard = (bd) => ({
   herramientas: () =>
     bd.select({ stock: herramientas.cantidadTotal, ultimoCosto: herramientas.ultimoCosto }).from(herramientas).orderBy(asc(herramientas.id)).all(),
 
-  facturas: () =>
-    bd.select({ fecha: facturas.fecha, total: facturas.total }).from(facturas).where(isNull(facturas.anuladoEn)).orderBy(asc(facturas.id)).all(),
+  totalesCompras: () =>
+    bd.select({ fecha: compras.fecha, totalCentavos: compras.totalCentavos }).from(compras)
+      .where(and(isNull(compras.anuladoEn), isNotNull(compras.totalCentavos))).orderBy(asc(compras.id)).all(),
 
   fechasCompras: () =>
     bd.select({ fecha: compras.fecha }).from(compras).where(isNull(compras.anuladoEn)).orderBy(asc(compras.id)).all().map((c) => c.fecha),

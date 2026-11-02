@@ -4,19 +4,19 @@ import { z } from 'zod';
 
 const texto = (max = 255) => z.string().max(max).nullable().optional();
 
-export const LoginEntrada = z.strictObject({
+export const LoginEntrada = z.object({
   username: texto(100),
   password: texto(200),
 });
 
-export const CambiarContrasenaEntrada = z.strictObject({
+export const CambiarContrasenaEntrada = z.object({
   username: texto(100),
   actual: texto(200),
   nueva: texto(200),
 });
 
 // Java parsed usuarioId from a String map; accept number or numeric string.
-export const CambiarContrasenaTerceroEntrada = z.strictObject({
+export const CambiarContrasenaTerceroEntrada = z.object({
   usuarioId: z
     .union([z.number().int().positive(), z.string().max(20).regex(/^\s*\d*\s*$/, 'debe ser numérico'), z.null()])
     .optional()

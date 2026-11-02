@@ -1,6 +1,7 @@
 import { hoy } from '../../api';
 
 // Pure helpers shared by the purchases page and its modals.
+// C6: a purchase IS the supplier invoice (prices, total, payments and balance per document).
 
 export const TIPOS = [
   { valor: 'HERRAMIENTA', etiqueta: 'Herramienta' },
@@ -10,7 +11,12 @@ export const TIPOS = [
   { valor: 'ROPA', etiqueta: 'Ropa' },
 ];
 
-export const proveedorObj = (id) => (id ? { id: Number(id) } : null);
+export const ESTADOS_PAGO = {
+  PENDIENTE: { etiqueta: 'Pendiente', badge: 'rojo' },
+  PARCIAL: { etiqueta: 'Parcial', badge: 'amarillo' },
+  PAGADA: { etiqueta: 'Pagada', badge: 'verde' },
+  SIN_PRECIO: { etiqueta: 'Falta factura', badge: 'neutro' },
+};
 
 export const inicialLinea = (tipo = 'HERRAMIENTA') => ({
   tipo,
@@ -21,25 +27,52 @@ export const inicialLinea = (tipo = 'HERRAMIENTA') => ({
   costoUnitario: '',
 });
 
-export const inicialCompra = () => ({ fecha: hoy(), observacion: '', proveedorId: '', lineas: [inicialLinea()] });
-
-export const inicialFactura = () => ({
-  numero: '',
+export const inicialCompra = () => ({
+  numeroFactura: '',
   fecha: hoy(),
   observacion: '',
   proveedorId: '',
-  crearCompra: false,
-  compraId: '',
   lineas: [inicialLinea()],
 });
 
+export const inicialPago = (saldo = '') => ({ fecha: hoy(), monto: saldo, observacion: '' });
+
 export const inicialDevolucion = () => ({ fecha: hoy(), observacion: '', lineas: [] });
 
-export const filtrosComprasIniciales = { facturada: '', proveedorId: '', fecha: '', q: '' };
-export const filtrosFacturasIniciales = { estadoPago: '', proveedorId: '', fecha: '', q: '' };
+export const filtrosComprasIniciales = { estadoPago: '', proveedorId: '', fecha: '', q: '' };
 
 /** True when a non-clothing line has no product picked yet. */
 export const faltaProducto = (lineas) => lineas.some((l) => l.tipo !== 'ROPA' && !l.productoId);
+
+const vacio = (v) => v === '' || v === null || v === undefined;
+
+/** Prices are all-or-nothing: every line priced, or none (purchase without invoice yet). */
+export const preciosIncompletos = (lineas) => {
+  const con = lineas.filter((l) => !vacio(l.costoUnitario)).length;
+  return con > 0 && con < lineas.length;
+};
+
+/** Amount in cents of a pesos value typed by the user (null when empty or invalid). */
+const aCentavos = (v) => {
+  if (vacio(v)) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+};
+
+/** Live subtotal of a form line, in pesos (null without price). Rounded half-up to the cent. */
+export function subtotalLinea(l) {
+  const costo = aCentavos(l.costoUnitario);
+  const cantidad = Number(l.cantidad);
+  if (costo === null || !Number.isFinite(cantidad)) return null;
+  return Math.round(cantidad * costo) / 100;
+}
+
+/** Live total of the form lines, in pesos (null when no line has a price). */
+export function totalLineas(lineas) {
+  const subtotales = lineas.map(subtotalLinea).filter((s) => s !== null);
+  if (subtotales.length === 0) return null;
+  return subtotales.reduce((acc, s) => acc + Math.round(s * 100), 0) / 100;
+}
 
 /**
  * Builds the product-name catalog ("TIPO:id" -> nombre) and the inventory value summary
@@ -54,40 +87,24 @@ export function resumirInventario({ compras, herramientas, epp, consumibles, mat
   (materiales || []).forEach((p) => { catalogo['MATERIAL:' + p.id] = p.nombre; });
   const total = productos.reduce((acc, p) => acc + (p.stock || 0) * (p.ultimoCosto || 0), 0);
   const sinPrecio = productos.filter((p) => (p.stock || 0) > 0 && p.ultimoCosto == null).length;
-  const sinFacturar = (compras || []).filter((c) => !c.facturaId).length;
-  return { catalogo, valor: { total, sinPrecio, sinFacturar } };
+  const sinFactura = (compras || []).filter((c) => c.estadoPago === 'SIN_PRECIO').length;
+  const porPagar = (compras || []).reduce((acc, c) => acc + Math.round((c.saldo || 0) * 100), 0) / 100;
+  return { catalogo, valor: { total, sinPrecio, sinFactura, porPagar } };
 }
 
-/** Request body for POST/PUT /api/compras. */
+/** Request body for POST/PUT /api/compras (money in pesos; empty prices are sent as null). */
 export function cuerpoCompra(form) {
   return {
+    numeroFactura: form.numeroFactura || null,
     fecha: form.fecha,
     observacion: form.observacion,
-    proveedor: proveedorObj(form.proveedorId),
+    proveedorId: form.proveedorId ? Number(form.proveedorId) : null,
     lineas: form.lineas.map((l) => ({
       tipo: l.tipo,
       productoId: l.tipo === 'ROPA' ? null : Number(l.productoId),
       descripcion: l.tipo === 'ROPA' ? l.descripcion : null,
       cantidad: Number(l.cantidad),
-    })),
-  };
-}
-
-/** Request body for POST/PUT /api/facturas. */
-export function cuerpoFactura(form, editando) {
-  return {
-    numero: form.numero,
-    fecha: form.fecha,
-    observacion: form.observacion,
-    proveedor: proveedorObj(form.proveedorId),
-    crearCompra: editando ? false : form.crearCompra,
-    compraId: form.compraId ? Number(form.compraId) : null,
-    lineas: form.lineas.map((l) => ({
-      tipo: l.tipo,
-      productoId: l.tipo === 'ROPA' ? null : Number(l.productoId),
-      descripcion: l.tipo === 'ROPA' ? l.descripcion : null,
-      cantidad: Number(l.cantidad),
-      costoUnitario: Number(l.costoUnitario),
+      costoUnitario: vacio(l.costoUnitario) ? null : Number(l.costoUnitario),
     })),
   };
 }
@@ -95,35 +112,17 @@ export function cuerpoFactura(form, editando) {
 /** Edit form for an existing purchase. */
 export function formDesdeCompra(item, catalogos) {
   return {
+    numeroFactura: item.numeroFactura || '',
     fecha: item.fecha,
     observacion: item.observacion || '',
     proveedorId: item.proveedor ? String(item.proveedor.id) : '',
     lineas: item.lineas.map((l) => ({
       tipo: l.tipo,
       productoId: l.productoId || '',
-      nombre: catalogos[l.tipo + ':' + l.productoId] || '',
+      nombre: l.producto?.nombre || catalogos[l.tipo + ':' + l.productoId] || '',
       descripcion: l.descripcion || '',
       cantidad: String(l.cantidad),
-    })),
-  };
-}
-
-/** Edit form for an existing invoice. */
-export function formDesdeFactura(item, catalogos) {
-  return {
-    numero: item.numero || '',
-    fecha: item.fecha,
-    observacion: item.observacion || '',
-    proveedorId: item.proveedor ? String(item.proveedor.id) : '',
-    crearCompra: false,
-    compraId: '',
-    lineas: item.lineas.map((l) => ({
-      tipo: l.tipo,
-      productoId: l.productoId || '',
-      nombre: catalogos[l.tipo + ':' + l.productoId] || '',
-      descripcion: l.descripcion || '',
-      cantidad: String(l.cantidad),
-      costoUnitario: String(l.costoUnitario),
+      costoUnitario: l.costoUnitario == null ? '' : String(l.costoUnitario),
     })),
   };
 }
@@ -138,7 +137,7 @@ export function formDevolucionDesdeCompra(compra, catalogos) {
       .map((l) => ({
         tipo: l.tipo,
         productoId: l.productoId,
-        descripcion: catalogos[l.tipo + ':' + l.productoId] || l.descripcion || '',
+        descripcion: l.producto?.nombre || catalogos[l.tipo + ':' + l.productoId] || l.descripcion || '',
         cantidadMax: l.cantidad,
         cantidad: '',
       })),

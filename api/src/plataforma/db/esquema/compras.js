@@ -1,10 +1,11 @@
 // @ts-check
-// Purchasing tables: proveedores, compras (+lines), facturas (+lines), pagos_factura and
-// ordenes_compra (+lines). Column names match Hibernate (snake_case; @ManyToOne x -> x_id).
-// Business documents carry the C4 void columns (anulado_en, anulado_por, motivo_anulacion).
-// Hibernate types: Integer/Long -> INTEGER, Double -> REAL. Money is still stored as REAL (A5);
-// every calculation goes through the Decimal port.
-import { sqliteTable, integer, text, real, index } from 'drizzle-orm/sqlite-core';
+// Purchasing tables: proveedores, compras (+lines, +pagos_compra), ordenes_compra (+lines) and
+// the read-only legacy facturas (+lines) and pagos_factura. Column names match Hibernate
+// (snake_case; @ManyToOne x -> x_id). Business documents carry the C4 void columns
+// (anulado_en, anulado_por, motivo_anulacion).
+// C6: the purchase is the supplier invoice; its money lives in INTEGER cents columns
+// (*_centavos). Legacy REAL columns (facturas, ordenes_compra) stay as they were.
+import { sqliteTable, integer, text, real, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** C4 void columns; a fresh builder set per table. */
 const anulacion = () => ({
@@ -27,14 +28,23 @@ export const compras = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     fecha: text('fecha'),
     observacion: text('observacion'),
+    /** Legacy link to the old facturas table (read-only since C6). */
     facturaId: integer('factura_id'),
     proveedorId: integer('proveedor_id'),
+    numeroFactura: text('numero_factura'),
+    totalCentavos: integer('total_centavos'),
+    comprobanteUrl: text('comprobante_url'),
+    /** 1 = purchase that never had an invoice (prices pending). */
+    sinPrecio: integer('sin_precio').notNull().default(0),
+    migradaDeFacturaId: integer('migrada_de_factura_id'),
     ...anulacion(),
   },
   (t) => [
     index('compras_proveedor_idx').on(t.proveedorId),
     index('compras_factura_idx').on(t.facturaId),
     index('compras_fecha_idx').on(t.fecha),
+    index('compras_numero_factura_idx').on(t.numeroFactura),
+    index('compras_migrada_idx').on(t.migradaDeFacturaId),
   ],
 );
 
@@ -47,6 +57,8 @@ export const lineasCompras = sqliteTable(
     productoId: integer('producto_id'),
     descripcion: text('descripcion'),
     cantidad: integer('cantidad'),
+    costoUnitarioCentavos: integer('costo_unitario_centavos'),
+    subtotalCentavos: integer('subtotal_centavos'),
   },
   (t) => [
     index('lineas_compras_compra_idx').on(t.compraId),
@@ -54,6 +66,37 @@ export const lineasCompras = sqliteTable(
   ],
 );
 
+export const pagosCompra = sqliteTable(
+  'pagos_compra',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    compraId: integer('compra_id').notNull(),
+    fecha: text('fecha'),
+    montoCentavos: integer('monto_centavos').notNull(),
+    observacion: text('observacion'),
+    /** pagos_factura row this payment was migrated from (0007). */
+    migradoDePagoId: integer('migrado_de_pago_id'),
+    ...anulacion(),
+  },
+  (t) => [
+    index('pagos_compra_compra_idx').on(t.compraId),
+    uniqueIndex('pagos_compra_migrado_idx').on(t.migradoDePagoId),
+  ],
+);
+
+/** Anomalies found while merging facturas into compras (0007); shown inside the purchase. */
+export const migracionComprasNotas = sqliteTable(
+  'migracion_compras_notas',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    compraId: integer('compra_id').notNull(),
+    facturaId: integer('factura_id'),
+    nota: text('nota').notNull(),
+  },
+  (t) => [index('migracion_compras_notas_compra_idx').on(t.compraId)],
+);
+
+/** Legacy (read-only since C6): merged into compras by 0007. */
 export const facturas = sqliteTable(
   'facturas',
   {

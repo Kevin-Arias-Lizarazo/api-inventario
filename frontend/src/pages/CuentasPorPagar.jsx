@@ -7,22 +7,24 @@ import Modal from '../components/Modal';
 import { Tabla, Microsofto, Badge, Cargando } from '../components/ui';
 import { confirmar, avisar } from '../components/dialogos-api';
 import { fmtFecha, fmtMoneda } from '../formato';
+import { ESTADOS_PAGO } from './compras/utilidades';
 
+// C6: accounts payable are the purchases (each one is a supplier invoice) with a pending balance.
 export default function CuentasPorPagar() {
   const { suscribir } = useEventos();
-  const [facturas, setFacturas] = useState([]);
+  const [compras, setCompras] = useState([]);
   const [filtro, setFiltro] = useState('PENDIENTE');
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
   const [abierto, setAbierto] = useState(false);
-  const [factura, setFactura] = useState(null);
+  const [compra, setCompra] = useState(null);
   const [form, setForm] = useState({ fecha: hoy(), monto: '', observacion: '' });
   const [errores, setErrores] = useState(null);
 
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      setFacturas(await get('/api/facturas'));
+      setCompras(await get('/api/compras'));
       setError(null);
     } catch (e) {
       setError(e.message);
@@ -32,17 +34,17 @@ export default function CuentasPorPagar() {
   }, []);
 
   useEffect(() => { cargar(); }, [cargar]);
-  useEffect(() => suscribir(['facturas', 'pagos-factura'], () => cargar()), [suscribir, cargar]);
+  useEffect(() => suscribir(['compras', 'pagos-compra'], () => cargar()), [suscribir, cargar]);
 
-  const lista = facturas.filter((f) => {
+  const lista = compras.filter((c) => {
     if (filtro === 'TODAS') return true;
-    if (filtro === 'PENDIENTE') return (f.estadoPago || 'PENDIENTE') !== 'PAGADA';
-    return f.estadoPago === filtro;
+    if (filtro === 'PENDIENTE') return (c.saldo || 0) > 0;
+    return c.estadoPago === filtro;
   });
 
-  function abrirPago(f) {
-    setFactura(f);
-    setForm({ fecha: hoy(), monto: f.saldo ?? '', observacion: '' });
+  function abrirPago(c) {
+    setCompra(c);
+    setForm({ fecha: hoy(), monto: c.saldo ?? '', observacion: '' });
     setErrores(null);
     setAbierto(true);
   }
@@ -51,7 +53,7 @@ export default function CuentasPorPagar() {
     e.preventDefault();
     setErrores(null);
     try {
-      await post(`/api/facturas/${factura.id}/pagos`, { ...form, monto: Number(form.monto) });
+      await post(`/api/compras/${compra.id}/pagos`, { ...form, monto: Number(form.monto) });
       setAbierto(false);
       await cargar();
     } catch (err) {
@@ -59,10 +61,10 @@ export default function CuentasPorPagar() {
     }
   }
 
-  async function eliminarPago(id) {
-    if (!await confirmar('¿Eliminar este abono?')) return;
+  async function anularPago(id) {
+    if (!await confirmar('¿Anular este abono?')) return;
     try {
-      await del(`/api/pagos-factura/${id}`);
+      await del(`/api/pagos-compra/${id}`);
       await cargar();
     } catch (err) {
       avisar(err.message);
@@ -70,34 +72,33 @@ export default function CuentasPorPagar() {
   }
 
   const columnas = [
-    { clave: 'fecha', titulo: 'Fecha', render: (f) => fmtFecha(f.fecha) },
-    { clave: 'numero', titulo: 'N°', render: (f) => f.numero || '—' },
-    { clave: 'proveedor', titulo: 'Proveedor', render: (f) => f.proveedor?.nombre || 'Informal' },
-    { clave: 'total', titulo: 'Total', render: (f) => fmtMoneda(f.total) },
-    { clave: 'totalPagado', titulo: 'Pagado', render: (f) => fmtMoneda(f.totalPagado) },
-    { clave: 'saldo', titulo: 'Saldo', render: (f) => fmtMoneda(f.saldo) },
+    { clave: 'fecha', titulo: 'Fecha', render: (c) => fmtFecha(c.fecha) },
+    { clave: 'numeroFactura', titulo: 'N° factura', render: (c) => c.numeroFactura || '—' },
+    { clave: 'proveedor', titulo: 'Proveedor', render: (c) => c.proveedor?.nombre || 'Informal' },
+    { clave: 'total', titulo: 'Total', render: (c) => (c.total == null ? '—' : fmtMoneda(c.total)) },
+    { clave: 'pagado', titulo: 'Pagado', render: (c) => fmtMoneda(c.pagado) },
+    { clave: 'saldo', titulo: 'Saldo', render: (c) => fmtMoneda(c.saldo) },
     {
       clave: 'estadoPago',
       titulo: 'Estado',
-      render: (f) => {
-        const e = f.estadoPago || 'PENDIENTE';
-        const t = e === 'PAGADA' ? 'verde' : e === 'PARCIAL' ? 'amarillo' : 'rojo';
-        return <Badge tipo={t}>{e}</Badge>;
+      render: (c) => {
+        const e = ESTADOS_PAGO[c.estadoPago] || ESTADOS_PAGO.PENDIENTE;
+        return <Badge tipo={e.badge}>{e.etiqueta}</Badge>;
       },
     },
     {
       clave: 'acciones',
       titulo: '',
-      render: (f) => (
+      render: (c) => (
         <div className="acciones">
-          {(f.saldo || 0) > 0 && (
-            <button type="button" className="btn btn-primario" onClick={() => abrirPago(f)}>Abonar</button>
+          {(c.saldo || 0) > 0 && (
+            <button type="button" className="btn btn-primario" onClick={() => abrirPago(c)}>Abonar</button>
           )}
-          {(f.pagos || []).length > 0 && (
+          {(c.pagos || []).length > 0 && (
             <button type="button" className="btn btn-borde" onClick={() => {
-              const ultimo = f.pagos[f.pagos.length - 1];
-              eliminarPago(ultimo.id);
-            }}>Quitar último abono</button>
+              const ultimo = c.pagos[c.pagos.length - 1];
+              anularPago(ultimo.id);
+            }}>Anular último abono</button>
           )}
         </div>
       ),
@@ -110,24 +111,29 @@ export default function CuentasPorPagar() {
       <div className="pagina-cabecera">
         <h2>Cuentas por pagar</h2>
         <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-          <option value="PENDIENTE">Pendientes / parciales</option>
+          <option value="PENDIENTE">Con saldo pendiente</option>
           <option value="PARCIAL">Parciales</option>
           <option value="PAGADA">Pagadas</option>
+          <option value="SIN_PRECIO">Falta factura</option>
           <option value="TODAS">Todas</option>
         </select>
       </div>
       {cargando && <Cargando />}
       {!cargando && error && <p className="texto-error">{error}</p>}
-      {!cargando && !error && <Tabla columnas={columnas} filas={lista} vacio="No hay facturas." />}
-      <Modal titulo={factura ? `Abono factura #${factura.id}` : 'Abono'} abierto={abierto} onCerrar={() => setAbierto(false)}>
+      {!cargando && !error && <Tabla columnas={columnas} filas={lista} vacio="No hay compras." />}
+      <Modal
+        titulo={compra ? `Abono compra ${compra.numeroFactura ? `N° ${compra.numeroFactura}` : `#${compra.id}`}` : 'Abono'}
+        abierto={abierto}
+        onCerrar={() => setAbierto(false)}
+      >
         <form className="form" onSubmit={guardar}>
-          <p className="texto-aviso">Saldo pendiente: {fmtMoneda(factura?.saldo)}</p>
+          <p className="texto-aviso">Saldo pendiente: {fmtMoneda(compra?.saldo)}</p>
           <div className="form-grid">
             <div className="campo"><label>Fecha *</label>
               <input type="date" value={form.fecha} onChange={(e) => setForm({ ...form, fecha: e.target.value })} required />
             </div>
             <div className="campo"><label>Monto *</label>
-              <input type="number" min="1" step="1" value={form.monto} onChange={(e) => setForm({ ...form, monto: e.target.value })} required />
+              <input type="number" min="0.01" step="0.01" value={form.monto} onChange={(e) => setForm({ ...form, monto: e.target.value })} required />
             </div>
           </div>
           <div className="campo"><label>Observación</label>

@@ -386,6 +386,13 @@ async function main() {
   });
   ok("POST material (con imagen)", mat.status === 201 && mat.data.stock === 0 && firmada(mat.data.fotoUrl, "/archivos/foto_mat.png"));
 
+  // The shared inventory form always sends unidad and fechaVencimiento; like Spring/Jackson,
+  // fields a resource does not have must be ignored, never rejected.
+  const matExtra = await request("/api/materiales", { method: "POST", body: { nombre: "Tubo extra " + runId, unidad: "", fechaVencimiento: null, campoInventado: 1 } });
+  ok("POST material ignora campos que no tiene (201)", matExtra.status === 201 && !("fechaVencimiento" in matExtra.data), `status=${matExtra.status} ${JSON.stringify(matExtra.data)}`);
+  const eppExtra = await request("/api/epp", { method: "POST", body: { nombre: "Guantes extra " + runId, unidad: "", stock: 0 } });
+  ok("POST epp ignora campos que no tiene (201)", eppExtra.status === 201, `status=${eppExtra.status} ${JSON.stringify(eppExtra.data)}`);
+
   const ingreso = await request(`/api/materiales/${mat.data.id}/movimientos`, {
     method: "POST",
     body: { tipo: "INGRESO", cantidad: 100, fecha: "2026-08-12", observacion: "Compra #1" },
@@ -706,7 +713,7 @@ async function main() {
   });
   ok("PUT proveedor", provPut.status === 200 && provPut.data.telefono === "601 111 1111");
 
-  // ===== Compra sin factura (entrada a stock sin precio) =====
+  // ===== C6: la compra es la factura (precios, total, pagos y saldo por documento) =====
   const mCompra = await request("/api/materiales", {
     method: "POST",
     body: { nombre: "Cemento Compra " + runId, marca: "Argos", unidad: "bulto" },
@@ -719,176 +726,123 @@ async function main() {
     method: "POST",
     body: {
       fecha: "2026-08-12",
+      numeroFactura: "F-100",
       observacion: "Compra de prueba",
-      proveedor: { id: provId },
-      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 10 }],
+      proveedorId: provId,
+      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 10, costoUnitario: 5000.25 }],
     },
   });
   ok(
-    "POST compra sin factura",
+    "POST compra con precios",
     compra.status === 201 &&
       compra.data.id > 0 &&
-      compra.data.facturaId == null &&
+      compra.data.numeroFactura === "F-100" &&
+      compra.data.total === 50002.5 &&
       compra.data.lineas.length === 1 &&
-      compra.data.proveedor?.id === provId
+      compra.data.lineas[0].costoUnitario === 5000.25 &&
+      compra.data.lineas[0].subtotal === 50002.5 &&
+      compra.data.lineas[0].producto?.id === mCompraId &&
+      compra.data.proveedor?.id === provId,
+    `status=${compra.status} det=${JSON.stringify(compra.data)}`
   );
+  ok("compra nueva PENDIENTE con saldo = total",
+    compra.data.estadoPago === "PENDIENTE" && compra.data.saldo === 50002.5 && compra.data.pagado === 0 && compra.data.pagos.length === 0,
+    `e=${compra.data.estadoPago} s=${compra.data.saldo}`);
   const compraId = compra.data.id;
 
   const mCompra1 = await request(`/api/materiales/${mCompraId}`);
   ok("stock material tras compra = 10", mCompra1.data.stock === 10, `stock=${mCompra1.data.stock}`);
-  ok("costo intacto sin factura", mCompra1.data.ultimoCosto == null, `costo=${mCompra1.data.ultimoCosto}`);
+  ok("ultimoCosto = precio de la compra (5000.25)", mCompra1.data.ultimoCosto === 5000.25, `costo=${mCompra1.data.ultimoCosto}`);
 
   const comprasList = await request("/api/compras");
   ok("GET compras", comprasList.status === 200 && comprasList.data.some((c) => c.id === compraId));
+  const compraGet = await request(`/api/compras/${compraId}`);
+  ok("GET compra por id", compraGet.status === 200 && compraGet.data.total === 50002.5 && Array.isArray(compraGet.data.notasMigracion));
 
-  // ===== Factura vincula compra existente (sin doblar stock) =====
-  const facturaVin = await request("/api/facturas", {
+  const compraTresDecimales = await request("/api/compras", {
+    method: "POST",
+    body: { fecha: "2026-08-12", lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 1, costoUnitario: 1.005 }] },
+  });
+  ok("rechaza costo con 3 decimales (400)",
+    compraTresDecimales.status === 400 && compraTresDecimales.data?.mensaje === "El monto admite máximo 2 decimales",
+    `status=${compraTresDecimales.status} msg=${compraTresDecimales.data?.mensaje}`);
+
+  const compraPrecioMixto = await request("/api/compras", {
     method: "POST",
     body: {
-      numero: "F-100",
       fecha: "2026-08-12",
-      proveedor: { id: provId },
-      compraId: compraId,
-      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 10, costoUnitario: 5000 }],
+      lineas: [
+        { tipo: "MATERIAL", productoId: mCompraId, cantidad: 1, costoUnitario: 10 },
+        { tipo: "ROPA", descripcion: "Guantes", cantidad: 1 },
+      ],
     },
   });
-  ok(
-    "POST factura vincula compra",
-    facturaVin.status === 201 && facturaVin.data.compraId === compraId && facturaVin.data.total === 50000
-  );
-  const facturaVinId = facturaVin.data.id;
+  ok("rechaza precios incompletos (400)", compraPrecioMixto.status === 400, `status=${compraPrecioMixto.status}`);
 
+  // ===== Segunda compra: el último costo es el de la compra más reciente =====
+  const compraB = await request("/api/compras", {
+    method: "POST",
+    body: { fecha: "2026-08-13", lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 5, costoUnitario: 4000 }] },
+  });
+  ok("POST segunda compra", compraB.status === 201 && compraB.data.total === 20000, `status=${compraB.status}`);
+  const compraBId = compraB.data.id;
   const mCompra2 = await request(`/api/materiales/${mCompraId}`);
-  ok("stock NO se dobla al facturar compra existente (10)", mCompra2.data.stock === 10, `stock=${mCompra2.data.stock}`);
-  ok("ultimoCosto tras facturar = 5000", mCompra2.data.ultimoCosto === 5000, `costo=${mCompra2.data.ultimoCosto}`);
+  ok("stock tras segunda compra = 15", mCompra2.data.stock === 15, `stock=${mCompra2.data.stock}`);
+  ok("ultimoCosto = 4000 (más reciente)", mCompra2.data.ultimoCosto === 4000, `costo=${mCompra2.data.ultimoCosto}`);
 
-  const comprasEstado = await request("/api/compras");
-  ok("compra pasa a facturada", comprasEstado.data.find((c) => c.id === compraId)?.facturaId === facturaVinId);
-
-  // ===== Factura con crearCompra=true (sube stock) =====
-  const facturaCrea = await request("/api/facturas", {
+  // ===== Compra sin precio (falta factura): sube stock, no admite pagos =====
+  const compraC = await request("/api/compras", {
     method: "POST",
-    body: {
-      fecha: "2026-08-13",
-      crearCompra: true,
-      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 5, costoUnitario: 4000 }],
-    },
+    body: { fecha: "2026-08-14", lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 2 }] },
   });
-  ok("POST factura crea compra vinculada", facturaCrea.status === 201 && facturaCrea.data.compraId != null);
-  const facturaCreaId = facturaCrea.data.id;
-
+  ok("POST compra sin precio", compraC.status === 201 && compraC.data.estadoPago === "SIN_PRECIO" && compraC.data.total == null,
+    `status=${compraC.status} e=${compraC.data?.estadoPago}`);
+  const compraCId = compraC.data.id;
   const mCompra3 = await request(`/api/materiales/${mCompraId}`);
-  ok("stock tras factura con compra = 15", mCompra3.data.stock === 15, `stock=${mCompra3.data.stock}`);
-  ok("ultimoCosto = 4000 (más reciente)", mCompra3.data.ultimoCosto === 4000, `costo=${mCompra3.data.ultimoCosto}`);
+  ok("stock tras compra sin precio = 17", mCompra3.data.stock === 17, `stock=${mCompra3.data.stock}`);
+  ok("costo intacto sin precio (4000)", mCompra3.data.ultimoCosto === 4000, `costo=${mCompra3.data.ultimoCosto}`);
+  const pagoSinPrecio = await request(`/api/compras/${compraCId}/pagos`, { method: "POST", body: { fecha: "2026-08-14", monto: 100 } });
+  ok("rechaza pago de compra sin precio (400)", pagoSinPrecio.status === 400, `status=${pagoSinPrecio.status}`);
 
-  const comprasCreadas = await request("/api/compras");
-  ok("compra creada por factura queda vinculada", comprasCreadas.data.some((c) => c.facturaId === facturaCreaId));
-
-  // ===== Factura informal (sin proveedor, sin número, standalone) =====
-  const facturaInformal = await request("/api/facturas", {
-    method: "POST",
-    body: {
-      fecha: "2026-08-14",
-      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 2, costoUnitario: 6000 }],
-    },
+  const compraCPrecio = await request(`/api/compras/${compraCId}`, {
+    method: "PUT",
+    body: { ...compraC.data, numeroFactura: "F-102", lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 2, costoUnitario: 6000 }] },
   });
-  ok(
-    "POST factura informal",
-    facturaInformal.status === 201 && facturaInformal.data.compraId == null && facturaInformal.data.proveedor == null
-  );
-  const facturaInformalId = facturaInformal.data.id;
-
+  ok("PUT completa precios de compra sin precio",
+    compraCPrecio.status === 200 && compraCPrecio.data.estadoPago === "PENDIENTE" && compraCPrecio.data.total === 12000,
+    `status=${compraCPrecio.status} det=${JSON.stringify(compraCPrecio.data)}`);
   const mCompra4 = await request(`/api/materiales/${mCompraId}`);
-  ok("informal no toca stock (15)", mCompra4.data.stock === 15, `stock=${mCompra4.data.stock}`);
-  ok("ultimoCosto = 6000 (la más reciente)", mCompra4.data.ultimoCosto === 6000, `costo=${mCompra4.data.ultimoCosto}`);
+  ok("stock igual tras poner precios (17)", mCompra4.data.stock === 17, `stock=${mCompra4.data.stock}`);
+  ok("ultimoCosto recalculado = 6000", mCompra4.data.ultimoCosto === 6000, `costo=${mCompra4.data.ultimoCosto}`);
 
-  // ===== Editar factura recalcula costo =====
-  const facturaInformalEdit = await request(`/api/facturas/${facturaInformalId}`, {
+  // ===== Editar compra re-aplica stock y costo =====
+  const compraCEdit = await request(`/api/compras/${compraCId}`, {
     method: "PUT",
-    body: {
-      numero: "INF-1",
-      fecha: "2026-08-14",
-      observacion: "Ajuste",
-      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 2, costoUnitario: 7000 }],
-    },
+    body: { fecha: "2026-08-14", lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 3, costoUnitario: 7000 }] },
   });
-  ok("PUT factura informal", facturaInformalEdit.status === 200 && facturaInformalEdit.data.total === 14000);
+  ok("PUT compra re-aplica", compraCEdit.status === 200 && compraCEdit.data.total === 21000, `status=${compraCEdit.status}`);
   const mCompra5 = await request(`/api/materiales/${mCompraId}`);
+  ok("stock tras editar compra (revierte 2, suma 3) = 18", mCompra5.data.stock === 18, `stock=${mCompra5.data.stock}`);
   ok("ultimoCosto tras editar = 7000", mCompra5.data.ultimoCosto === 7000, `costo=${mCompra5.data.ultimoCosto}`);
+  const movCompraC = await request(`/api/materiales/${mCompraId}/movimientos`);
+  ok("movimientos de compra etiquetados", movCompraC.data.filter((m) => m.observacion === "Compra #" + compraCId).length === 1);
 
-  // ===== Rechazos =====
-  const facturaVinEdit = await request(`/api/facturas/${facturaVinId}`, {
-    method: "PUT",
-    body: {
-      fecha: "2026-08-15",
-      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 10, costoUnitario: 5000 }],
-    },
-  });
-  ok("rechaza editar factura vinculada a compra (409)", facturaVinEdit.status === 409, `status=${facturaVinEdit.status}`);
-
-  const compraEditFacturada = await request(`/api/compras/${compraId}`, {
-    method: "PUT",
-    body: { fecha: "2026-08-12", lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 3 }] },
-  });
-  ok("rechaza editar compra facturada (409)", compraEditFacturada.status === 409, `status=${compraEditFacturada.status}`);
-
-  const facturaDoble = await request("/api/facturas", {
-    method: "POST",
-    body: {
-      fecha: "2026-08-15",
-      compraId: compraId,
-      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 1, costoUnitario: 100 }],
-    },
-  });
-  ok("rechaza facturar compra ya facturada (409)", facturaDoble.status === 409, `status=${facturaDoble.status}`);
-
-  // ===== Eliminar facturas recalcula costo =====
-  const delInformal = await request(`/api/facturas/${facturaInformalId}`, { method: "DELETE" });
-  ok("DELETE factura informal (204)", delInformal.status === 204, `status=${delInformal.status}`);
+  // ===== Anular compras revierte stock y recalcula costo =====
+  const delCompraC = await request(`/api/compras/${compraCId}`, { method: "DELETE" });
+  ok("DELETE compra (204)", delCompraC.status === 204, `status=${delCompraC.status}`);
   const mCompra6 = await request(`/api/materiales/${mCompraId}`);
-  ok("ultimoCosto tras eliminar informal = 4000", mCompra6.data.ultimoCosto === 4000, `costo=${mCompra6.data.ultimoCosto}`);
+  ok("stock tras anular compra = 15", mCompra6.data.stock === 15, `stock=${mCompra6.data.stock}`);
+  ok("ultimoCosto tras anular = 4000", mCompra6.data.ultimoCosto === 4000, `costo=${mCompra6.data.ultimoCosto}`);
+  const movCompraC2 = await request(`/api/materiales/${mCompraId}/movimientos`);
+  ok("movimientos de compra anulados", movCompraC2.data.filter((m) => m.observacion === "Compra #" + compraCId).length === 0);
+  const compraCGet = await request(`/api/compras/${compraCId}`);
+  ok("compra anulada ya no se encuentra (404)", compraCGet.status === 404, `status=${compraCGet.status}`);
 
-  const delFacturaCrea = await request(`/api/facturas/${facturaCreaId}`, { method: "DELETE" });
-  ok("DELETE factura con compra creada (204)", delFacturaCrea.status === 204, `status=${delFacturaCrea.status}`);
-  const mCompra6b = await request(`/api/materiales/${mCompraId}`);
-  ok("ultimoCosto tras eliminar = 5000", mCompra6b.data.ultimoCosto === 5000, `costo=${mCompra6b.data.ultimoCosto}`);
-  const compraDesvinculada = await request("/api/compras");
-  ok("compra creada queda sin factura tras eliminar", compraDesvinculada.data.some((c) => c.facturaId == null && c.lineas.length === 1));
-
-  // ===== Compra independiente: editar y eliminar revierten stock =====
-  const compra2 = await request("/api/compras", {
-    method: "POST",
-    body: {
-      fecha: "2026-08-15",
-      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 8 }],
-    },
-  });
-  ok("POST segunda compra", compra2.status === 201 && compra2.data.id > 0);
-  const compra2Id = compra2.data.id;
-
+  const delCompraB = await request(`/api/compras/${compraBId}`, { method: "DELETE" });
+  ok("DELETE segunda compra (204)", delCompraB.status === 204, `status=${delCompraB.status}`);
   const mCompra7 = await request(`/api/materiales/${mCompraId}`);
-  ok("stock tras segunda compra = 23", mCompra7.data.stock === 23, `stock=${mCompra7.data.stock}`);
-
-  const compra2Edit = await request(`/api/compras/${compra2Id}`, {
-    method: "PUT",
-    body: {
-      fecha: "2026-08-15",
-      lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 3 }],
-    },
-  });
-  ok("PUT compra sin facturar", compra2Edit.status === 200);
-  const mCompra8 = await request(`/api/materiales/${mCompraId}`);
-  ok("stock tras editar compra (revierte 8, suma 3) = 18", mCompra8.data.stock === 18, `stock=${mCompra8.data.stock}`);
-
-  const movCompra2 = await request(`/api/materiales/${mCompraId}/movimientos`);
-  ok("movimientos de compra etiquetados", movCompra2.data.filter((m) => m.observacion === "Compra #" + compra2Id).length === 1);
-
-  const delCompra2 = await request(`/api/compras/${compra2Id}`, { method: "DELETE" });
-  ok("DELETE compra sin facturar (204)", delCompra2.status === 204, `status=${delCompra2.status}`);
-  const mCompra9 = await request(`/api/materiales/${mCompraId}`);
-  ok("stock tras eliminar compra = 15", mCompra9.data.stock === 15, `stock=${mCompra9.data.stock}`);
-  const movCompra2b = await request(`/api/materiales/${mCompraId}/movimientos`);
-  ok("movimientos de compra eliminados", movCompra2b.data.filter((m) => m.observacion === "Compra #" + compra2Id).length === 0);
+  ok("stock tras anular segunda compra = 10", mCompra7.data.stock === 10, `stock=${mCompra7.data.stock}`);
+  ok("ultimoCosto vuelve a 5000.25", mCompra7.data.ultimoCosto === 5000.25, `costo=${mCompra7.data.ultimoCosto}`);
 
   // ===== Ropa (solo registro, sin stock) =====
   const compraRopa = await request("/api/compras", {
@@ -897,7 +851,7 @@ async function main() {
   });
   ok("POST compra de ropa", compraRopa.status === 201 && compraRopa.data.lineas[0].descripcion === "Overol azul");
   const mCompra10 = await request(`/api/materiales/${mCompraId}`);
-  ok("ropa no toca stock (15)", mCompra10.data.stock === 15, `stock=${mCompra10.data.stock}`);
+  ok("ropa no toca stock (10)", mCompra10.data.stock === 10, `stock=${mCompra10.data.stock}`);
 
   // ===== Movimientos de EPP =====
   const eppMov = await request("/api/epp", { method: "POST", body: { nombre: "Arnés " + runId, marca: "3M", stock: 5 } });
@@ -954,13 +908,62 @@ async function main() {
   const delMatConRefs = await request(`/api/materiales/${mCompraId}`, { method: "DELETE" });
   ok("no elimina material con compras/facturas (409)", delMatConRefs.status === 409, `status=${delMatConRefs.status}`);
 
-  // ===== Eliminar compra facturada desvincula su factura =====
-  const delCompraVin = await request(`/api/compras/${compraId}`, { method: "DELETE" });
-  ok("DELETE compra facturada (204)", delCompraVin.status === 204, `status=${delCompraVin.status}`);
-  const facturaVinAfter = await request(`/api/facturas/${facturaVinId}`);
-  ok("factura queda sin compra (compraId null)", facturaVinAfter.status === 200 && facturaVinAfter.data.compraId == null);
+  // ===== Pagos por documento, saldo y cuentas por pagar =====
+  const pago1 = await request(`/api/compras/${compraId}/pagos`, {
+    method: "POST",
+    body: { fecha: "2026-08-15", monto: 20000, observacion: "abono" },
+  });
+  ok("POST pago parcial", pago1.status === 201 && pago1.data.monto === 20000 && pago1.data.compraId === compraId, `status=${pago1.status}`);
+  const compraParcial = await request(`/api/compras/${compraId}`);
+  ok("estado PARCIAL saldo 30002.5",
+    compraParcial.data.estadoPago === "PARCIAL" && compraParcial.data.saldo === 30002.5 && compraParcial.data.pagado === 20000,
+    `e=${compraParcial.data.estadoPago} s=${compraParcial.data.saldo}`);
+  const pagoExceso = await request(`/api/compras/${compraId}/pagos`, { method: "POST", body: { fecha: "2026-08-15", monto: 999999 } });
+  ok("rechaza pago que excede saldo (400)",
+    pagoExceso.status === 400 && pagoExceso.data?.mensaje === "El pago excede el saldo pendiente", `status=${pagoExceso.status}`);
+  const pagoCero = await request(`/api/compras/${compraId}/pagos`, { method: "POST", body: { fecha: "2026-08-15", monto: 0 } });
+  ok("rechaza pago en cero (400)", pagoCero.status === 400, `status=${pagoCero.status}`);
+
+  const delCompraConPagos = await request(`/api/compras/${compraId}`, { method: "DELETE" });
+  ok("rechaza anular compra con pagos (409)",
+    delCompraConPagos.status === 409 && delCompraConPagos.data?.mensaje === "Anule primero los pagos de la compra",
+    `status=${delCompraConPagos.status}`);
+  const putTotalMenor = await request(`/api/compras/${compraId}`, {
+    method: "PUT",
+    body: { fecha: "2026-08-12", lineas: [{ tipo: "MATERIAL", productoId: mCompraId, cantidad: 10, costoUnitario: 1 }] },
+  });
+  ok("rechaza total menor que lo pagado (409)",
+    putTotalMenor.status === 409 && putTotalMenor.data?.mensaje === "El total no puede ser menor que lo pagado",
+    `status=${putTotalMenor.status}`);
+
+  const cxpAntes = await request(`/api/compras/paginado?conSaldo=true&proveedorId=${provId}&tamano=100`);
+  ok("cuentas por pagar incluye compra con saldo", cxpAntes.status === 200 && cxpAntes.data.contenido.some((c) => c.id === compraId),
+    `status=${cxpAntes.status}`);
+  const pago2 = await request(`/api/compras/${compraId}/pagos`, { method: "POST", body: { fecha: "2026-08-16", monto: 30002.5 } });
+  ok("POST pago del saldo", pago2.status === 201, `status=${pago2.status}`);
+  const compraPagada = await request(`/api/compras/${compraId}`);
+  ok("compra PAGADA", compraPagada.data.estadoPago === "PAGADA" && compraPagada.data.saldo === 0 && compraPagada.data.pagos.length === 2,
+    `e=${compraPagada.data.estadoPago} s=${compraPagada.data.saldo}`);
+  const cxpDespues = await request(`/api/compras/paginado?conSaldo=true&proveedorId=${provId}&tamano=100`);
+  ok("cuentas por pagar excluye compra pagada", cxpDespues.status === 200 && !cxpDespues.data.contenido.some((c) => c.id === compraId));
+  const pagadas = await request(`/api/compras/paginado?estadoPago=PAGADA&proveedorId=${provId}&tamano=100`);
+  ok("filtro estadoPago=PAGADA", pagadas.status === 200 && pagadas.data.contenido.some((c) => c.id === compraId));
+
+  const delPago2 = await request(`/api/pagos-compra/${pago2.data.id}`, { method: "DELETE" });
+  ok("DELETE pago (anula, 204)", delPago2.status === 204, `status=${delPago2.status}`);
+  const delPago1 = await request(`/api/pagos-compra/${pago1.data.id}`, { method: "DELETE" });
+  ok("DELETE primer pago (204)", delPago1.status === 204, `status=${delPago1.status}`);
+  const compraSinPagos = await request(`/api/compras/${compraId}`);
+  ok("pagos anulados no cuentan", compraSinPagos.data.estadoPago === "PENDIENTE" && compraSinPagos.data.pagos.length === 0,
+    `e=${compraSinPagos.data.estadoPago}`);
+
+  const delCompraA = await request(`/api/compras/${compraId}`, { method: "DELETE" });
+  ok("DELETE compra sin pagos (204)", delCompraA.status === 204, `status=${delCompraA.status}`);
   const mCompra11 = await request(`/api/materiales/${mCompraId}`);
-  ok("stock revertido tras eliminar compra facturada = 5", mCompra11.data.stock === 5, `stock=${mCompra11.data.stock}`);
+  ok("stock revertido tras anular compra = 0", mCompra11.data.stock === 0, `stock=${mCompra11.data.stock}`);
+  ok("ultimoCosto sin compras vigentes = null", mCompra11.data.ultimoCosto == null, `costo=${mCompra11.data.ultimoCosto}`);
+  const facturasRuta = await request("/api/facturas");
+  ok("/api/facturas ya no existe (404)", facturasRuta.status === 404, `status=${facturasRuta.status}`);
 
   const delEpp = await request(`/api/epp/${eppMovId}`, { method: "DELETE" });
   ok("DELETE epp sin movimientos (204)", delEpp.status === 204, `status=${delEpp.status}`);
@@ -1045,23 +1048,11 @@ async function main() {
     body: {
       fecha: "2026-08-15",
       proveedor: { id: provDev.data.id },
-      lineas: [{ tipo: "MATERIAL", productoId: matDevId, descripcion: "x", cantidad: 20 }],
+      lineas: [{ tipo: "MATERIAL", productoId: matDevId, descripcion: "x", cantidad: 20, costoUnitario: 1000 }],
     },
   });
   ok("POST compra para devolución", compraDev.status === 201, `status=${compraDev.status}`);
   const compraDevId = compraDev.data.id;
-  const facDev = await request("/api/facturas", {
-    method: "POST",
-    body: {
-      fecha: "2026-08-15",
-      compraId: compraDevId,
-      proveedor: { id: provDev.data.id },
-      lineas: [
-        { tipo: "MATERIAL", productoId: matDevId, descripcion: "x", cantidad: 20, costoUnitario: 1000 },
-      ],
-    },
-  });
-  ok("POST factura de compra dev", facDev.status === 201, `status=${facDev.status}`);
   const matAntesDev = await request(`/api/materiales/${matDevId}`);
   ok("ultimoCosto antes devolución = 1000", matAntesDev.data.ultimoCosto === 1000, `c=${matAntesDev.data.ultimoCosto}`);
   ok("stock antes devolución = 20", matAntesDev.data.stock === 20, `s=${matAntesDev.data.stock}`);
@@ -1079,9 +1070,9 @@ async function main() {
   ok("ultimoCosto intacto tras devolución = 1000", matTrasDev.data.ultimoCosto === 1000, `c=${matTrasDev.data.ultimoCosto}`);
   const putCompraConDev = await request(`/api/compras/${compraDevId}`, {
     method: "PUT",
-    body: compraDev.data,
+    body: { ...compraDev.data, lineas: [{ tipo: "MATERIAL", productoId: matDevId, descripcion: "x", cantidad: 15, costoUnitario: 1000 }] },
   });
-  ok("rechaza editar compra con devoluciones (409)", putCompraConDev.status === 409, `status=${putCompraConDev.status}`);
+  ok("rechaza cambiar cantidades de compra con devoluciones (409)", putCompraConDev.status === 409, `status=${putCompraConDev.status}`);
   const delCompraConDev = await request(`/api/compras/${compraDevId}`, { method: "DELETE" });
   ok("rechaza eliminar compra con devoluciones (409)", delCompraConDev.status === 409, `status=${delCompraConDev.status}`);
   const delDev = await request(`/api/devoluciones/${dev.data.id}`, { method: "DELETE" });
@@ -1111,39 +1102,26 @@ async function main() {
   );
 
   // ===== F2 Pagos + órdenes =====
-  const facPago = await request("/api/facturas", {
+  const compraPago = await request("/api/compras", {
     method: "POST",
     body: {
       fecha: "2026-08-15",
-      numero: "PAGO-1",
+      numeroFactura: "PAGO-1",
       lineas: [{ tipo: "MATERIAL", productoId: matDevId, descripcion: "x", cantidad: 1, costoUnitario: 50000 }],
     },
   });
-  ok("POST factura para pagos", facPago.status === 201, `status=${facPago.status}`);
-  const facPagoId = facPago.data.id;
-  const facPagoGet = await request(`/api/facturas/${facPagoId}`);
-  ok("factura saldo inicial = total", facPagoGet.data.saldo === 50000 && facPagoGet.data.estadoPago === "PENDIENTE",
-    `saldo=${facPagoGet.data.saldo} estado=${facPagoGet.data.estadoPago}`);
-  const pago1 = await request(`/api/facturas/${facPagoId}/pagos`, {
-    method: "POST",
-    body: { fecha: "2026-08-15", monto: 20000, observacion: "abono" },
-  });
-  ok("POST pago parcial", pago1.status === 201, `status=${pago1.status}`);
-  const facParcial = await request(`/api/facturas/${facPagoId}`);
-  ok("estado PARCIAL saldo 30000", facParcial.data.estadoPago === "PARCIAL" && facParcial.data.saldo === 30000,
-    `e=${facParcial.data.estadoPago} s=${facParcial.data.saldo}`);
-  const pagoExceso = await request(`/api/facturas/${facPagoId}/pagos`, {
-    method: "POST",
-    body: { fecha: "2026-08-15", monto: 999999 },
-  });
-  ok("rechaza pago que excede saldo (400)", pagoExceso.status === 400, `status=${pagoExceso.status}`);
-  await request(`/api/facturas/${facPagoId}/pagos`, {
-    method: "POST",
-    body: { fecha: "2026-08-15", monto: 30000 },
-  });
-  const facPagada = await request(`/api/facturas/${facPagoId}`);
-  ok("factura PAGADA", facPagada.data.estadoPago === "PAGADA" && facPagada.data.saldo === 0,
-    `e=${facPagada.data.estadoPago} s=${facPagada.data.saldo}`);
+  ok("POST compra para pagos", compraPago.status === 201, `status=${compraPago.status}`);
+  const compraPagoId = compraPago.data.id;
+  const pendientes = await request(`/api/compras/paginado?estadoPago=PENDIENTE&numeroFactura=PAGO-1&tamano=100`);
+  ok("compra saldo inicial = total (PENDIENTE)", pendientes.data.contenido.some((c) => c.id === compraPagoId && c.saldo === 50000),
+    `status=${pendientes.status}`);
+  await request(`/api/compras/${compraPagoId}/pagos`, { method: "POST", body: { fecha: "2026-08-15", monto: 20000, observacion: "abono" } });
+  const parciales = await request(`/api/compras/paginado?estadoPago=PARCIAL&numeroFactura=PAGO-1&tamano=100`);
+  ok("filtro estadoPago=PARCIAL", parciales.data.contenido.some((c) => c.id === compraPagoId && c.saldo === 30000));
+  await request(`/api/compras/${compraPagoId}/pagos`, { method: "POST", body: { fecha: "2026-08-15", monto: 30000 } });
+  const compraPagoFin = await request(`/api/compras/${compraPagoId}`);
+  ok("compra PAGADA", compraPagoFin.data.estadoPago === "PAGADA" && compraPagoFin.data.saldo === 0,
+    `e=${compraPagoFin.data.estadoPago} s=${compraPagoFin.data.saldo}`);
 
   const orden = await request("/api/ordenes-compra", {
     method: "POST",
@@ -1180,15 +1158,15 @@ async function main() {
   // ===== F4b Listados paginados con filtros (rediseno-ui) =====
   const pagina = (r) => r.status === 200 && Array.isArray(r.data?.contenido) &&
     typeof r.data?.total === "number" && typeof r.data?.totalPaginas === "number";
-  const facPag = await request("/api/facturas/paginado");
-  ok("paginado facturas", pagina(facPag), `status=${facPag.status} keys=${Object.keys(facPag.data || {})}`);
-  const facPagEstado = await request("/api/facturas/paginado?estadoPago=PENDIENTE");
-  ok("paginado facturas filtro estadoPago", pagina(facPagEstado), `status=${facPagEstado.status}`);
+  const compPagTodas = await request("/api/compras/paginado");
+  ok("paginado compras", pagina(compPagTodas), `status=${compPagTodas.status} keys=${Object.keys(compPagTodas.data || {})}`);
+  const compPagEstado = await request("/api/compras/paginado?estadoPago=PENDIENTE&orden=saldo&dir=desc");
+  ok("paginado compras filtro estadoPago + orden saldo", pagina(compPagEstado), `status=${compPagEstado.status}`);
   const compPag = await request("/api/compras/paginado?facturada=true");
   ok("paginado compras filtro facturada", pagina(compPag), `status=${compPag.status}`);
   const ordPag = await request("/api/ordenes-compra/paginado");
   ok("paginado ordenes-compra", pagina(ordPag), `status=${ordPag.status}`);
-  const tope = await request("/api/facturas/paginado?tamano=9999");
+  const tope = await request("/api/compras/paginado?tamano=9999");
   ok("paginado tope tamano a 100", tope.status === 200 && tope.data?.tamano <= 100,
     `status=${tope.status} tamano=${tope.data?.tamano}`);
   const bkZip = await request("/api/backup/exportar-uploads", { method: "POST", bin: true });

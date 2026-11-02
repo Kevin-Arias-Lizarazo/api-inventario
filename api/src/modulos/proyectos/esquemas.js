@@ -6,7 +6,7 @@ import { PaginaSalida } from '#plataforma/http/ruta.js';
 
 const texto = (max = 255) => z.string().max(max).nullable().optional();
 
-export const ProyectoEntrada = z.strictObject({
+export const ProyectoEntrada = z.object({
   id: z.unknown().optional(),
   codigo: z.unknown().optional(),
   nombre: texto(200),

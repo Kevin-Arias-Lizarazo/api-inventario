@@ -1,8 +1,9 @@
 // @ts-check
 // Read-only Drizzle adapter for the PDF reports (Java MaterialPersistencia/... listar + FacturaPersistencia).
-// Lists in id order; voided invoices excluded (C4).
-import { asc, eq, isNull } from 'drizzle-orm';
-import { materiales, consumibles, epp, herramientas, facturas, proveedores } from '#plataforma/db/esquema/index.js';
+// Lists in id order; voided documents excluded (C4). C6: the invoices report reads the purchases
+// that carry prices (the purchase is the supplier invoice); cents are converted to pesos here.
+import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { materiales, consumibles, epp, herramientas, compras, proveedores } from '#plataforma/db/esquema/index.js';
 
 /** @typedef {import('./dominio.js').ProductoReporte} ProductoReporte */
 
@@ -30,10 +31,11 @@ export const crearRepositorioReportes = (bd) => ({
       .from(herramientas).orderBy(asc(herramientas.id)).all(),
 
   facturas: () =>
-    bd.select({ fecha: facturas.fecha, numero: facturas.numero, proveedorNombre: proveedores.nombre, total: facturas.total })
-      .from(facturas)
-      .leftJoin(proveedores, eq(facturas.proveedorId, proveedores.id))
-      .where(isNull(facturas.anuladoEn))
-      .orderBy(asc(facturas.id))
-      .all(),
+    bd.select({ fecha: compras.fecha, numero: compras.numeroFactura, proveedorNombre: proveedores.nombre, totalCentavos: compras.totalCentavos })
+      .from(compras)
+      .leftJoin(proveedores, eq(compras.proveedorId, proveedores.id))
+      .where(and(isNull(compras.anuladoEn), isNotNull(compras.totalCentavos)))
+      .orderBy(asc(compras.id))
+      .all()
+      .map(({ totalCentavos, ...f }) => ({ ...f, total: totalCentavos == null ? null : totalCentavos / 100 })),
 });

@@ -32,7 +32,7 @@ const booleano = () => z.boolean().nullable().optional();
 
 // ---- Inputs ----
 
-export const TipoContratoEntrada = z.strictObject({
+export const TipoContratoEntrada = z.object({
   id: z.unknown().optional(),
   nombre: texto(200),
   descripcion: texto(1000),
@@ -41,7 +41,7 @@ export const TipoContratoEntrada = z.strictObject({
   categoria: texto(50),
 });
 
-export const PrestacionEntrada = z.strictObject({
+export const PrestacionEntrada = z.object({
   id: z.unknown().optional(),
   nombre: texto(200),
   tipo: texto(50),
@@ -54,7 +54,7 @@ export const PrestacionEntrada = z.strictObject({
   valorBase: decimal(),
 });
 
-export const RelacionEntrada = z.strictObject({
+export const RelacionEntrada = z.object({
   id: z.unknown().optional(),
   tipoContratoId: entero(),
   prestacionId: entero(),
@@ -65,7 +65,7 @@ export const RelacionEntrada = z.strictObject({
   obligatoriaRaw: z.unknown().optional(),
 });
 
-export const ParametroEntrada = z.strictObject({
+export const ParametroEntrada = z.object({
   id: z.unknown().optional(),
   anio: enteroInt(),
   smlmv: decimal(),
@@ -88,7 +88,7 @@ export const MatrizQuery = z.object({
 /** @param {string | undefined} v @returns {number | null} */
 export const idDesdeQuery = (v) => (v == null || v.trim() === '' ? null : Number.parseInt(v.trim(), 10));
 
-export const TipoContratoIdParams = z.strictObject({
+export const TipoContratoIdParams = z.object({
   tipoContratoId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
 });
 

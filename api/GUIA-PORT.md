@@ -25,7 +25,7 @@ Actualiza esta tabla al terminar un grupo.
 | `dominio.js` | solo `../../nucleo/*` | `@typedef` de entidades, fábricas que validan reglas y lanzan `ErrorDominio` con el **mensaje exacto del Java** |
 | `casos-de-uso.js` | `./dominio.js`, `../../nucleo/*` | `crearCasos<Modulo>(puertos)`; puertos como `@typedef`. Nada de Drizzle, Zod, Express ni `#plataforma` |
 | `repositorio.js` | `drizzle-orm`, `#plataforma/db/*` | `aDominio(fila)`, `aFila(entidad)`, consultas; listados con `paginar()` de `#plataforma/db/listados.js` |
-| `esquemas.js` | `zod`, `#plataforma/http/ruta.js` | Zod de entrada (`z.strictObject`, `id: z.unknown().optional()` en PUT/POST) y de salida; `aComando(dto)` |
+| `esquemas.js` | `zod`, `#plataforma/http/ruta.js` | Zod de entrada (`z.object`, que descarta campos desconocidos como Jackson; nunca `z.strictObject`; `id: z.unknown().optional()` en PUT/POST) y de salida; `aComando(dto)` |
 | `rutas.js` | `./esquemas.js`, `#plataforma/http/ruta.js`, `#nucleo/*` | `registrarRutas<Modulo>(ruta, casos)` usando **solo** `ruta({...})` |
 
 Un módulo **nunca** importa otro módulo. Si necesita datos o acciones de otro (p. ej. asignaciones

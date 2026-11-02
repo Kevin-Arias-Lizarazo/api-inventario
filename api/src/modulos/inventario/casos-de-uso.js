@@ -406,7 +406,7 @@ export const crearCasosInventario = (p) => {
   };
 
   /**
-   * Java ProductoCostoPersistenciaJpa.actualizarUltimoCosto (used by invoices): sets the
+   * Java ProductoCostoPersistenciaJpa.actualizarUltimoCosto (used by purchases): sets the
    * product's last cost (null clears it); throws the Java 404 when the product does not exist.
    * Audited as an edit of the product; a no-op when the cost does not change.
    * @param {TipoProducto} tipo
@@ -423,7 +423,7 @@ export const crearCasosInventario = (p) => {
     const despues = catalogo.actualizar(id, { ...datos, ultimoCosto: costo });
     const { recurso } = infoTipo(tipo);
     auditor.registrar(ctx, {
-      accion: `${recurso}.editar`, entidad: { tipo: recurso, id }, antes, despues, motivo: 'Último costo actualizado por facturas',
+      accion: `${recurso}.editar`, entidad: { tipo: recurso, id }, antes, despues, motivo: 'Último costo actualizado por compras',
     });
   };
 
@@ -1019,7 +1019,7 @@ export const crearCasosInventario = (p) => {
       anularMovimientoEnTx,
       anularConEtiquetaEnTx,
     },
-    /** Last-cost updates for the invoices (compras module); call inside the caller's transaction. */
+    /** Last-cost updates for the purchases (compras module); call inside the caller's transaction. */
     costos: {
       actualizarUltimoCostoEnTx,
     },

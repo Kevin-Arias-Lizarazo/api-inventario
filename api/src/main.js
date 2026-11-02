@@ -212,11 +212,12 @@ const iniciar = async () => {
   // Purchasing documents (compras module) are read by proveedores and devoluciones through ports.
   const repoCompras = crearRepositorioCompras(bases.bd);
 
-  // Supplier deletion guard (Java existsByProveedorId on compras/facturas). Voided documents no
-  // longer count, so deleting every document of a supplier still lets it be deleted (Java).
+  // Supplier deletion guard (Java existsByProveedorId). C6: the legacy invoices live inside the
+  // purchases now. Voided documents no longer count, so deleting every document of a supplier
+  // still lets it be deleted (Java).
   const casosProveedores = crearCasosProveedores({
     repo: crearRepositorioProveedores(bases.bd, {
-      tieneDocumentos: (id) => repoCompras.compras.tieneProveedor(id) || repoCompras.facturas.tieneProveedor(id),
+      tieneDocumentos: (id) => repoCompras.compras.tieneProveedor(id),
     }),
     transaccion, auditor, notificador: cambios,
   });
@@ -449,7 +450,7 @@ const iniciar = async () => {
     transaccion, auditor, notificador: cambios,
   });
 
-  // ---- Purchases, invoices and payments: stock and last cost through the inventory ports ----
+  // ---- Purchases (= supplier invoices, C6) and their payments: stock and last cost through the inventory ports ----
   const casosCompras = crearCasosCompras({
     repo: repoCompras,
     devoluciones: { tienePorCompra: repoDevoluciones.tienePorCompra },

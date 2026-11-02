@@ -2,7 +2,7 @@
 // HTTP schemas for /api/instalacion (multipart form, like the Java @RequestParam version).
 import { z } from 'zod';
 
-export const CompletarEntrada = z.strictObject({
+export const CompletarEntrada = z.object({
   rootPassword: z.string({ error: 'es obligatorio' }).max(200),
   adminPassword: z.string().max(200).optional(),
   tokenInstalacion: z.string().max(200).optional(),

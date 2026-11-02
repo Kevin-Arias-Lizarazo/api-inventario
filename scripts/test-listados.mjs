@@ -245,30 +245,24 @@ async function main() {
   const asigHerrDevuelta = await request("/api/asignaciones-herramientas/paginado?devuelta=false");
   ok("F2 asignaciones-herramientas filtro booleano devuelta", asigHerrDevuelta.status === 200 && asigHerrDevuelta.data.contenido.some((x) => x.id === asigHerrF2.data.id), `status=${asigHerrDevuelta.status}`);
 
-  // proveedor + material para compras/facturas/ordenes-compra
+  // proveedor + material para compras/ordenes-compra
   const provF2 = await request("/api/proveedores", { method: "POST", body: { nombre: "F2 Prov " + runId } });
   const matF2 = await request("/api/materiales", { method: "POST", body: { nombre: "F2 Mat " + runId, unidad: "bulto", stock: 20 } });
 
-  // compras /paginado (sin factura -> no mueve ultimoCosto)
+  // compras /paginado (C6: la compra es la factura)
   const compraF2 = await request("/api/compras", {
     method: "POST",
-    body: { fecha: "2026-08-12", observacion: rf, proveedor: { id: provF2.data.id }, lineas: [{ tipo: "MATERIAL", productoId: matF2.data.id, cantidad: 10 }] },
+    body: { numeroFactura: "F2-FAC-" + runId, fecha: "2026-08-12", observacion: rf, proveedor: { id: provF2.data.id }, lineas: [{ tipo: "MATERIAL", productoId: matF2.data.id, cantidad: 10, costoUnitario: 1500 }] },
   });
   const compraPag = await request(`/api/compras/paginado?proveedorId=${provF2.data.id}`);
   ok("F2 compras filtro proveedorId", compraPag.status === 200 && compraPag.data.contenido.some((c) => c.id === compraF2.data.id), `status=${compraPag.status} det=${JSON.stringify(compraPag.data)}`);
   const compraQ = await request(`/api/compras/paginado?q=${encodeURIComponent(rf)}`);
   ok("F2 compras q observacion", compraQ.status === 200 && compraQ.data.contenido.some((c) => c.id === compraF2.data.id), `status=${compraQ.status}`);
 
-  // facturas /paginado (vincula la compra -> no sube stock)
-  const facturaF2 = await request("/api/facturas", {
-    method: "POST",
-    body: { numero: "F2-FAC-" + runId, fecha: "2026-08-12", proveedor: { id: provF2.data.id }, compraId: compraF2.data.id, lineas: [{ tipo: "MATERIAL", productoId: matF2.data.id, cantidad: 10, costoUnitario: 1500 }] },
-  });
-  ok("siembra factura F2", facturaF2.status === 201, `status=${facturaF2.status} det=${JSON.stringify(facturaF2.data)}`);
-  const facturaPag = await request(`/api/facturas/paginado?proveedorId=${provF2.data.id}`);
-  ok("F2 facturas filtro proveedorId", facturaPag.status === 200 && facturaPag.data.contenido.some((f) => f.id === facturaF2.data.id), `status=${facturaPag.status} det=${JSON.stringify(facturaPag.data)}`);
-  const facturaQ = await request(`/api/facturas/paginado?q=${encodeURIComponent("F2-FAC-")}`);
-  ok("F2 facturas q numero", facturaQ.status === 200 && facturaQ.data.contenido.some((f) => f.id === facturaF2.data.id), `status=${facturaQ.status}`);
+  const compraQNumero = await request(`/api/compras/paginado?q=${encodeURIComponent("F2-FAC-")}`);
+  ok("F2 compras q numeroFactura", compraQNumero.status === 200 && compraQNumero.data.contenido.some((c) => c.id === compraF2.data.id), `status=${compraQNumero.status}`);
+  const compraNumero = await request(`/api/compras/paginado?numeroFactura=${encodeURIComponent("F2-FAC-" + runId)}`);
+  ok("F2 compras filtro numeroFactura", compraNumero.status === 200 && compraNumero.data.contenido.some((c) => c.id === compraF2.data.id), `status=${compraNumero.status}`);
 
   // ordenes-compra /paginado
   const ordenF2 = await request("/api/ordenes-compra", {
@@ -299,8 +293,7 @@ async function main() {
   const empR = await request("/api/empleados", { method: "POST", body: { nombre: "LR Emp " + runId, cargo: "Oficial" } });
   const contratoR = await request("/api/contratos", { method: "POST", body: { empleado: { id: empR.data.id }, fechaInicio: "2026-01-01" } });
   const proyR = await request("/api/proyectos", { method: "POST", body: { nombre: "LR Proy " + runId, cliente: "LR Cli", estado: "ACTIVO" } });
-  const compraR = await request("/api/compras", { method: "POST", body: { fecha: "2026-08-12", observacion: lr, proveedor: { id: provR.data.id }, lineas: [{ tipo: "MATERIAL", productoId: matR.data.id, cantidad: 10 }] } });
-  const facturaR = await request("/api/facturas", { method: "POST", body: { numero: "LR-FAC-" + runId, fecha: "2026-08-12", proveedor: { id: provR.data.id }, compraId: compraR.data.id, lineas: [{ tipo: "MATERIAL", productoId: matR.data.id, cantidad: 10, costoUnitario: 1500 }] } });
+  const compraR = await request("/api/compras", { method: "POST", body: { numeroFactura: "LR-FAC-" + runId, fecha: "2026-08-12", observacion: lr, proveedor: { id: provR.data.id }, lineas: [{ tipo: "MATERIAL", productoId: matR.data.id, cantidad: 10, costoUnitario: 1500 }] } });
   const minR = await request("/api/minutas", { method: "POST", body: { proyecto: { id: proyR.data.id }, hora: "07:30", fecha: "2026-08-24", empleado: { id: empR.data.id } } });
   const ordenR = await request("/api/ordenes-compra", { method: "POST", body: { fecha: "2026-08-15", observacion: lr, lineas: [{ tipo: "MATERIAL", productoId: matR.data.id, cantidad: 2, costoUnitario: 1500, descripcion: "LR mat" }] } });
   const ropaR = await request("/api/entregas-ropa", { method: "POST", body: { fecha: "2026-08-20", observacion: lr, empleado: { id: empR.data.id } } });
@@ -311,7 +304,7 @@ async function main() {
   const herrR = await request("/api/herramientas", { method: "POST", body: { nombre: "LR Herr " + runId, marca: "Marca", cantidadTotal: 5 } });
   const asigHerrR = await request("/api/asignaciones-herramientas", { method: "POST", body: { herramienta: { id: herrR.data.id }, lugar: "Obra", fecha: "2026-08-23", devuelta: false, empleado: { id: empR.data.id } } });
 
-  // compras: facturada (boolean), fecha, proveedorId
+  // compras: facturada (boolean: con precios / sin precio), fecha, proveedorId
   ok("legacy compras facturada=true -> 200 y filtra",
     (await request(`/api/compras/paginado?facturada=true&proveedorId=${provR.data.id}&tamano=100`))
       .data.contenido.some((c) => c.id === compraR.data.id),
@@ -328,15 +321,11 @@ async function main() {
     (await request("/api/compras/paginado?facturada=quizas")).status === 400,
     "");
 
-  // facturas: estadoPago (PENDIENTE sin pagos), fecha, proveedorId
-  const fPen = await request(`/api/facturas/paginado?estadoPago=PENDIENTE&proveedorId=${provR.data.id}&tamano=100`);
-  ok("legacy facturas estadoPago=PENDIENTE -> 200 y filtra",
-    fPen.status === 200 && fPen.data.contenido.some((f) => f.id === facturaR.data.id),
-    `status=${fPen.status}`);
-  ok("legacy facturas fecha -> 200 y filtra",
-    (await request(`/api/facturas/paginado?fecha=2026-08-12&proveedorId=${provR.data.id}&tamano=100`))
-      .data.contenido.some((f) => f.id === facturaR.data.id),
-    "fecha no devuelve la factura");
+  // compras: estadoPago (PENDIENTE sin pagos)
+  const cPen = await request(`/api/compras/paginado?estadoPago=PENDIENTE&proveedorId=${provR.data.id}&tamano=100`);
+  ok("compras estadoPago=PENDIENTE -> 200 y filtra",
+    cPen.status === 200 && cPen.data.contenido.some((c) => c.id === compraR.data.id),
+    `status=${cPen.status}`);
 
   // minutas: fecha
   ok("legacy minutas fecha -> 200 y filtra",
@@ -385,8 +374,8 @@ async function main() {
   // contrato legacy: orden/dir y filtro desconocido siguen en 400
   ok("legacy compras filtro desconocido -> 400",
     (await request("/api/compras/paginado?campoFantasma=x")).status === 400, "");
-  ok("legacy facturas orden invalido -> 400",
-    (await request("/api/facturas/paginado?orden=noexiste")).status === 400, "");
+  ok("legacy compras orden invalido -> 400",
+    (await request("/api/compras/paginado?orden=noexiste")).status === 400, "");
 
   // ============================================================
   // F3.1 (H1/H2 movimientos y devoluciones): rango de fechas
@@ -514,7 +503,6 @@ async function main() {
   await request(`/api/entregas-ropa/${ropaR.data.id}`, { method: "DELETE" });
   await request(`/api/ordenes-compra/${ordenR.data.id}`, { method: "DELETE" });
   await request(`/api/minutas/${minR.data.id}`, { method: "DELETE" });
-  await request(`/api/facturas/${facturaR.data.id}`, { method: "DELETE" });
   await request(`/api/compras/${compraR.data.id}`, { method: "DELETE" });
   await request(`/api/proyectos/${proyR.data.id}`, { method: "DELETE" });
   await request(`/api/contratos/${contratoR.data.id}`, { method: "DELETE" });
@@ -524,7 +512,6 @@ async function main() {
 
   // limpieza F2
   await request(`/api/ordenes-compra/${ordenF2.data.id}`, { method: "DELETE" });
-  await request(`/api/facturas/${facturaF2.data.id}`, { method: "DELETE" });
   await request(`/api/compras/${compraF2.data.id}`, { method: "DELETE" });
   await request(`/api/asignaciones-herramientas/${asigHerrF2.data.id}`, { method: "DELETE" });
   await request(`/api/herramientas/${herrF2.data.id}`, { method: "DELETE" });

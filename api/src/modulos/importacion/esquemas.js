@@ -3,7 +3,7 @@
 // the CSV as a JSON string; text/plain and text/csv bodies are accepted too.
 import { z } from 'zod';
 
-export const RecursoParams = z.strictObject({ recurso: z.string().min(1).max(100) });
+export const RecursoParams = z.object({ recurso: z.string().min(1).max(100) });
 
 /** Any body; non-string bodies count as empty (-> "CSV vacío"). */
 export const CsvEntrada = z.unknown();

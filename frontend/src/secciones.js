@@ -22,7 +22,7 @@ export const TABS_PROYECTOS = [
 ];
 
 export const TABS_COMPRAS = [
-  { to: '/compras', label: 'Compras y facturas', end: true },
+  { to: '/compras', label: 'Compras', end: true },
   { to: '/compras/ordenes', label: 'Órdenes' },
   { to: '/compras/cuentas-pagar', label: 'Cuentas por pagar' },
   { to: '/compras/proveedores', label: 'Proveedores' },

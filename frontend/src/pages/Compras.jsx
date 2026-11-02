@@ -8,48 +8,37 @@ import { confirmar, avisar } from '../components/dialogos-api';
 import { fmtFecha, fmtMoneda } from '../formato';
 import {
   inicialCompra,
-  inicialFactura,
+  inicialPago,
   inicialDevolucion,
   filtrosComprasIniciales,
-  filtrosFacturasIniciales,
   faltaProducto,
+  preciosIncompletos,
   resumirInventario,
   cuerpoCompra,
-  cuerpoFactura,
   formDesdeCompra,
-  formDesdeFactura,
   formDevolucionDesdeCompra,
   lineasDevolucion,
 } from './compras/utilidades';
 import PanelCompras from './compras/PanelCompras';
-import PanelFacturas from './compras/PanelFacturas';
 import ModalCompra from './compras/ModalCompra';
-import ModalFactura from './compras/ModalFactura';
+import ModalPagos from './compras/ModalPagos';
 import ModalDevolucion from './compras/ModalDevolucion';
 import ModalDevoluciones from './compras/ModalDevoluciones';
 
+// C6: one document per purchase = the supplier invoice (prices, total, payments and balance).
 export default function Compras() {
   const { suscribir } = useEventos();
-  const [pestana, setPestana] = useState('compras');
   const [proveedores, setProveedores] = useState([]);
-  const [comprasSinFacturar, setComprasSinFacturar] = useState([]);
-  const [valor, setValor] = useState({ total: 0, sinPrecio: 0, sinFacturar: 0 });
+  const [valor, setValor] = useState({ total: 0, sinPrecio: 0, sinFactura: 0, porPagar: 0 });
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
 
   const comprasPaginado = useListaPaginada(
-    ['compras', 'facturas', 'proveedores'],
+    ['compras', 'pagos-compra', 'proveedores'],
     '/api/compras/paginado',
     30,
     filtrosComprasIniciales,
     { enUrl: 'compras' }
-  );
-  const facturasPaginado = useListaPaginada(
-    ['facturas', 'compras', 'proveedores'],
-    '/api/facturas/paginado',
-    30,
-    filtrosFacturasIniciales,
-    { enUrl: 'facturas' }
   );
 
   const [compraAbierto, setCompraAbierto] = useState(false);
@@ -57,10 +46,10 @@ export default function Compras() {
   const [formCompra, setFormCompra] = useState(inicialCompra);
   const [erroresCompra, setErroresCompra] = useState(null);
 
-  const [facturaAbierto, setFacturaAbierto] = useState(false);
-  const [editandoFactura, setEditandoFactura] = useState(null);
-  const [formFactura, setFormFactura] = useState(inicialFactura);
-  const [erroresFactura, setErroresFactura] = useState(null);
+  const [pagosAbierto, setPagosAbierto] = useState(false);
+  const [compraPagos, setCompraPagos] = useState(null);
+  const [formPago, setFormPago] = useState(inicialPago);
+  const [erroresPago, setErroresPago] = useState(null);
 
   const [catalogos, setCatalogos] = useState({});
 
@@ -86,7 +75,6 @@ export default function Compras() {
         get('/api/materiales'),
       ]);
       setProveedores(ps || []);
-      setComprasSinFacturar((cs || []).filter((c) => !c.facturaId));
       const resumen = resumirInventario({ compras: cs, herramientas: hs, epp: es, consumibles: csu, materiales: ms });
       setCatalogos(resumen.catalogo);
       setValor(resumen.valor);
@@ -105,7 +93,7 @@ export default function Compras() {
   useEffect(
     () =>
       suscribir(
-        ['compras', 'facturas', 'proveedores', 'materiales', 'consumibles', 'epp', 'herramientas', 'movimientos-epp'],
+        ['compras', 'pagos-compra', 'proveedores', 'materiales', 'consumibles', 'epp', 'herramientas', 'movimientos-epp'],
         () => cargarTodo({ silencioso: true })
       ),
     [suscribir, cargarTodo]
@@ -116,6 +104,10 @@ export default function Compras() {
     setErroresCompra(null);
     if (faltaProducto(formCompra.lineas)) {
       setErroresCompra(['Seleccione un producto en cada artículo (usa el buscador "Usar")']);
+      return;
+    }
+    if (preciosIncompletos(formCompra.lineas)) {
+      setErroresCompra(['Registra el costo unitario de todos los artículos, o de ninguno si aún no llega la factura']);
       return;
     }
     try {
@@ -133,13 +125,70 @@ export default function Compras() {
   }
 
   async function eliminarCompra(item) {
-    if (!await confirmar(`¿Eliminar la compra del ${fmtFecha(item.fecha)}? Se revertirá el stock.`)) return;
+    const nombre = item.numeroFactura ? `N° ${item.numeroFactura}` : `del ${fmtFecha(item.fecha)}`;
+    if (!await confirmar(`¿Eliminar la compra ${nombre}? Se revertirá el stock.`)) return;
     try {
       await del(`/api/compras/${item.id}`);
     } catch (err) {
       avisar(err.message);
     }
   }
+
+  function abrirNuevaCompra() {
+    setEditandoCompra(null);
+    setFormCompra(inicialCompra());
+    setErroresCompra(null);
+    setCompraAbierto(true);
+  }
+
+  function abrirEdicionCompra(item) {
+    setEditandoCompra(item);
+    setFormCompra(formDesdeCompra(item, catalogos));
+    setErroresCompra(null);
+    setCompraAbierto(true);
+  }
+
+  // ---- Payments ----
+
+  function abrirPagos(compra) {
+    setCompraPagos(compra);
+    setFormPago(inicialPago(compra.saldo > 0 ? String(compra.saldo) : ''));
+    setErroresPago(null);
+    setPagosAbierto(true);
+  }
+
+  async function refrescarCompraPagos(id) {
+    const actual = await get(`/api/compras/${id}`);
+    setCompraPagos(actual);
+    setFormPago(inicialPago(actual.saldo > 0 ? String(actual.saldo) : ''));
+  }
+
+  async function guardarPago(e) {
+    e.preventDefault();
+    setErroresPago(null);
+    try {
+      await post(`/api/compras/${compraPagos.id}/pagos`, {
+        fecha: formPago.fecha,
+        monto: Number(formPago.monto),
+        observacion: formPago.observacion,
+      });
+      await refrescarCompraPagos(compraPagos.id);
+    } catch (err) {
+      setErroresPago([err.message]);
+    }
+  }
+
+  async function anularPago(pago) {
+    if (!await confirmar(`¿Anular el pago de ${fmtMoneda(pago.monto)} del ${fmtFecha(pago.fecha)}?`)) return;
+    try {
+      await del(`/api/pagos-compra/${pago.id}`);
+      await refrescarCompraPagos(compraPagos.id);
+    } catch (err) {
+      avisar(err.message);
+    }
+  }
+
+  // ---- Returns ----
 
   function abrirDevolucion(compra) {
     setCompraDev(compra);
@@ -194,141 +243,53 @@ export default function Compras() {
     }
   }
 
-  function abrirNuevaCompra() {
-    setEditandoCompra(null);
-    setFormCompra(inicialCompra());
-    setErroresCompra(null);
-    setCompraAbierto(true);
-  }
-
-  function abrirEdicionCompra(item) {
-    setEditandoCompra(item);
-    setFormCompra(formDesdeCompra(item, catalogos));
-    setErroresCompra(null);
-    setCompraAbierto(true);
-  }
-
-  async function guardarFactura(e) {
-    e.preventDefault();
-    setErroresFactura(null);
-    if (faltaProducto(formFactura.lineas)) {
-      setErroresFactura(['Seleccione un producto en cada artículo (usa el buscador "Usar")']);
-      return;
-    }
-    try {
-      const cuerpo = cuerpoFactura(formFactura, editandoFactura);
-      if (editandoFactura) {
-        await put(`/api/facturas/${editandoFactura.id}`, cuerpo);
-      } else {
-        await post('/api/facturas', cuerpo);
-      }
-      setFacturaAbierto(false);
-      setErroresFactura(null);
-    } catch (err) {
-      setErroresFactura([err.message]);
-    }
-  }
-
-  async function eliminarFactura(item) {
-    if (!await confirmar(`¿Eliminar la factura ${item.numero || `del ${fmtFecha(item.fecha)}`}?`)) return;
-    try {
-      await del(`/api/facturas/${item.id}`);
-    } catch (err) {
-      avisar(err.message);
-    }
-  }
-
-  function abrirNuevaFactura() {
-    setEditandoFactura(null);
-    setFormFactura(inicialFactura());
-    setErroresFactura(null);
-    setFacturaAbierto(true);
-  }
-
-  function abrirEdicionFactura(item) {
-    setEditandoFactura(item);
-    setFormFactura(formDesdeFactura(item, catalogos));
-    setErroresFactura(null);
-    setFacturaAbierto(true);
-  }
-
   return (
     <section>
       <SeccionTabs items={TABS_COMPRAS} />
       <div className="pagina-cabecera">
         <h2>Compras</h2>
         <div className="acciones">
-          {pestana === 'compras' ? (
-            <button type="button" className="btn btn-primario" onClick={abrirNuevaCompra}>
-              + Nueva compra
-            </button>
-          ) : (
-            <button type="button" className="btn btn-primario" onClick={abrirNuevaFactura}>
-              + Nueva factura
-            </button>
-          )}
+          <button type="button" className="btn btn-primario" onClick={abrirNuevaCompra}>
+            + Nueva compra
+          </button>
         </div>
       </div>
 
       <div className="panel-valor">
         <div className="valor-item">
-          <span>Valor del inventario (facturado)</span>
+          <span>Valor del inventario</span>
           <strong>{fmtMoneda(valor.total)}</strong>
         </div>
         <div className="valor-item">
-          <span>Compras sin facturar</span>
-          <strong>{valor.sinFacturar}</strong>
+          <span>Saldo por pagar</span>
+          <strong>{fmtMoneda(valor.porPagar)}</strong>
+        </div>
+        <div className="valor-item">
+          <span>Compras sin factura</span>
+          <strong className={valor.sinFactura > 0 ? 'texto-peligro' : ''}>{valor.sinFactura}</strong>
         </div>
         <div className="valor-item">
           <span>Productos con stock sin precio</span>
           <strong className={valor.sinPrecio > 0 ? 'texto-peligro' : ''}>{valor.sinPrecio}</strong>
         </div>
-        {valor.sinPrecio > 0 && (
+        {valor.sinFactura > 0 && (
           <p className="texto-aviso">
-            Hay {valor.sinPrecio} producto(s) con stock sin facturar: registra la factura para fijar su costo.
+            Hay {valor.sinFactura} compra(s) sin factura: ábrelas con &quot;Registrar factura&quot; para fijar sus precios.
           </p>
         )}
       </div>
 
-      <div className="pestanas">
-        <button
-          type="button"
-          className={`pestana ${pestana === 'compras' ? 'pestana-activa' : ''}`}
-          onClick={() => setPestana('compras')}
-        >
-          Compras
-        </button>
-        <button
-          type="button"
-          className={`pestana ${pestana === 'facturas' ? 'pestana-activa' : ''}`}
-          onClick={() => setPestana('facturas')}
-        >
-          Facturas
-        </button>
-      </div>
-
-      {pestana === 'compras' && (
-        <PanelCompras
-          paginado={comprasPaginado}
-          proveedores={proveedores}
-          cargando={cargando}
-          error={error}
-          onDevolver={abrirDevolucion}
-          onVerDevoluciones={verDevoluciones}
-          onEditar={abrirEdicionCompra}
-          onEliminar={eliminarCompra}
-        />
-      )}
-      {pestana === 'facturas' && (
-        <PanelFacturas
-          paginado={facturasPaginado}
-          proveedores={proveedores}
-          cargando={cargando}
-          error={error}
-          onEditar={abrirEdicionFactura}
-          onEliminar={eliminarFactura}
-        />
-      )}
+      <PanelCompras
+        paginado={comprasPaginado}
+        proveedores={proveedores}
+        cargando={cargando}
+        error={error}
+        onPagos={abrirPagos}
+        onDevolver={abrirDevolucion}
+        onVerDevoluciones={verDevoluciones}
+        onEditar={abrirEdicionCompra}
+        onEliminar={eliminarCompra}
+      />
 
       <ModalCompra
         abierto={compraAbierto}
@@ -340,6 +301,16 @@ export default function Compras() {
         onGuardar={guardarCompra}
         onCerrar={() => setCompraAbierto(false)}
       />
+      <ModalPagos
+        abierto={pagosAbierto}
+        compra={compraPagos}
+        form={formPago}
+        setForm={setFormPago}
+        errores={erroresPago}
+        onGuardar={guardarPago}
+        onAnular={anularPago}
+        onCerrar={() => setPagosAbierto(false)}
+      />
       <ModalDevoluciones
         abierto={devolucionesAbierto}
         compra={devolucionesCompra}
@@ -348,17 +319,6 @@ export default function Compras() {
         error={errorDevoluciones}
         onEliminar={eliminarDevolucion}
         onCerrar={() => setDevolucionesAbierto(false)}
-      />
-      <ModalFactura
-        abierto={facturaAbierto}
-        editando={editandoFactura}
-        form={formFactura}
-        setForm={setFormFactura}
-        errores={erroresFactura}
-        proveedores={proveedores}
-        comprasSinFacturar={comprasSinFacturar}
-        onGuardar={guardarFactura}
-        onCerrar={() => setFacturaAbierto(false)}
       />
       <ModalDevolucion
         abierto={devAbierto}

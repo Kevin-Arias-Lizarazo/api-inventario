@@ -30,7 +30,7 @@ const referencia = () => z.object({ id: largo() }).nullable().optional();
 
 // ---- Inputs ----
 
-export const ContratoEntrada = z.strictObject({
+export const ContratoEntrada = z.object({
   id: z.unknown().optional(),
   fechaInicio: texto(30),
   fechaFin: texto(30),
@@ -41,7 +41,7 @@ export const ContratoEntrada = z.strictObject({
   faseAprendizaje: texto(30),
 });
 
-export const ExtraEntrada = z.strictObject({
+export const ExtraEntrada = z.object({
   id: z.unknown().optional(),
   contratoId: z.unknown().optional(),
   concepto: texto(500),
@@ -54,7 +54,7 @@ export const ExtraEntrada = z.strictObject({
 });
 
 /** Java SolicitudSimulacionCosto (strict at the top level, like every other input here). */
-export const SolicitudSimulacionEntrada = z.strictObject({
+export const SolicitudSimulacionEntrada = z.object({
   salario: decimalExacto(),
   conceptos: z.array(z.object({
     codigo: texto(50),
@@ -62,7 +62,7 @@ export const SolicitudSimulacionEntrada = z.strictObject({
   }).nullable()).max(100).nullable().optional(),
 });
 
-export const ExtraParams = z.strictObject({
+export const ExtraParams = z.object({
   id: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   extraId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
 });

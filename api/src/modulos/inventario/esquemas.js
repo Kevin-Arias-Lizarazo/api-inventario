@@ -31,7 +31,7 @@ const decimal = () =>
 
 // ---- Catalog inputs ----
 
-export const HerramientaEntrada = z.strictObject({
+export const HerramientaEntrada = z.object({
   id: z.unknown().optional(),
   nombre: texto(200),
   marca: texto(200),
@@ -47,7 +47,7 @@ export const HerramientaEntrada = z.strictObject({
   stockMinimo: entero(),
 });
 
-export const MaterialEntrada = z.strictObject({
+export const MaterialEntrada = z.object({
   id: z.unknown().optional(),
   nombre: texto(200),
   marca: texto(200),
@@ -59,7 +59,7 @@ export const MaterialEntrada = z.strictObject({
   fotoUrl: texto(500),
 });
 
-export const ConsumibleEntrada = z.strictObject({
+export const ConsumibleEntrada = z.object({
   id: z.unknown().optional(),
   codigo: texto(100),
   nombre: texto(200),
@@ -72,7 +72,7 @@ export const ConsumibleEntrada = z.strictObject({
   fotoUrl: texto(500),
 });
 
-export const EppEntrada = z.strictObject({
+export const EppEntrada = z.object({
   id: z.unknown().optional(),
   nombre: texto(200),
   marca: texto(200),
@@ -93,14 +93,14 @@ const movimientoBase = {
   observacion: texto(2000),
 };
 
-export const MovimientoHerramientaEntrada = z.strictObject({ ...movimientoBase, cantidad: entero(), herramienta: z.unknown().optional() });
-export const MovimientoMaterialEntrada = z.strictObject({ ...movimientoBase, cantidad: entero(), material: z.unknown().optional() });
-export const MovimientoConsumibleEntrada = z.strictObject({ ...movimientoBase, cantidad: decimal(), consumible: z.unknown().optional() });
-export const MovimientoEppEntrada = z.strictObject({ ...movimientoBase, cantidad: entero(), epp: z.unknown().optional() });
+export const MovimientoHerramientaEntrada = z.object({ ...movimientoBase, cantidad: entero(), herramienta: z.unknown().optional() });
+export const MovimientoMaterialEntrada = z.object({ ...movimientoBase, cantidad: entero(), material: z.unknown().optional() });
+export const MovimientoConsumibleEntrada = z.object({ ...movimientoBase, cantidad: decimal(), consumible: z.unknown().optional() });
+export const MovimientoEppEntrada = z.object({ ...movimientoBase, cantidad: entero(), epp: z.unknown().optional() });
 
 // ---- Adjustment input ----
 
-const LineaAjusteEntrada = z.strictObject({
+const LineaAjusteEntrada = z.object({
   id: z.unknown().optional(),
   tipoMovimiento: texto(20),
   tipoProducto: texto(20),
@@ -110,7 +110,7 @@ const LineaAjusteEntrada = z.strictObject({
   cantidadDisponible: entero(),
 });
 
-export const AjusteEntrada = z.strictObject({
+export const AjusteEntrada = z.object({
   id: z.unknown().optional(),
   fecha: texto(30),
   observacion: texto(2000),

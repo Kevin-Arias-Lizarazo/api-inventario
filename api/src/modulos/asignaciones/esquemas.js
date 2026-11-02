@@ -42,7 +42,7 @@ const referencia = () => z.object({ id: largo() }).nullable().optional();
 
 // ---- Assignment inputs ----
 
-export const AsignacionHerramientaEntrada = z.strictObject({
+export const AsignacionHerramientaEntrada = z.object({
   id: z.unknown().optional(),
   lugar: texto(500),
   fecha: texto(30),
@@ -53,7 +53,7 @@ export const AsignacionHerramientaEntrada = z.strictObject({
   herramienta: referencia(),
 });
 
-export const AsignacionMaterialEntrada = z.strictObject({
+export const AsignacionMaterialEntrada = z.object({
   id: z.unknown().optional(),
   cantidad: entero(),
   fecha: texto(30),
@@ -63,7 +63,7 @@ export const AsignacionMaterialEntrada = z.strictObject({
   movimientoId: z.unknown().optional(),
 });
 
-export const AsignacionConsumibleEntrada = z.strictObject({
+export const AsignacionConsumibleEntrada = z.object({
   id: z.unknown().optional(),
   cantidad: decimal(),
   fecha: texto(30),
@@ -74,34 +74,34 @@ export const AsignacionConsumibleEntrada = z.strictObject({
 
 // ---- Scan inputs ----
 
-const ItemEscaneoEntrada = z.strictObject({ codigo: texto(50), cantidad: entero() });
+const ItemEscaneoEntrada = z.object({ codigo: texto(50), cantidad: entero() });
 
-export const BloquesEntrada = z.array(z.strictObject({
+export const BloquesEntrada = z.array(z.object({
   operacion: texto(10),
   destinoCodigo: texto(50),
   items: z.array(ItemEscaneoEntrada).max(1000).nullable().optional(),
 })).max(500).nullable();
 
-const ItemLoteEntrada = z.strictObject({
+const ItemLoteEntrada = z.object({
   codigo: texto(50),
   cantidad: decimalExacto(),
-  asignaciones: z.array(z.strictObject({ id: largo(), cantidad: decimalExacto() })).max(1000).nullable().optional(),
+  asignaciones: z.array(z.object({ id: largo(), cantidad: decimalExacto() })).max(1000).nullable().optional(),
 });
 
-export const LotesEntrada = z.array(z.strictObject({
+export const LotesEntrada = z.array(z.object({
   tipo: z.enum(['ASIGNACION', 'DEVOLUCION']).nullable().optional(),
   destinoCodigo: texto(50),
   items: z.array(ItemLoteEntrada).max(1000).nullable().optional(),
 })).max(500).nullable();
 
 /** `tipo` is not part of the Java DTO (inferred from the code prefix); accepted and ignored. */
-export const IncrementoEntrada = z.strictObject({
+export const IncrementoEntrada = z.object({
   tipo: z.unknown().optional(),
   codigo: texto(50),
   cantidad: decimalExacto(),
 });
 
-export const CreacionExpressEntrada = z.strictObject({
+export const CreacionExpressEntrada = z.object({
   tipo: z.enum(['HERRAMIENTA', 'CONSUMIBLE']).nullable().optional(),
   codigo: texto(50),
   nombre: texto(200),

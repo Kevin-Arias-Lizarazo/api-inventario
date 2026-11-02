@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 export default function Instalacion() {
+  const [token, setToken] = useState('');
   const [rootPassword, setRootPassword] = useState('');
   const [confirmar, setConfirmar] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
@@ -27,6 +28,7 @@ export default function Instalacion() {
     setCargando(true);
     try {
       const fd = new FormData();
+      fd.append('tokenInstalacion', token.trim());
       fd.append('rootPassword', rootPassword);
       if (adminPassword) fd.append('adminPassword', adminPassword);
       if (dbArchivo) fd.append('db', dbArchivo);
@@ -88,6 +90,14 @@ export default function Instalacion() {
           Cree el usuario raíz y opcionalmente importe una base de datos o archivos existentes.
         </p>
         <form className="form" onSubmit={completar}>
+          <div className="campo">
+            <label htmlFor="inst-token">Token de instalación</label>
+            <input id="inst-token" type="text" value={token} spellCheck={false} autoComplete="off"
+              onChange={(e) => setToken(e.target.value)} required />
+            <small className="texto-aviso">
+              Está en el archivo <code>/data/install-token</code> del servidor y en el log de arranque.
+            </small>
+          </div>
           <div className="campo">
             <label htmlFor="inst-clave">Contraseña de root (mínimo 8 caracteres)</label>
             <input id="inst-clave" type="password" value={rootPassword}

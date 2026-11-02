@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 const texto = (max = 255) => z.string().max(max).nullable().optional();
 
-export const UsuarioCrearEntrada = z.strictObject({
+export const UsuarioCrearEntrada = z.object({
   id: z.unknown().optional(),
   username: texto(100),
   nombre: texto(200),
@@ -12,7 +12,7 @@ export const UsuarioCrearEntrada = z.strictObject({
   nivel: texto(20),
 });
 
-export const NivelEntrada = z.strictObject({
+export const NivelEntrada = z.object({
   nivel: texto(20),
 });
 

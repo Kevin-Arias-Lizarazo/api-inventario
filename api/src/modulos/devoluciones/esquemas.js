@@ -21,7 +21,7 @@ const largo = () =>
     .transform((v) => (vacio(v) ? null : Math.trunc(Number(v))))
     .pipe(z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER).nullable());
 
-const LineaDevolucionEntrada = z.strictObject({
+const LineaDevolucionEntrada = z.object({
   id: z.unknown().optional(),
   tipo: texto(20),
   productoId: largo(),
@@ -30,7 +30,7 @@ const LineaDevolucionEntrada = z.strictObject({
 });
 
 /** compraId comes from the path (Java overwrites the body value). */
-export const DevolucionEntrada = z.strictObject({
+export const DevolucionEntrada = z.object({
   id: z.unknown().optional(),
   fecha: texto(30),
   observacion: texto(2000),

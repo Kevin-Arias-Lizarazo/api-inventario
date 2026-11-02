@@ -55,7 +55,7 @@ export const registrarRutasAuditoria = (ruta, casos) => {
 
   ruta({
     metodo: 'GET', path: '/api/auditoria/cambios', acceso: SOLO_ADMIN,
-    entrada: { query: z.strictObject({ entidad: z.string().min(1).max(64), id: z.string().min(1).max(64) }) },
+    entrada: { query: z.object({ entidad: z.string().min(1).max(64), id: z.string().min(1).max(64) }) },
     salida: z.array(EventoSalida),
     handler: ({ query }) => casos.historia(query.entidad, query.id),
   });

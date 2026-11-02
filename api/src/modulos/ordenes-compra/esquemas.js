@@ -28,7 +28,7 @@ const doble = () =>
     .transform((v) => (vacio(v) ? null : Number(v)))
     .pipe(z.number().finite().nullable());
 
-const LineaOrdenEntrada = z.strictObject({
+const LineaOrdenEntrada = z.object({
   id: z.unknown().optional(),
   tipo: texto(20),
   productoId: largo(),
@@ -38,7 +38,7 @@ const LineaOrdenEntrada = z.strictObject({
   subtotal: z.unknown().optional(),
 });
 
-export const OrdenCompraEntrada = z.strictObject({
+export const OrdenCompraEntrada = z.object({
   id: z.unknown().optional(),
   fecha: texto(30),
   observacion: texto(2000),

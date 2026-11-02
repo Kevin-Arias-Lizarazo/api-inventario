@@ -27,7 +27,7 @@ export const enteroDesdeQuery = (v, porDefecto) => (v == null || v.trim() === ''
 /** @param {string | undefined} v @returns {number | null} */
 export const idDesdeQuery = (v) => (v == null || v.trim() === '' ? null : Number.parseInt(v.trim(), 10));
 
-export const MinutaEntrada = z.strictObject({
+export const MinutaEntrada = z.object({
   id: z.unknown().optional(),
   hora: texto(20),
   fecha: texto(30),

@@ -1,6 +1,7 @@
 // @ts-check
-// Port of Java DashboardAplicacion. Sums use the Decimal port; voided invoices and purchases
-// are excluded (C4). Alert counts come from the inventario module through ports.
+// Port of Java DashboardAplicacion. Sums use the Decimal port; voided purchases are excluded
+// (C4). C6: gastoFacturasRango = sum of the purchase totals in range (stored in cents).
+// Alert counts come from the inventario module through ports.
 import { DIAS_VENCIMIENTO, enRango, totalizarCategoria } from './dominio.js';
 
 /** @typedef {import('./dominio.js').ProductoDashboard} ProductoDashboard */
@@ -13,7 +14,7 @@ import { DIAS_VENCIMIENTO, enRango, totalizarCategoria } from './dominio.js';
  *   consumibles: () => ProductoDashboard[],
  *   epp: () => ProductoDashboard[],
  *   herramientas: () => ProductoDashboard[],
- *   facturas: () => { fecha: string | null, total: number | null }[],
+ *   totalesCompras: () => { fecha: string | null, totalCentavos: number | null }[],
  *   fechasCompras: () => (string | null)[],
  * }} RepositorioDashboard
  */
@@ -59,10 +60,11 @@ export const crearCasosDashboard = ({ repo, contarAlertasReposicion, contarVenci
       return { tipo, cantidad: t.cantidad, valor: decimal.aNumero(t.valor) };
     });
 
-    let gasto = '0';
-    for (const f of repo.facturas()) {
-      if (enRango(f.fecha, desde, hasta)) gasto = sumar(gasto, f.total ?? 0);
+    let gastoCentavos = '0';
+    for (const c of repo.totalesCompras()) {
+      if (enRango(c.fecha, desde, hasta)) gastoCentavos = sumar(gastoCentavos, c.totalCentavos ?? 0);
     }
+    const gasto = decimal.dividir(gastoCentavos, 100, 2);
     const comprasRango = repo.fechasCompras().filter((fecha) => enRango(fecha, desde, hasta)).length;
 
     return {

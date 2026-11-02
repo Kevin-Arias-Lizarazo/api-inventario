@@ -6,7 +6,7 @@ const REPORTES = [
   { id: 'inventario', etiqueta: 'Inventario completo', url: () => '/api/reportes/inventario.pdf' },
   { id: 'valor', etiqueta: 'Valor del inventario', url: () => '/api/reportes/valor-inventario.pdf' },
   { id: 'alertas', etiqueta: 'Alertas de reposición', url: () => '/api/reportes/alertas-reposicion.pdf' },
-  { id: 'facturas', etiqueta: 'Facturas (rango)', url: (d, h) => {
+  { id: 'facturas', etiqueta: 'Compras / facturas (rango)', url: (d, h) => {
     const q = new URLSearchParams(); if (d) q.set('desde', d); if (h) q.set('hasta', h);
     return `/api/reportes/facturas.pdf?${q}`;
   }},

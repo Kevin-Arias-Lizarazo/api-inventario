@@ -4,7 +4,8 @@
 const COP = new Intl.NumberFormat('es-CO', {
   style: 'currency',
   currency: 'COP',
-  maximumFractionDigits: 0,
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
 });
 
 const NUMERO = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 3 });
@@ -19,7 +20,7 @@ const FECHA_HORA = new Intl.DateTimeFormat('es-CO', {
 
 const SOLO_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** Money in Colombian pesos, no decimals. Empty values render as $ 0. */
+/** Money in Colombian pesos with 2 decimals (e.g. $ 5.000,00). Empty values render as $ 0,00. */
 export function fmtMoneda(n) {
   return COP.format(Number(n) || 0);
 }

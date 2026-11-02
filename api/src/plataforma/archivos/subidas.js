@@ -126,7 +126,7 @@ export const registrarRutasArchivos = (ruta, archivos) => {
     metodo: 'POST',
     path: '/api/archivos',
     acceso: 'autenticado',
-    entrada: { body: z.strictObject({}) },
+    entrada: { body: z.object({}) },
     salida: z.object({ url: z.string() }),
     multipart: { archivos: ['archivo'] },
     handler: async ({ archivos: subidos }, ctx) => {

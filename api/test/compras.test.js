@@ -1,108 +1,294 @@
 // @ts-check
-// Purchasing rules (pure domain): invoice/order totals, payment summary and state, payment and
-// total checks with the Java 0.001 tolerance, and the Java Double.toString used in messages.
+// Purchases (C6: the purchase is the supplier invoice). Pure rules (cents, rounding, payment
+// state) and the use cases over a real in-memory database with a fake inventory port:
+// create -> stock + last cost, edit re-applies, payments vs balance, void blocked by payments.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import * as esquema from '../src/plataforma/db/esquema/index.js';
+import { migrar } from '../src/plataforma/db/migrador.js';
+import { crearRelojSistema } from '../src/dependencias/reloj-sistema.js';
 import { ErrorDominio } from '../src/nucleo/errores.js';
 import { crearDecimal } from '../src/dependencias/decimal-decimaljs.js';
 import {
-  validarCompra, validarFactura, completarSubtotales, sumaPagos, resumenPagos, validarPago,
-  validarTotalContraPagado, dobleJava, productosDistintos, etiquetaCompra,
+  validarCompra, subtotalCentavos, resumenPagos, validarPago, mismasCantidades, productosDistintos, etiquetaCompra,
+  COSTO_OBLIGATORIO, PAGO_EXCEDE_SALDO, PAGO_SIN_PRECIO, ANULE_PAGOS, TOTAL_MENOR_QUE_PAGADO,
 } from '../src/modulos/compras/dominio.js';
+import { aCentavos, aComandoCompra, CompraEntrada, MONTO_DECIMALES } from '../src/modulos/compras/esquemas.js';
+import { crearRepositorioCompras } from '../src/modulos/compras/repositorio.js';
+import { crearCasosCompras } from '../src/modulos/compras/casos-de-uso.js';
 import { validarOrden, completarOrden } from '../src/modulos/ordenes-compra/dominio.js';
 
 const decimal = crearDecimal();
+const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'drizzle', 'principal');
 
 /**
  * @param {() => unknown} fn
  * @param {string} mensaje
+ * @param {string} [tipo]
  */
-const lanza = (fn, mensaje) =>
-  assert.throws(fn, (e) => e instanceof ErrorDominio && e.mensaje === mensaje && e.tipo === 'invalido');
+const lanza = (fn, mensaje, tipo = 'invalido') =>
+  assert.throws(fn, (e) => e instanceof ErrorDominio && e.mensaje === mensaje && e.tipo === tipo);
 
-/** @param {number[]} montos */
-const pagos = (...montos) => montos.map((monto, i) => ({ id: i + 1, facturaId: 1, fecha: '2026-08-15', monto, observacion: null }));
-
-test('completarSubtotales: exact subtotals and total (no binary float noise)', () => {
-  const { lineas, total } = completarSubtotales([
-    { tipo: 'MATERIAL', productoId: 1, cantidad: 10, costoUnitario: 5000 },
-    { tipo: 'ROPA', descripcion: 'Overol', cantidad: 3, costoUnitario: 0.1 },
-    { tipo: 'EPP', productoId: 2, cantidad: 1, costoUnitario: 0.2 },
-  ], decimal);
-  assert.deepEqual(lineas.map((l) => l.subtotal), [50000, 0.3, 0.2]);
-  assert.equal(total, 50000.5); // Java double arithmetic would give 50000.50000000001
-  assert.equal(lineas[1].productoId, null);
+/** @type {import('../src/nucleo/puertos.js').ContextoAuditoria} */
+const CTX = /** @type {any} */ ({
+  actor: { usuarioId: 1, username: 'admin', nivel: 'ADMIN', sesionId: null },
+  origen: { ip: null, requestId: 'test', ruta: 'test' },
 });
 
-test('resumenPagos: PENDIENTE without payments, saldo = total', () => {
-  assert.deepEqual(resumenPagos(50000, [], decimal), { totalPagado: 0, saldo: 50000, estadoPago: 'PENDIENTE' });
-  assert.deepEqual(resumenPagos(null, [], decimal), { totalPagado: 0, saldo: 0, estadoPago: 'PENDIENTE' });
+/** @param {number} n */
+const c = (n) => /** @type {import('../src/nucleo/tipos.js').Centavos} */ (n);
+
+// ---- Pure rules ----
+
+test('aCentavos: pesos with at most 2 decimals, exact conversion', () => {
+  assert.equal(aCentavos(5000.25), 500025);
+  assert.equal(aCentavos('5000.25'), 500025);
+  assert.equal(aCentavos(0.1), 10);
+  assert.equal(aCentavos(1.5), 150);
+  assert.equal(aCentavos('1.500'), 150);
+  assert.equal(aCentavos(''), null);
+  assert.equal(aCentavos(null), null);
+  lanza(() => aCentavos(1.005), MONTO_DECIMALES);
+  lanza(() => aCentavos('0.001'), MONTO_DECIMALES);
+  lanza(() => aCentavos(1e-7), MONTO_DECIMALES);
+  lanza(() => aCentavos('abc'), 'Monto inválido');
 });
 
-test('resumenPagos: PARCIAL, then PAGADA (test-api.mjs flow)', () => {
-  assert.deepEqual(resumenPagos(50000, pagos(20000), decimal), { totalPagado: 20000, saldo: 30000, estadoPago: 'PARCIAL' });
-  assert.deepEqual(resumenPagos(50000, pagos(20000, 30000), decimal), { totalPagado: 50000, saldo: 0, estadoPago: 'PAGADA' });
+test('subtotalCentavos rounds half-up to the cent', () => {
+  assert.equal(subtotalCentavos(3, 33, decimal), 99);
+  assert.equal(subtotalCentavos(1.5, 333, decimal), 500); // 499.5 -> 500
+  assert.equal(subtotalCentavos(2.5, 1, decimal), 3); // half-up, not half-even (2)
 });
 
-test('resumenPagos: exact sums and the 0.001 tolerance', () => {
-  assert.equal(resumenPagos(0.3, pagos(0.1, 0.2), decimal).estadoPago, 'PAGADA');
-  assert.equal(resumenPagos(100, pagos(99.999), decimal).estadoPago, 'PAGADA'); // saldo 0.001 <= 0.001
-  const casi = resumenPagos(100, pagos(99.998), decimal);
-  assert.equal(casi.estadoPago, 'PARCIAL');
-  assert.equal(casi.saldo, 0.002);
-  assert.equal(resumenPagos(100, [{ ...pagos(1)[0], monto: null }], decimal).estadoPago, 'PENDIENTE');
+test('validarCompra: totals in cents, all-or-nothing prices and Java messages', () => {
+  lanza(() => validarCompra({ fecha: '', lineas: [] }, decimal), 'La fecha es obligatoria');
+  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [] }, decimal), 'Debe agregar al menos un artículo');
+  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 0 }] }, decimal), 'La cantidad debe ser mayor a cero');
+  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: null, cantidad: 1 }] }, decimal), 'Tipo de producto no válido: null');
+  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: 'ROPA', cantidad: 1 }] }, decimal), 'La ropa requiere una descripción');
+  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: 'EPP', cantidad: 1 }] }, decimal), 'Seleccione un producto válido');
+  lanza(() => validarCompra({
+    fecha: '2026-08-12',
+    lineas: [{ tipo: 'EPP', productoId: 1, cantidad: 1, costoUnitarioCentavos: 100 }, { tipo: 'EPP', productoId: 2, cantidad: 1 }],
+  }, decimal), COSTO_OBLIGATORIO);
+  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: 'EPP', productoId: 1, cantidad: 1, costoUnitarioCentavos: -1 }] }, decimal), COSTO_OBLIGATORIO);
+
+  const d = validarCompra({
+    fecha: '2026-08-12', numeroFactura: ' F-1 ', proveedorId: 3,
+    lineas: [
+      { tipo: 'MATERIAL', productoId: 1, cantidad: 10, costoUnitarioCentavos: 500000 },
+      { tipo: 'ROPA', descripcion: 'Overol', cantidad: 3, costoUnitarioCentavos: 10 },
+    ],
+  }, decimal);
+  assert.equal(d.numeroFactura, 'F-1');
+  assert.equal(d.sinPrecio, false);
+  assert.deepEqual(d.lineas.map((l) => l.subtotalCentavos), [5000000, 30]);
+  assert.equal(d.totalCentavos, 5000030);
+
+  const sp = validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 2 }] }, decimal);
+  assert.equal(sp.sinPrecio, true);
+  assert.equal(sp.totalCentavos, null);
 });
 
-test('sumaPagos is exact', () => {
-  assert.equal(sumaPagos(pagos(0.1, 0.2), decimal), '0.3');
+test('resumenPagos: PENDIENTE, PARCIAL, PAGADA and SIN_PRECIO (exact cents)', () => {
+  /** @param {number[]} montos */
+  const pagos = (...montos) => montos.map((m, i) => ({ id: i + 1, compraId: 1, fecha: '2026-08-15', montoCentavos: c(m), observacion: null }));
+  assert.deepEqual(resumenPagos({ sinPrecio: false, totalCentavos: 5000000, pagos: [] }),
+    { pagadoCentavos: 0, saldoCentavos: 5000000, estadoPago: 'PENDIENTE' });
+  assert.deepEqual(resumenPagos({ sinPrecio: false, totalCentavos: 5000000, pagos: pagos(2000000) }),
+    { pagadoCentavos: 2000000, saldoCentavos: 3000000, estadoPago: 'PARCIAL' });
+  assert.equal(resumenPagos({ sinPrecio: false, totalCentavos: 30, pagos: pagos(10, 20) }).estadoPago, 'PAGADA');
+  assert.equal(resumenPagos({ sinPrecio: false, totalCentavos: 0, pagos: [] }).estadoPago, 'PAGADA');
+  assert.equal(resumenPagos({ sinPrecio: true, totalCentavos: null, pagos: [] }).estadoPago, 'SIN_PRECIO');
 });
 
-test('validarPago: Java order and messages; excess beyond 0.001 is rejected', () => {
-  lanza(() => validarPago({ fecha: ' ', monto: 1 }, 100, '0', decimal), 'La fecha es obligatoria');
-  lanza(() => validarPago({ fecha: '2026-08-15', monto: 0 }, 100, '0', decimal), 'El monto debe ser mayor a cero');
-  lanza(() => validarPago({ fecha: '2026-08-15', monto: null }, 100, '0', decimal), 'El monto debe ser mayor a cero');
-  lanza(() => validarPago({ fecha: '2026-08-15', monto: 999999 }, 50000, '20000', decimal), 'El pago excede el saldo pendiente');
-  lanza(() => validarPago({ fecha: '2026-08-15', monto: 30000.002 }, 50000, '20000', decimal), 'El pago excede el saldo pendiente');
-  assert.deepEqual(validarPago({ fecha: '2026-08-15', monto: 30000.001 }, 50000, '20000', decimal),
-    { fecha: '2026-08-15', monto: 30000.001, observacion: null });
-  assert.doesNotThrow(() => validarPago({ fecha: '2026-08-15', monto: 0.2 }, 0.3, '0.1', decimal));
+test('validarPago: order and messages', () => {
+  const compra = /** @type {import('../src/modulos/compras/dominio.js').Compra} */ ({
+    id: 1, fecha: '2026-08-15', observacion: null, proveedor: null, numeroFactura: null, sinPrecio: false,
+    totalCentavos: c(5000000), lineas: [], notasMigracion: [],
+    pagos: [{ id: 1, compraId: 1, fecha: '2026-08-15', montoCentavos: c(2000000), observacion: null }],
+  });
+  lanza(() => validarPago({ fecha: ' ', montoCentavos: 1 }, compra), 'La fecha es obligatoria');
+  lanza(() => validarPago({ fecha: '2026-08-15', montoCentavos: 0 }, compra), 'El monto debe ser mayor a cero');
+  lanza(() => validarPago({ fecha: '2026-08-15', montoCentavos: 3000001 }, compra), PAGO_EXCEDE_SALDO);
+  lanza(() => validarPago({ fecha: '2026-08-15', montoCentavos: 1 }, { ...compra, sinPrecio: true }), PAGO_SIN_PRECIO);
+  assert.deepEqual(validarPago({ fecha: '2026-08-15', montoCentavos: 3000000 }, compra),
+    { fecha: '2026-08-15', montoCentavos: 3000000, observacion: null });
 });
 
-test('validarTotalContraPagado: the new total cannot drop below what was paid (Java message)', () => {
-  lanza(() => validarTotalContraPagado(10000, '20000', decimal), 'El total no puede ser menor a lo ya pagado (20000.0) de la factura');
-  lanza(() => validarTotalContraPagado(1, '12500000', decimal), 'El total no puede ser menor a lo ya pagado (1.25E7) de la factura');
-  assert.doesNotThrow(() => validarTotalContraPagado(19999.999, '20000', decimal));
-});
-
-test('dobleJava mirrors Java Double.toString', () => {
-  assert.equal(dobleJava(0), '0.0');
-  assert.equal(dobleJava(20000), '20000.0');
-  assert.equal(dobleJava(0.5), '0.5');
-  assert.equal(dobleJava(1234.56), '1234.56');
-  assert.equal(dobleJava(1e7), '1.0E7');
-  assert.equal(dobleJava(12345678.9), '1.23456789E7');
-  assert.equal(dobleJava(0.0001), '1.0E-4');
-});
-
-test('validarCompra / validarFactura: Java order and messages', () => {
-  lanza(() => validarCompra({ fecha: '', lineas: [] }), 'La fecha es obligatoria');
-  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [] }), 'Debe agregar al menos un artículo');
-  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 0 }] }), 'La cantidad debe ser mayor a cero');
-  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: null, cantidad: 1 }] }), 'Tipo de producto no válido: null');
-  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: 'ROPA', cantidad: 1 }] }), 'La ropa requiere una descripción');
-  lanza(() => validarCompra({ fecha: '2026-08-12', lineas: [{ tipo: 'EPP', cantidad: 1 }] }), 'Seleccione un producto válido');
-  lanza(() => validarFactura({ fecha: '2026-08-12', lineas: [{ tipo: 'EPP', productoId: 1, cantidad: 1, costoUnitario: -1 }] }),
-    'El costo unitario es obligatorio y no puede ser negativo');
-  const d = validarCompra({ fecha: '2026-08-12', proveedorId: 3, lineas: [{ tipo: 'ROPA', descripcion: 'Overol', cantidad: 4 }] });
-  assert.deepEqual(d, { fecha: '2026-08-12', observacion: null, proveedorId: 3, facturaId: null, lineas: [{ tipo: 'ROPA', productoId: null, descripcion: 'Overol', cantidad: 4 }] });
-});
-
-test('productosDistintos skips clothing and de-duplicates (Java recalcularCostos)', () => {
+test('mismasCantidades / productosDistintos / etiquetaCompra', () => {
+  assert.equal(mismasCantidades(
+    [{ tipo: 'MATERIAL', productoId: 1, cantidad: 2 }, { tipo: 'MATERIAL', productoId: 1, cantidad: 3 }, { tipo: 'ROPA', productoId: null, cantidad: 9 }],
+    [{ tipo: 'MATERIAL', productoId: 1, cantidad: 5 }],
+  ), true);
+  assert.equal(mismasCantidades([{ tipo: 'MATERIAL', productoId: 1, cantidad: 2 }], [{ tipo: 'MATERIAL', productoId: 1, cantidad: 3 }]), false);
   assert.deepEqual(productosDistintos([
     { tipo: 'MATERIAL', productoId: 1 }, { tipo: 'ROPA', productoId: null }, { tipo: 'MATERIAL', productoId: 1 }, { tipo: 'EPP', productoId: 1 },
   ]), [{ tipo: 'MATERIAL', productoId: 1 }, { tipo: 'EPP', productoId: 1 }]);
   assert.equal(etiquetaCompra(7), 'Compra #7');
 });
+
+test('esquemas: PUT body echoing computed fields maps to a command in cents', () => {
+  const dto = CompraEntrada.parse({
+    id: 9, proveedor: { id: 4, nombre: 'X' }, numeroFactura: 'F-9', fecha: '2026-08-15', total: 1, saldo: 1, estadoPago: 'PAGADA',
+    pagos: [], notasMigracion: [], lineas: [{ id: 1, tipo: 'MATERIAL', productoId: 2, producto: { id: 2 }, cantidad: '3', costoUnitario: '1500.5', subtotal: 1 }],
+  });
+  const cmd = aComandoCompra(dto);
+  assert.equal(cmd.proveedorId, 4);
+  assert.deepEqual(cmd.lineas, [{ tipo: 'MATERIAL', productoId: 2, descripcion: null, cantidad: 3, costoUnitarioCentavos: 150050 }]);
+});
+
+// ---- Use cases over a real database ----
+
+const preparar = () => {
+  const sqlite = new Database(':memory:');
+  migrar(sqlite, DIR, crearRelojSistema('America/Bogota'));
+  sqlite.exec("INSERT INTO materiales (id, nombre) VALUES (1, 'Cemento'), (2, 'Arena'); INSERT INTO proveedores (id, nombre) VALUES (1, 'Ferretería');");
+  const bd = drizzle({ client: sqlite, schema: esquema });
+
+  /** @type {Map<string, number>} */
+  const stock = new Map();
+  /** @type {Map<string, number | null>} */
+  const costos = new Map();
+  /** @type {{ k: string, cantidad: number, etiqueta: string, anulado: boolean }[]} */
+  const movimientos = [];
+  /** @type {Set<number>} */
+  const conDevoluciones = new Set();
+
+  const casos = crearCasosCompras({
+    repo: crearRepositorioCompras(bd),
+    devoluciones: { tienePorCompra: (id) => conDevoluciones.has(id) },
+    inventario: {
+      verificarProducto: () => {},
+      registrarMovimientoEnTx: (tipo, id, d) => {
+        const k = `${tipo}:${id}`;
+        movimientos.push({ k, cantidad: d.cantidad, etiqueta: d.observacion, anulado: false });
+        stock.set(k, (stock.get(k) ?? 0) + d.cantidad);
+      },
+      anularConEtiquetaEnTx: (tipo, id, etiqueta) => {
+        const k = `${tipo}:${id}`;
+        const lista = movimientos.filter((m) => m.k === k && m.etiqueta === etiqueta && !m.anulado);
+        for (const m of lista) {
+          m.anulado = true;
+          stock.set(k, (stock.get(k) ?? 0) - m.cantidad);
+        }
+        return lista.length;
+      },
+      actualizarUltimoCostoEnTx: (tipo, id, costo) => { costos.set(`${tipo}:${id}`, costo); },
+    },
+    decimal,
+    reloj: { ahoraIso: () => '2026-08-20T10:00:00Z' },
+    transaccion: (fn) => sqlite.transaction(fn)(),
+    auditor: { registrar: () => {} },
+    notificador: { publicar: () => {} },
+  });
+  return { casos, stock, costos, movimientos, conDevoluciones };
+};
+
+test('create: stock goes in, last cost = line price, total in cents, product name joined', () => {
+  const { casos, stock, costos } = preparar();
+  const v = casos.compras.crear({
+    fecha: '2026-08-12', proveedorId: 1, numeroFactura: 'F-100',
+    lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 10, costoUnitarioCentavos: 500025 }],
+  }, CTX);
+  assert.equal(stock.get('MATERIAL:1'), 10);
+  assert.equal(costos.get('MATERIAL:1'), 5000.25);
+  assert.equal(v.totalCentavos, 5000250);
+  assert.equal(v.estadoPago, 'PENDIENTE');
+  assert.equal(v.saldoCentavos, 5000250);
+  assert.deepEqual(v.lineas[0].producto, { id: 1, nombre: 'Cemento' });
+  assert.equal(v.proveedor?.nombre, 'Ferretería');
+});
+
+test('edit re-applies movements and recomputes the last cost', () => {
+  const { casos, stock, costos, movimientos } = preparar();
+  const v = casos.compras.crear({ fecha: '2026-08-12', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 10, costoUnitarioCentavos: 500000 }] }, CTX);
+  const e = casos.compras.actualizar(v.id, {
+    fecha: '2026-08-12', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 4, costoUnitarioCentavos: 450000 }],
+  }, CTX);
+  assert.equal(stock.get('MATERIAL:1'), 4);
+  assert.equal(movimientos.filter((m) => m.etiqueta === `Compra #${v.id}` && !m.anulado).length, 1);
+  assert.equal(costos.get('MATERIAL:1'), 4500);
+  assert.equal(e.totalCentavos, 1800000);
+});
+
+test('payments: balance, over-balance 400, total below paid 409, void blocked until payments are voided', () => {
+  const { casos, stock, costos } = preparar();
+  const v = casos.compras.crear({ fecha: '2026-08-15', lineas: [{ tipo: 'MATERIAL', productoId: 2, cantidad: 1, costoUnitarioCentavos: 5000000 }] }, CTX);
+  const p1 = casos.pagos.crear(v.id, { fecha: '2026-08-15', montoCentavos: 2000000 }, CTX);
+  let actual = casos.compras.obtener(v.id);
+  assert.equal(actual.estadoPago, 'PARCIAL');
+  assert.equal(actual.saldoCentavos, 3000000);
+  lanza(() => casos.pagos.crear(v.id, { fecha: '2026-08-15', montoCentavos: 99999900 }, CTX), PAGO_EXCEDE_SALDO);
+  lanza(() => casos.compras.actualizar(v.id, {
+    fecha: '2026-08-15', lineas: [{ tipo: 'MATERIAL', productoId: 2, cantidad: 1, costoUnitarioCentavos: 100 }],
+  }, CTX), TOTAL_MENOR_QUE_PAGADO, 'conflicto');
+  const p2 = casos.pagos.crear(v.id, { fecha: '2026-08-16', montoCentavos: 3000000 }, CTX);
+  actual = casos.compras.obtener(v.id);
+  assert.equal(actual.estadoPago, 'PAGADA');
+  assert.equal(actual.saldoCentavos, 0);
+
+  lanza(() => casos.compras.anular(v.id, CTX), ANULE_PAGOS, 'conflicto');
+  casos.pagos.anular(p1.id, CTX);
+  casos.pagos.anular(p2.id, CTX);
+  lanza(() => casos.pagos.anular(p2.id, CTX), 'Pago no encontrado', 'no-encontrado');
+  casos.compras.anular(v.id, CTX);
+  assert.equal(stock.get('MATERIAL:2'), 0);
+  assert.equal(costos.get('MATERIAL:2'), null);
+  lanza(() => casos.compras.obtener(v.id), 'Compra no encontrada', 'no-encontrado');
+});
+
+test('sin precio: no payments until the prices are filled in; prices cannot be removed later', () => {
+  const { casos, stock } = preparar();
+  const v = casos.compras.crear({ fecha: '2026-08-15', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 3 }] }, CTX);
+  assert.equal(v.estadoPago, 'SIN_PRECIO');
+  assert.equal(stock.get('MATERIAL:1'), 3);
+  lanza(() => casos.pagos.crear(v.id, { fecha: '2026-08-15', montoCentavos: 100 }, CTX), PAGO_SIN_PRECIO);
+  const conPrecio = casos.compras.actualizar(v.id, {
+    fecha: '2026-08-15', numeroFactura: 'F-7', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 3, costoUnitarioCentavos: 1000 }],
+  }, CTX);
+  assert.equal(conPrecio.sinPrecio, false);
+  assert.equal(conPrecio.estadoPago, 'PENDIENTE');
+  assert.equal(conPrecio.totalCentavos, 3000);
+  assert.equal(stock.get('MATERIAL:1'), 3);
+  lanza(() => casos.compras.actualizar(v.id, { fecha: '2026-08-15', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 3 }] }, CTX), COSTO_OBLIGATORIO);
+});
+
+test('with returns only prices may change (stock untouched); voiding stays blocked', () => {
+  const { casos, stock, conDevoluciones } = preparar();
+  const v = casos.compras.crear({ fecha: '2026-08-15', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 5, costoUnitarioCentavos: 100 }] }, CTX);
+  conDevoluciones.add(v.id);
+  lanza(() => casos.compras.actualizar(v.id, {
+    fecha: '2026-08-15', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 4, costoUnitarioCentavos: 100 }],
+  }, CTX), 'No se puede modificar una compra con devoluciones', 'conflicto');
+  const e = casos.compras.actualizar(v.id, {
+    fecha: '2026-08-15', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 5, costoUnitarioCentavos: 200 }],
+  }, CTX);
+  assert.equal(e.totalCentavos, 1000);
+  assert.equal(stock.get('MATERIAL:1'), 5);
+  lanza(() => casos.compras.anular(v.id, CTX), 'No se puede eliminar una compra con devoluciones', 'conflicto');
+});
+
+test('paged listing: estadoPago, conSaldo and numeroFactura filters', () => {
+  const { casos } = preparar();
+  const a = casos.compras.crear({ fecha: '2026-08-15', numeroFactura: 'A-1', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 1, costoUnitarioCentavos: 1000 }] }, CTX);
+  const b = casos.compras.crear({ fecha: '2026-08-15', numeroFactura: 'B-1', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 1, costoUnitarioCentavos: 1000 }] }, CTX);
+  casos.pagos.crear(b.id, { fecha: '2026-08-15', montoCentavos: 1000 }, CTX);
+  const s = casos.compras.crear({ fecha: '2026-08-15', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 1 }] }, CTX);
+  /** @param {Record<string, string>} filtros */
+  const ids = (filtros) => casos.compras.paginar({ pagina: 0, tamano: 50, q: null, orden: null, dir: null, filtros }).contenido.map((x) => x.id);
+  assert.deepEqual(ids({ estadoPago: 'PENDIENTE' }), [a.id]);
+  assert.deepEqual(ids({ estadoPago: 'PAGADA' }), [b.id]);
+  assert.deepEqual(ids({ estadoPago: 'SIN_PRECIO' }), [s.id]);
+  assert.deepEqual(ids({ conSaldo: 'true' }), [a.id]);
+  assert.deepEqual(ids({ numeroFactura: 'b-' }), [b.id]);
+});
+
+// ---- Purchase orders (kept here: same purchasing area) ----
 
 test('ordenes de compra: Java validation and exact totals', () => {
   lanza(() => validarOrden({ fecha: '2026-08-15', lineas: [{ cantidad: 0, costoUnitario: 1, descripcion: 'x' }] }), 'La cantidad debe ser mayor a cero');

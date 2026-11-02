@@ -12,7 +12,7 @@ export default function ModalDevolucion({ abierto, compra, form, setForm, errore
     >
       <form className="form" onSubmit={onGuardar}>
         <p className="texto-aviso">
-          Baja stock de lo devuelto (parcial OK). No modifica el costo aunque la compra esté facturada.
+          Baja stock de lo devuelto (parcial OK). No modifica el costo ni el total de la compra.
         </p>
         <div className="form-grid">
           <div className="campo">

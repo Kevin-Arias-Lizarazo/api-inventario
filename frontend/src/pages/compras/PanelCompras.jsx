@@ -1,13 +1,17 @@
 import { Tabla, Badge, Paginacion, FilterBar, Cargando } from '../../components/ui';
-import { fmtFecha } from '../../formato';
-import { filtrosComprasIniciales } from './utilidades';
+import { fmtFecha, fmtMoneda } from '../../formato';
+import { filtrosComprasIniciales, ESTADOS_PAGO } from './utilidades';
 
-/** "Compras" tab: filters, paged table and pagination. `paginado` is the page's useListaPaginada result. */
+/**
+ * Purchases list (each purchase is a supplier invoice): filters, paged table and pagination.
+ * `paginado` is the page's useListaPaginada result.
+ */
 export default function PanelCompras({
   paginado,
   proveedores,
   cargando,
   error,
+  onPagos,
   onDevolver,
   onVerDevoluciones,
   onEditar,
@@ -16,35 +20,54 @@ export default function PanelCompras({
   const columnas = [
     { clave: 'fecha', titulo: 'Fecha', orden: 'fecha', render: (c) => fmtFecha(c.fecha) },
     {
+      clave: 'numeroFactura',
+      titulo: 'N° factura',
+      orden: 'numeroFactura',
+      render: (c) => c.numeroFactura || <span className="sin-dato">&mdash;</span>,
+    },
+    {
       clave: 'proveedor',
       titulo: 'Proveedor',
       orden: 'proveedor.nombre',
-      render: (c) => (c.proveedor ? c.proveedor.nombre : <span className="sin-dato">&mdash;</span>),
+      render: (c) => (c.proveedor ? c.proveedor.nombre : <span className="sin-dato">Informal</span>),
     },
-    { clave: 'articulos', titulo: 'Artículos', render: (c) => (c.lineas || []).length },
     {
-      clave: 'estado',
-      titulo: 'Estado',
-      render: (c) =>
-        c.facturaId ? <Badge tipo="verde">Facturada</Badge> : <Badge tipo="amarillo">Sin facturar</Badge>,
+      clave: 'total',
+      titulo: 'Total',
+      orden: 'total',
+      render: (c) => (c.total == null ? <span className="sin-dato">&mdash;</span> : fmtMoneda(c.total)),
     },
-    { clave: 'observacion', titulo: 'Observación' },
+    { clave: 'saldo', titulo: 'Saldo', orden: 'saldo', render: (c) => fmtMoneda(c.saldo) },
+    {
+      clave: 'estadoPago',
+      titulo: 'Estado de pago',
+      render: (c) => {
+        const e = ESTADOS_PAGO[c.estadoPago] || ESTADOS_PAGO.PENDIENTE;
+        return (
+          <>
+            <Badge tipo={e.badge}>{e.etiqueta}</Badge>
+            {(c.notasMigracion || []).length > 0 && <> <Badge tipo="amarillo">Revisar</Badge></>}
+          </>
+        );
+      },
+    },
     {
       clave: 'acciones',
       titulo: '',
       render: (c) => (
         <div className="acciones">
+          <button type="button" className="btn btn-borde" onClick={() => onPagos(c)}>
+            Pagos
+          </button>
+          <button type="button" className="btn btn-borde" onClick={() => onEditar(c)}>
+            {c.estadoPago === 'SIN_PRECIO' ? 'Registrar factura' : 'Editar'}
+          </button>
           <button type="button" className="btn btn-borde" onClick={() => onDevolver(c)}>
             Devolver
           </button>
           <button type="button" className="btn btn-borde" onClick={() => onVerDevoluciones(c)}>
             Devoluciones
           </button>
-          {!c.facturaId && (
-            <button type="button" className="btn btn-borde" onClick={() => onEditar(c)}>
-              Editar
-            </button>
-          )}
           <button type="button" className="btn btn-peligro" onClick={() => onEliminar(c)}>
             Eliminar
           </button>
@@ -59,12 +82,11 @@ export default function PanelCompras({
         campos={[
           {
             tipo: 'select',
-            clave: 'facturada',
-            etiqueta: 'Filtrar por estado',
+            clave: 'estadoPago',
+            etiqueta: 'Filtrar por estado de pago',
             opciones: [
               { valor: '', etiqueta: 'Todos los estados' },
-              { valor: 'false', etiqueta: 'Sin facturar' },
-              { valor: 'true', etiqueta: 'Facturadas' },
+              ...Object.entries(ESTADOS_PAGO).map(([valor, e]) => ({ valor, etiqueta: e.etiqueta })),
             ],
           },
           {
@@ -77,7 +99,7 @@ export default function PanelCompras({
             ],
           },
           { tipo: 'date', clave: 'fecha', etiqueta: 'Filtrar por fecha' },
-          { tipo: 'search', clave: 'q', etiqueta: 'Buscar…' },
+          { tipo: 'search', clave: 'q', etiqueta: 'Buscar por N° factura, proveedor u observación…' },
         ]}
         filtros={paginado.filtros}
         onCambio={(nuevos) => paginado.setFiltros({ ...nuevos, q: (nuevos.q || '').trim() })}

@@ -26,7 +26,7 @@ export const enteroDesdeQuery = (v, porDefecto) => (v == null || v.trim() === ''
 /** @param {string | undefined} v @returns {number | null} */
 export const idDesdeQuery = (v) => (v == null || v.trim() === '' ? null : Number.parseInt(v.trim(), 10));
 
-export const EntregaEppEntrada = z.strictObject({
+export const EntregaEppEntrada = z.object({
   id: z.unknown().optional(),
   fecha: texto(30),
   observacion: texto(2000),
@@ -37,7 +37,7 @@ export const EntregaEppEntrada = z.strictObject({
   epp: referencia(),
 });
 
-export const EntregaRopaEntrada = z.strictObject({
+export const EntregaRopaEntrada = z.object({
   id: z.unknown().optional(),
   fecha: texto(30),
   fotoUrl: texto(500),

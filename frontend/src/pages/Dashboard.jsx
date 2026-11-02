@@ -32,7 +32,7 @@ export default function Dashboard() {
 
   useEffect(() => { cargar(); }, [cargar]);
   useEffect(() => suscribir(
-    ['materiales', 'consumibles', 'epp', 'herramientas', 'facturas', 'compras', 'ajustes'],
+    ['materiales', 'consumibles', 'epp', 'herramientas', 'compras', 'ajustes'],
     () => cargar()
   ), [suscribir, cargar]);
 
@@ -60,7 +60,7 @@ export default function Dashboard() {
         <a className="valor-item" href="#alertas-vencimientos">
           <span>EPP por vencer</span><strong><Badge tipo="amarillo">{data.alertasVencimientoEpp}</Badge></strong>
         </a>
-        <Link className="valor-item" to="/compras"><span>Gasto facturas (rango)</span><strong>{fmtMoneda(data.gastoFacturasRango)}</strong></Link>
+        <Link className="valor-item" to="/compras"><span>Gasto en compras (rango)</span><strong>{fmtMoneda(data.gastoFacturasRango)}</strong></Link>
         <Link className="valor-item" to="/compras"><span>Compras (rango)</span><strong>{data.comprasRango}</strong></Link>
       </div>
       <h3>Valor por categoría</h3>
