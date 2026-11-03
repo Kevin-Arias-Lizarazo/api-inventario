@@ -28,6 +28,7 @@ import {
  * @typedef {{
  *   repo: RepositorioProyectos,
  *   tieneMinutas: (proyectoId: number) => boolean,
+ *   tieneGastos: (proyectoId: number) => boolean,
  *   hoyLocal: () => string,
  *   transaccion: import('../../nucleo/puertos.js').Transaccion,
  *   auditor: import('../../nucleo/puertos.js').Auditor,
@@ -39,7 +40,7 @@ import {
 const RECURSO = 'proyectos';
 
 /** @param {Puertos} p */
-export const crearCasosProyectos = ({ repo, tieneMinutas, hoyLocal, transaccion, auditor, notificador }) => {
+export const crearCasosProyectos = ({ repo, tieneMinutas, tieneGastos, hoyLocal, transaccion, auditor, notificador }) => {
   /** @param {number} id */
   const obtener = (id) => {
     const pr = repo.porId(id);
@@ -125,6 +126,7 @@ export const crearCasosProyectos = ({ repo, tieneMinutas, hoyLocal, transaccion,
       transaccion(() => {
         const antes = obtener(id);
         if (tieneMinutas(id)) throw conflicto('No se puede eliminar: el proyecto tiene minutas asociadas');
+        if (tieneGastos(id)) throw conflicto('No se puede eliminar: el proyecto tiene gastos asociados');
         repo.eliminar(id);
         auditor.registrar(ctx, { accion: 'proyectos.eliminar', entidad: { tipo: RECURSO, id }, antes });
       });

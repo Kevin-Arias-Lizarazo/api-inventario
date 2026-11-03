@@ -42,6 +42,8 @@ export const asignacionesMateriales = sqliteTable(
     movimientoId: integer('movimiento_id'),
     materialId: integer('material_id'),
     proyectoId: integer('proyecto_id'),
+    /** Weighted average cost at assignment time (0008); NULL on legacy rows. */
+    costoUnitarioCentavos: integer('costo_unitario_centavos'),
     ...anulacion(),
   },
   (t) => [
@@ -61,6 +63,8 @@ export const asignacionesConsumibles = sqliteTable(
     observacion: text('observacion'),
     consumibleId: integer('consumible_id'),
     proyectoId: integer('proyecto_id'),
+    /** Weighted average cost at assignment time (0008); NULL on legacy rows. */
+    costoUnitarioCentavos: integer('costo_unitario_centavos'),
     ...anulacion(),
   },
   (t) => [

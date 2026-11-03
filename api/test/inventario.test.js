@@ -127,6 +127,7 @@ const casosConFakes = (o = {}) => {
     },
     devoluciones: { tieneProducto: () => false },
     entregasEpp: { tieneEpp: () => false, conVencimiento: () => [] },
+    preciosCompra: { lineasDeProducto: () => [] },
     decimal: /** @type {any} */ ({}),
     reloj: { ahoraIso: () => '2026-10-31T00:00:00.000Z', hoyLocal: () => '2026-10-31' },
     firmador: { firmar: (u) => u ?? null, normalizar: (u) => u ?? null },

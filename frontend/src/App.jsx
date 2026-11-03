@@ -21,6 +21,7 @@ import Ajustes from './pages/Ajustes';
 import Codigos from './pages/Codigos';
 import Escaneo from './pages/Escaneo';
 import Proyectos from './pages/Proyectos';
+import DetalleProyecto from './pages/DetalleProyecto';
 import Compras from './pages/Compras';
 import OrdenesCompra from './pages/OrdenesCompra';
 import CuentasPorPagar from './pages/CuentasPorPagar';
@@ -76,6 +77,7 @@ export default function App() {
         <Route path="/proyectos" element={<Proyectos />} />
         <Route path="/proyectos/asignaciones-consumibles" element={<AsignacionesConsumibles />} />
         <Route path="/proyectos/asignaciones-materiales" element={<AsignacionesMateriales />} />
+        <Route path="/proyectos/:id" element={<DetalleProyecto />} />
         <Route path="/compras" element={<Compras />} />
         <Route path="/compras/ordenes" element={<OrdenesCompra />} />
         <Route path="/compras/cuentas-pagar" element={<CuentasPorPagar />} />

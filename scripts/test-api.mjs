@@ -713,6 +713,52 @@ async function main() {
   });
   ok("PUT proveedor", provPut.status === 200 && provPut.data.telefono === "601 111 1111");
 
+  // ===== Costo promedio ponderado, gastos y detalle de proyecto =====
+  const mProm = await request("/api/materiales", { method: "POST", body: { nombre: "Material Promedio " + runId, unidad: "bulto" } });
+  const mPromId = mProm.data.id;
+  await request("/api/compras", { method: "POST", body: { fecha: "2026-07-01", lineas: [{ tipo: "MATERIAL", productoId: mPromId, cantidad: 10, costoUnitario: 5000 }] } });
+  await request("/api/compras", { method: "POST", body: { fecha: "2026-07-02", lineas: [{ tipo: "MATERIAL", productoId: mPromId, cantidad: 5, costoUnitario: 6500 }] } });
+  const mPromGet = await request(`/api/materiales/${mPromId}`);
+  ok("costoPromedio tras 10 a 5000 y 5 a 6500 = 5500", mPromGet.status === 200 && mPromGet.data.costoPromedio === 5500,
+    `costoPromedio=${mPromGet.data?.costoPromedio}`);
+  const mPromLista = await request("/api/materiales");
+  ok("GET materiales incluye costoPromedio", mPromLista.data.some((m) => m.id === mPromId && m.costoPromedio === 5500));
+
+  const proyDet = await request("/api/proyectos", { method: "POST", body: { nombre: "Proy Detalle " + runId } });
+  const proyDetId = proyDet.data.id;
+  const asigProm = await request("/api/asignaciones-materiales", {
+    method: "POST", body: { material: { id: mPromId }, proyecto: { id: proyDetId }, cantidad: 2, fecha: "2026-07-03" },
+  });
+  ok("asignación de material para detalle", asigProm.status === 201 || asigProm.status === 200, `status=${asigProm.status}`);
+  const cats = await request("/api/categorias-gasto");
+  ok("GET categorias-gasto", cats.status === 200 && cats.data.some((c) => c.nombre === "Acarreo"));
+  const catAcarreo = cats.data.find((c) => c.nombre === "Acarreo");
+  const catDup = await request("/api/categorias-gasto", { method: "POST", body: { nombre: "acarreo" } });
+  ok("categoría duplicada (409)", catDup.status === 409, `status=${catDup.status}`);
+  const gasto = await request("/api/gastos-proyecto", {
+    method: "POST", body: { proyectoId: proyDetId, fecha: "2026-07-04", categoriaId: catAcarreo.id, descripcion: "Acarreo", proveedorId: provId, monto: 150000.5 },
+  });
+  ok("POST gasto de proyecto", gasto.status === 201 && gasto.data.monto === 150000.5, `status=${gasto.status}`);
+  const gastoCero = await request("/api/gastos-proyecto", {
+    method: "POST", body: { proyectoId: proyDetId, fecha: "2026-07-04", categoriaId: catAcarreo.id, monto: 0 },
+  });
+  ok("gasto con monto 0 (400)", gastoCero.status === 400, `status=${gastoCero.status}`);
+  const gastosProy = await request(`/api/proyectos/${proyDetId}/gastos`);
+  ok("GET gastos del proyecto", gastosProy.status === 200 && gastosProy.data.length === 1);
+  const det = await request(`/api/proyectos/${proyDetId}/detalle`);
+  ok("GET detalle de proyecto", det.status === 200 && det.data.materiales.length === 1 && det.data.otrosGastos.length === 1,
+    `status=${det.status}`);
+  ok("detalle: precio snapshot 5500 y totales",
+    det.data.materiales[0]?.precioUnitario === 5500 && det.data.materiales[0]?.precioEstimado === false &&
+    det.data.totales.materiales === 11000 && det.data.totales.otrosGastos === 150000.5 &&
+    det.data.totales.total === det.data.totales.materiales + det.data.totales.manoDeObra + det.data.totales.otrosGastos,
+    JSON.stringify(det.data?.totales));
+  const det404 = await request("/api/proyectos/999999999/detalle");
+  ok("detalle de proyecto inexistente (404)", det404.status === 404, `status=${det404.status}`);
+  const delGasto = await request(`/api/gastos-proyecto/${gasto.data.id}`, { method: "DELETE" });
+  const detSinGasto = await request(`/api/proyectos/${proyDetId}/detalle`);
+  ok("anular gasto (204) lo saca del detalle", delGasto.status === 204 && detSinGasto.data.otrosGastos.length === 0);
+
   // ===== C6: la compra es la factura (precios, total, pagos y saldo por documento) =====
   const mCompra = await request("/api/materiales", {
     method: "POST",

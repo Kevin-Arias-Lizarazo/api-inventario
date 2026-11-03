@@ -5,7 +5,8 @@
 //   "Compra #id" movements with compensation. Voided documents leave listings, balances and
 //   last-cost calculations.
 // - Last cost of products goes through an inventory port: set from the line price on create,
-//   recomputed from the latest non-voided purchase line on edit and void.
+//   recomputed from the latest non-voided purchase line on edit and void. The weighted average
+//   cost is recalculated (costos port) for every product touched, in the same transaction.
 // - Money is integer cents; conversion to pesos happens at the HTTP boundary (esquemas.js)
 //   and, for the product last cost (stored in pesos), through the Decimal port.
 // - SSE after commit.
@@ -65,6 +66,12 @@ import {
  */
 
 /**
+ * Weighted average cost of the inventory, recalculated (replay of the product's movements)
+ * inside the caller's transaction after the purchase movements are written or voided.
+ * @typedef {{ recalcularPromedioEnTx: (tipo: TipoProducto, productoId: number, ctx: ContextoAuditoria) => unknown }} PuertoCostos
+ */
+
+/**
  * Voided returns do not count.
  * @typedef {{ tienePorCompra: (compraId: number) => boolean }} PuertoDevoluciones
  */
@@ -81,6 +88,7 @@ import {
  *   repo: RepositorioCompras,
  *   devoluciones: PuertoDevoluciones,
  *   inventario: PuertoInventario,
+ *   costos: PuertoCostos,
  *   decimal: import('./dominio.js').Aritmetica & AritmeticaPesos,
  *   reloj: { ahoraIso: () => string },
  *   transaccion: import('../../nucleo/puertos.js').Transaccion,
@@ -101,7 +109,7 @@ const MOTIVO_USUARIO = 'Anulado por el usuario';
 
 /** @param {Puertos} p */
 export const crearCasosCompras = (p) => {
-  const { repo, devoluciones, inventario, decimal, reloj, transaccion, auditor, notificador } = p;
+  const { repo, devoluciones, inventario, costos, decimal, reloj, transaccion, auditor, notificador } = p;
 
   /** @param {Iterable<string>} recursos */
   const publicar = (recursos) => {
@@ -203,6 +211,15 @@ export const crearCasosCompras = (p) => {
     }
   };
 
+  /**
+   * Weighted average of every product touched (call after the purchase rows and movements are written).
+   * @param {{ tipo: string | null, productoId: number | null }[]} lineas
+   * @param {ContextoAuditoria} ctx
+   */
+  const recalcularPromedios = (lineas, ctx) => {
+    for (const { tipo, productoId } of productosDistintos(lineas)) costos.recalcularPromedioEnTx(tipo, productoId, ctx);
+  };
+
   const comprasCasos = {
     listar: () => repo.compras.todos().map(vista),
 
@@ -224,6 +241,7 @@ export const crearCasosCompras = (p) => {
         const c = repo.compras.insertar(datos);
         aplicarMovimientos(c, ctx);
         actualizarCostos(c, ctx);
+        recalcularPromedios(c.lineas, ctx);
         auditor.registrar(ctx, { accion: 'compras.crear', entidad: { tipo: 'compras', id: c.id }, despues: c });
         return c;
       });
@@ -252,6 +270,7 @@ export const crearCasosCompras = (p) => {
         const c = repo.compras.actualizar(id, datos);
         if (!conDevoluciones) aplicarMovimientos(c, ctx);
         recalcularCostos([...actual.lineas, ...c.lineas], ctx);
+        recalcularPromedios([...actual.lineas, ...c.lineas], ctx);
         auditor.registrar(ctx, { accion: 'compras.editar', entidad: { tipo: 'compras', id }, antes: actual, despues: c });
         return { antes: actual, despues: c };
       });
@@ -277,6 +296,7 @@ export const crearCasosCompras = (p) => {
           despues: { ...actual, anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }, motivo: a.motivo,
         });
         recalcularCostos(actual.lineas, ctx);
+        recalcularPromedios(actual.lineas, ctx);
         return actual;
       });
       publicar(recursosCompra(antes.lineas));

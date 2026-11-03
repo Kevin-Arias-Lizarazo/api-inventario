@@ -17,6 +17,7 @@ import {
   datosNuevoEpp, datosEppEditado,
   validarAjuste, normalizarLinea, etiquetaAjuste,
   bajoMinimo, ordenarAlertasReposicion, ordenarAlertasVencimiento, diasRestantes, ventanaVencimiento,
+  preciosPorCompra, costoPromedioReplay,
 } from './dominio.js';
 
 /** @typedef {import('./dominio.js').TipoProducto} TipoProducto */
@@ -74,7 +75,17 @@ import {
  *   actualizar: (id: number, d: DatosMovimiento) => Movimiento<P>,
  *   anular: (id: number, a: Anulacion) => void,
  *   anularPorProducto: (productoId: number, a: Anulacion) => number,
+ *   paraCosto: (productoId: number) => import('./dominio.js').MovimientoCosto[],
  * }} RepoMovimientos
+ */
+
+/**
+ * Weighted average cost rows (cents). A product without a row has no average.
+ * @typedef {{
+ *   leer: (tipo: TipoProducto, productoId: number) => { promedioCentavos: number | null, baseCentavos: number | null } | null,
+ *   promedios: (tipo: TipoProducto) => Map<number, number | null>,
+ *   guardar: (tipo: TipoProducto, productoId: number, promedioCentavos: number | null, actualizadoEn: string) => void,
+ * }} RepoCostos
  */
 
 /**
@@ -100,6 +111,7 @@ import {
  *     EPP: RepoMovimientos<Epp>,
  *   },
  *   ajustes: RepoAjustes,
+ *   costos: RepoCostos,
  * }} RepositorioInventario
  */
 
@@ -154,6 +166,14 @@ import {
  */
 
 /**
+ * Purchase lines of one product in non-voided purchases (compras module), for the weighted
+ * average replay: the unit price of a "Compra #id" ingreso comes from them.
+ * @typedef {{
+ *   lineasDeProducto: (tipo: TipoProducto, productoId: number) => import('./dominio.js').LineaCompraCosto[],
+ * }} PuertoPreciosCompra
+ */
+
+/**
  * Exact decimal arithmetic (subset of the Decimal dependency contract).
  * @typedef {{
  *   sumar: (a: string | number, b: string | number) => string,
@@ -162,7 +182,7 @@ import {
  *   redondear: (a: string | number, decimales: number) => string,
  *   comparar: (a: string | number, b: string | number) => number,
  *   aNumero: (a: string | number) => number,
- * }} Aritmetica
+ * } & import('./dominio.js').AritmeticaCosto} Aritmetica
  */
 
 /**
@@ -171,6 +191,7 @@ import {
  *   asignaciones: PuertoAsignacionesHerramientas,
  *   devoluciones: PuertoDevoluciones,
  *   entregasEpp: PuertoEntregasEpp,
+ *   preciosCompra: PuertoPreciosCompra,
  *   decimal: Aritmetica,
  *   reloj: { ahoraIso: () => string, hoyLocal: () => string },
  *   firmador: import('../../nucleo/puertos.js').FirmadorUrls,
@@ -200,7 +221,7 @@ const infoTipo = (tipo) => {
 
 /** @param {Puertos} p */
 export const crearCasosInventario = (p) => {
-  const { repo, asignaciones, devoluciones, entregasEpp, decimal, reloj, firmador, transaccion, auditor, notificador } = p;
+  const { repo, asignaciones, devoluciones, entregasEpp, preciosCompra, decimal, reloj, firmador, transaccion, auditor, notificador } = p;
 
   /** @param {...string} recursos */
   const publicar = (...recursos) => {
@@ -427,6 +448,73 @@ export const crearCasosInventario = (p) => {
     });
   };
 
+  // ---- Weighted average cost ----
+
+  /**
+   * Current weighted average in cents (null when the product has no cost row yet).
+   * @param {TipoProducto} tipo
+   * @param {number} productoId
+   */
+  const costoPromedioCentavos = (tipo, productoId) => repo.costos.leer(tipo, productoId)?.promedioCentavos ?? null;
+
+  /**
+   * Recomputes the weighted average by replaying the product's non-voided movements (see
+   * costoPromedioReplay) and stores it, inside the caller's transaction. Audited as
+   * `costos.recalcular` only when the value changes. A product that no longer exists is skipped.
+   * @param {TipoProducto} tipo
+   * @param {number} productoId
+   * @param {ContextoAuditoria} ctx
+   * @returns {number | null} the stored average in cents
+   */
+  const recalcularCostoPromedioEnTx = (tipo, productoId, ctx) => {
+    const catalogo = tipo === 'HERRAMIENTA' ? repo.herramientas : tipo === 'MATERIAL' ? repo.materiales : tipo === 'CONSUMIBLE' ? repo.consumibles : repo.epp;
+    if (catalogo.porId(productoId) == null) return null;
+    const actual = repo.costos.leer(tipo, productoId);
+    const precios = preciosPorCompra(preciosCompra.lineasDeProducto(tipo, productoId), decimal);
+    const nuevo = costoPromedioReplay(
+      actual?.baseCentavos ?? null,
+      repo.movimientos[tipo].paraCosto(productoId),
+      (compraId) => precios.get(compraId) ?? null,
+      decimal,
+    );
+    // A missing row reads as null: nothing to write when the value stays the same.
+    const antes = actual?.promedioCentavos ?? null;
+    if (antes === nuevo) return nuevo;
+    repo.costos.guardar(tipo, productoId, nuevo, reloj.ahoraIso());
+    const { recurso } = infoTipo(tipo);
+    auditor.registrar(ctx, {
+      accion: 'costos.recalcular',
+      entidad: { tipo: recurso, id: productoId },
+      antes: { costoPromedioCentavos: antes },
+      despues: { costoPromedioCentavos: nuevo },
+    });
+    return nuevo;
+  };
+
+  /**
+   * Average of each product of a kind, for the listings (cents; missing row = null).
+   * @param {TipoProducto} tipo
+   */
+  const promediosDe = (tipo) => repo.costos.promedios(tipo);
+
+  /**
+   * @template {{ id: number }} P
+   * @param {P} x
+   * @param {number | null} costo
+   */
+  const conCosto = (x, costo) => ({ ...x, costoPromedioCentavos: costo });
+
+  /**
+   * Signed view + average of each product of a listing (one query for the averages).
+   * @template {{ id: number, fotoUrl: string | null }} P
+   * @param {TipoProducto} tipo
+   * @param {P[]} lista
+   */
+  const listarConCosto = (tipo, lista) => {
+    const costos = promediosDe(tipo);
+    return lista.map((x) => conCosto(vistaProducto(x), costos.get(x.id) ?? null));
+  };
+
   // ---- Movement use cases per product kind ----
 
   /** @param {TipoProducto} tipo */
@@ -510,20 +598,25 @@ export const crearCasosInventario = (p) => {
   const herramientas = {
     listar() {
       const asignadas = asignaciones.activasPorHerramienta();
-      return repo.herramientas.todos().map((h) => vistaHerramienta(h, asignadas.get(h.id) ?? 0));
+      const costos = promediosDe('HERRAMIENTA');
+      return repo.herramientas.todos().map((h) => conCosto(vistaHerramienta(h, asignadas.get(h.id) ?? 0), costos.get(h.id) ?? null));
     },
 
     /** @param {ConsultaPaginada} c */
     paginar(c) {
       const pagina = repo.herramientas.paginar(c);
       const asignadas = asignaciones.activasPorHerramienta();
-      return { ...pagina, contenido: pagina.contenido.map((h) => vistaHerramienta(h, asignadas.get(h.id) ?? 0)) };
+      const costos = promediosDe('HERRAMIENTA');
+      return {
+        ...pagina,
+        contenido: pagina.contenido.map((h) => conCosto(vistaHerramienta(h, asignadas.get(h.id) ?? 0), costos.get(h.id) ?? null)),
+      };
     },
 
     /** @param {number} id */
     obtener(id) {
       const h = obtenerHerramienta(id);
-      return vistaHerramienta(h, asignaciones.activas(id));
+      return conCosto(vistaHerramienta(h, asignaciones.activas(id)), costoPromedioCentavos('HERRAMIENTA', id));
     },
 
     /** @param {ComandoHerramienta} cmd @param {ContextoAuditoria} ctx */
@@ -659,16 +752,16 @@ export const crearCasosInventario = (p) => {
   // ---- Materials ----
 
   const materiales = {
-    listar: () => repo.materiales.todos().map(vistaProducto),
+    listar: () => listarConCosto('MATERIAL', repo.materiales.todos()),
 
     /** @param {ConsultaPaginada} c */
     paginar(c) {
       const pagina = repo.materiales.paginar(c);
-      return { ...pagina, contenido: pagina.contenido.map(vistaProducto) };
+      return { ...pagina, contenido: listarConCosto('MATERIAL', pagina.contenido) };
     },
 
     /** @param {number} id */
-    obtener: (id) => vistaProducto(obtenerMaterial(id)),
+    obtener: (id) => conCosto(vistaProducto(obtenerMaterial(id)), costoPromedioCentavos('MATERIAL', id)),
 
     /** @param {ComandoProducto} cmd @param {ContextoAuditoria} ctx */
     crear(cmd, ctx) {
@@ -714,16 +807,16 @@ export const crearCasosInventario = (p) => {
   // ---- Consumables ----
 
   const consumibles = {
-    listar: () => repo.consumibles.todos().map(vistaProducto),
+    listar: () => listarConCosto('CONSUMIBLE', repo.consumibles.todos()),
 
     /** @param {ConsultaPaginada} c */
     paginar(c) {
       const pagina = repo.consumibles.paginar(c);
-      return { ...pagina, contenido: pagina.contenido.map(vistaProducto) };
+      return { ...pagina, contenido: listarConCosto('CONSUMIBLE', pagina.contenido) };
     },
 
     /** @param {number} id */
-    obtener: (id) => vistaProducto(obtenerConsumible(id)),
+    obtener: (id) => conCosto(vistaProducto(obtenerConsumible(id)), costoPromedioCentavos('CONSUMIBLE', id)),
 
     /** @param {ComandoProducto} cmd @param {ContextoAuditoria} ctx */
     crear(cmd, ctx) {
@@ -789,16 +882,16 @@ export const crearCasosInventario = (p) => {
   // ---- PPE ----
 
   const epp = {
-    listar: () => repo.epp.todos().map(vistaProducto),
+    listar: () => listarConCosto('EPP', repo.epp.todos()),
 
     /** @param {ConsultaPaginada} c */
     paginar(c) {
       const pagina = repo.epp.paginar(c);
-      return { ...pagina, contenido: pagina.contenido.map(vistaProducto) };
+      return { ...pagina, contenido: listarConCosto('EPP', pagina.contenido) };
     },
 
     /** @param {number} id */
-    obtener: (id) => vistaProducto(obtenerEpp(id)),
+    obtener: (id) => conCosto(vistaProducto(obtenerEpp(id)), costoPromedioCentavos('EPP', id)),
 
     /** @param {ComandoProducto} cmd @param {ContextoAuditoria} ctx */
     crear(cmd, ctx) {
@@ -872,6 +965,22 @@ export const crearCasosInventario = (p) => {
     return recursos;
   };
 
+  /**
+   * A (possibly backdated) adjustment changes the stock the later purchases average against.
+   * @param {Ajuste} a
+   * @param {ContextoAuditoria} ctx
+   */
+  const recalcularCostosAjuste = (a, ctx) => {
+    const vistos = new Set();
+    for (const l of a.lineas) {
+      if (!esTipoProducto(l.tipoProducto) || l.productoId == null) continue;
+      const k = `${l.tipoProducto}:${l.productoId}`;
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      recalcularCostoPromedioEnTx(l.tipoProducto, l.productoId, ctx);
+    }
+  };
+
   const ajustesCasos = {
     listar: () => repo.ajustes.todos(),
 
@@ -891,6 +1000,7 @@ export const crearCasosInventario = (p) => {
             tipo: l.tipoMovimiento, cantidad: l.cantidad, fecha: ajuste.fecha, observacion: etiqueta,
           }, ctx);
         }
+        recalcularCostosAjuste(ajuste, ctx);
         auditor.registrar(ctx, { accion: 'ajustes.crear', entidad: { tipo: 'ajustes', id: ajuste.id }, despues: ajuste });
         return ajuste;
       });
@@ -914,6 +1024,7 @@ export const crearCasosInventario = (p) => {
           if (!esTipoProducto(l.tipoProducto) || l.productoId == null) continue;
           anularConEtiquetaEnTx(l.tipoProducto, l.productoId, etiqueta, motivo, ctx);
         }
+        recalcularCostosAjuste(antes, ctx);
         const a = anulacion(ctx, 'Anulado por el usuario');
         repo.ajustes.anular(id, a);
         auditor.registrar(ctx, {
@@ -1019,9 +1130,14 @@ export const crearCasosInventario = (p) => {
       anularMovimientoEnTx,
       anularConEtiquetaEnTx,
     },
-    /** Last-cost updates for the purchases (compras module); call inside the caller's transaction. */
+    /**
+     * Last cost and weighted average for other modules (compras, asignaciones, detalle de
+     * proyecto); the *EnTx operations run inside the caller's transaction.
+     */
     costos: {
       actualizarUltimoCostoEnTx,
+      recalcularCostoPromedioEnTx,
+      costoPromedioCentavos,
     },
   };
 };

@@ -97,7 +97,9 @@ export function itemActivo(item, path) {
 
 /**
  * The item that owns `path`: the longest matching route wins, so /empleados/contratos belongs to
- * Contratos and not to Empleados, and /empleados/12 (detail) falls back to Empleados.
+ * Contratos and not to Empleados, and /empleados/12 (detail) falls back to Empleados. Likewise
+ * /proyectos/12 (project detail) falls back to Proyectos while /proyectos/asignaciones-* keep
+ * their own items (longer base).
  */
 export function itemDeRuta(grupos, path) {
   const pathname = path.split('?')[0];

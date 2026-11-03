@@ -8,7 +8,7 @@ import { Tabla, Microsofto, Badge, MiniImagen, Paginacion, Cargando } from '../c
 import SubidaImagen from '../components/SubidaImagen';
 import QrCodigo from '../components/QrCodigo';
 import { confirmar, avisar } from '../components/dialogos-api';
-import { fmtFecha } from '../formato';
+import { fmtFecha, fmtMoneda } from '../formato';
 
 const inicialItem = () => ({
   nombre: '',
@@ -191,6 +191,17 @@ export default function Inventario({ config, titulo }) {
       titulo: 'Mín.',
       orden: 'stockMinimo',
       render: (x) => (x.stockMinimo != null && x.stockMinimo > 0 ? formatoNumero(x.stockMinimo) : <span className="sin-dato">&mdash;</span>),
+    },
+    {
+      clave: 'ultimoCosto',
+      titulo: 'Último costo',
+      orden: 'ultimoCosto',
+      render: (x) => (x.ultimoCosto == null ? <span className="sin-dato">&mdash;</span> : fmtMoneda(x.ultimoCosto)),
+    },
+    {
+      clave: 'costoPromedio',
+      titulo: 'Costo promedio',
+      render: (x) => (x.costoPromedio == null ? <span className="sin-dato">&mdash;</span> : fmtMoneda(x.costoPromedio)),
     },
     ...(config.mostrarVencimiento
       ? [

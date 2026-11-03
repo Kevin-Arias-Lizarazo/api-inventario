@@ -558,3 +558,99 @@ export const diasRestantes = (fecha, hoy, ventana) => {
  * @param {number} dias
  */
 export const ventanaVencimiento = (dias) => (dias < 0 ? 30 : dias);
+
+// ---- Weighted average cost (replayed from the non-voided movements) ----
+
+/**
+ * Exact decimal arithmetic needed by the replay (subset of the Decimal dependency contract).
+ * @typedef {{
+ *   sumar: (a: string | number, b: string | number) => string,
+ *   restar: (a: string | number, b: string | number) => string,
+ *   multiplicar: (a: string | number, b: string | number) => string,
+ *   dividir: (a: string | number, b: string | number, decimales: number) => string,
+ *   comparar: (a: string | number, b: string | number) => number,
+ *   escalarMitadArriba: (a: string | number, decimales: number) => string,
+ * }} AritmeticaCosto
+ */
+
+/** @typedef {{ id: number, tipo: string | null, cantidad: number | null, fecha: string | null, observacion: string | null }} MovimientoCosto */
+
+/** @typedef {{ compraId: number, cantidad: number | null, costoUnitarioCentavos: number | null }} LineaCompraCosto */
+
+/** Intermediate precision of the replay; only the stored value is rounded (to the cent). */
+const DECIMALES_REPLAY = 20;
+
+/**
+ * Purchase id of a movement written by a purchase ("Compra #<id>", same label as Java), or null.
+ * @param {string | null} observacion
+ */
+export const compraDeEtiqueta = (observacion) => {
+  const m = /^Compra #(\d+)$/.exec(observacion ?? '');
+  return m ? Number(m[1]) : null;
+};
+
+/**
+ * Unit price (exact decimal string, in cents) of each purchase for one product: the weighted
+ * price of its lines for that product. A purchase with an unpriced line (or no quantity) maps to
+ * null, i.e. its ingreso enters without cost.
+ * @param {LineaCompraCosto[]} lineas
+ * @param {AritmeticaCosto} d
+ * @returns {Map<number, string | null>}
+ */
+export const preciosPorCompra = (lineas, d) => {
+  /** @type {Map<number, { cantidad: string, importe: string, sinPrecio: boolean }>} */
+  const acumulado = new Map();
+  for (const l of lineas) {
+    const a = acumulado.get(l.compraId) ?? { cantidad: '0', importe: '0', sinPrecio: false };
+    if (l.costoUnitarioCentavos == null) a.sinPrecio = true;
+    else {
+      a.cantidad = d.sumar(a.cantidad, l.cantidad ?? 0);
+      a.importe = d.sumar(a.importe, d.multiplicar(l.cantidad ?? 0, l.costoUnitarioCentavos));
+    }
+    acumulado.set(l.compraId, a);
+  }
+  /** @type {Map<number, string | null>} */
+  const precios = new Map();
+  for (const [compraId, a] of acumulado) {
+    precios.set(compraId, a.sinPrecio || d.comparar(a.cantidad, 0) <= 0 ? null : d.dividir(a.importe, a.cantidad, DECIMALES_REPLAY));
+  }
+  return precios;
+};
+
+/**
+ * Replays the movements (already non-voided and ordered by fecha, id) and returns the weighted
+ * average cost in cents, rounded half-up only at the end.
+ * - start: average = inicial (seeded value, or 0) and stock = 0.
+ * - INGRESO of a purchase with a price: avg = (stock*avg + qty*price) / (stock+qty); when the stock
+ *   before it is zero/negative or the result stock is not positive, avg = price.
+ * - any other INGRESO (adjustments, returns, compensations, unpriced purchases) enters at the
+ *   current average (unchanged). EGRESO never changes the average.
+ * @param {number | null} inicialCentavos
+ * @param {MovimientoCosto[]} movimientos
+ * @param {(compraId: number) => string | null} precioDe unit price of the purchase (cents) or null
+ * @param {AritmeticaCosto} d
+ * @returns {number | null} average in cents; null when there is no seed and no priced ingreso
+ */
+export const costoPromedioReplay = (inicialCentavos, movimientos, precioDe, d) => {
+  let stock = '0';
+  let promedio = String(inicialCentavos ?? 0);
+  let conCosto = inicialCentavos != null;
+  for (const m of movimientos) {
+    const cantidad = m.cantidad ?? 0;
+    if (m.tipo !== 'INGRESO') {
+      stock = d.restar(stock, cantidad);
+      continue;
+    }
+    const compraId = compraDeEtiqueta(m.observacion);
+    const precio = compraId == null ? null : precioDe(compraId);
+    const nuevoStock = d.sumar(stock, cantidad);
+    if (precio != null) {
+      promedio = d.comparar(stock, 0) <= 0 || d.comparar(nuevoStock, 0) <= 0
+        ? precio
+        : d.dividir(d.sumar(d.multiplicar(stock, promedio), d.multiplicar(cantidad, precio)), nuevoStock, DECIMALES_REPLAY);
+      conCosto = true;
+    }
+    stock = nuevoStock;
+  }
+  return conCosto ? Number(d.escalarMitadArriba(promedio, 0)) : null;
+};

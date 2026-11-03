@@ -235,6 +235,18 @@ export const crearRepositorioCompras = (bd) => {
           .innerJoin(compras, eq(compras.id, lineasCompras.compraId))
           .where(and(eq(lineasCompras.tipo, tipo), eq(lineasCompras.productoId, productoId), isNotNull(lineasCompras.costoUnitarioCentavos), compraVigente))
           .orderBy(desc(compras.fecha), desc(compras.id), desc(lineasCompras.id)).limit(1).get()?.costo ?? null),
+
+      /**
+       * Lines of a product in non-voided purchases (unit cost in cents, null when unpriced).
+       * Read by the inventory weighted average replay through main.js.
+       */
+      lineasDeProducto: (/** @type {string} */ tipo, /** @type {number} */ productoId) =>
+        bd.select({ compraId: lineasCompras.compraId, cantidad: lineasCompras.cantidad, costoUnitarioCentavos: lineasCompras.costoUnitarioCentavos })
+          .from(lineasCompras)
+          .innerJoin(compras, eq(compras.id, lineasCompras.compraId))
+          .where(and(eq(lineasCompras.tipo, tipo), eq(lineasCompras.productoId, productoId), compraVigente))
+          .orderBy(asc(lineasCompras.id)).all()
+          .map((l) => ({ compraId: /** @type {number} */ (l.compraId), cantidad: l.cantidad, costoUnitarioCentavos: l.costoUnitarioCentavos })),
     },
 
     pagos: {

@@ -147,6 +147,8 @@ const montar = (o = {}) => {
       crearHerramientaConCodigo: (cmd) => ({ id: 100, codigo: cmd.codigo }),
       crearConsumibleConCodigo: (cmd) => ({ id: 101, codigo: cmd.codigo }),
     },
+    // Average cost snapshot: 1234 cents for material 1, unknown for everything else.
+    costos: { costoPromedioCentavos: (tipo, id) => (tipo === 'MATERIAL' && id === 1 ? 1234 : null) },
     decimal: crearDecimal(),
     reloj: { ahoraIso: () => '2026-10-31T00:00:00.000Z', hoyLocal: () => '2026-10-31' },
     firmador: { firmar: (u) => u ?? null, normalizar: (u) => u ?? null },
@@ -188,6 +190,16 @@ test('material crear: EGRESO "Asignación #id" and stores movimientoId', () => {
   assert.deepEqual([tipo, productoId, d.tipo, d.cantidad, d.observacion], ['MATERIAL', 1, 'EGRESO', 3, 'Asignación #7']);
   // Java: the assignment publishes asignaciones-materiales; materiales/movimientos-materiales came from the movement use case.
   assert.deepEqual(llamadas.publicados, ['asignaciones-materiales', 'materiales', 'movimientos-materiales']);
+});
+
+test('material: the average cost snapshot is taken on create, kept on edit, retaken when the material changes', () => {
+  const { casos, asigM } = montar({ materiales: { 1: material(1, 10), 2: material(2, 10) } });
+  const creada = casos.materiales.crear(cmdMaterial(1, 9, 3), CTX);
+  assert.equal(asigM.filas.get(creada.id).costoUnitarioCentavos, 1234);
+  casos.materiales.actualizar(creada.id, cmdMaterial(1, 9, 4), CTX);
+  assert.equal(asigM.filas.get(creada.id).costoUnitarioCentavos, 1234);
+  casos.materiales.actualizar(creada.id, cmdMaterial(2, 9, 4), CTX);
+  assert.equal(asigM.filas.get(creada.id).costoUnitarioCentavos, null);
 });
 
 test('material crear rejects null or zero quantity without touching stock', () => {

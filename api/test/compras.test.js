@@ -180,6 +180,7 @@ const preparar = () => {
       },
       actualizarUltimoCostoEnTx: (tipo, id, costo) => { costos.set(`${tipo}:${id}`, costo); },
     },
+    costos: { recalcularPromedioEnTx: () => {} },
     decimal,
     reloj: { ahoraIso: () => '2026-08-20T10:00:00Z' },
     transaccion: (fn) => sqlite.transaction(fn)(),

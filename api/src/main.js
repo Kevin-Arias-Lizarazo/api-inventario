@@ -86,6 +86,12 @@ import { registrarRutasDashboard } from '#modulos/dashboard/rutas.js';
 import { crearRepositorioHistorial } from '#modulos/historial/repositorio.js';
 import { crearCasosHistorial } from '#modulos/historial/casos-de-uso.js';
 import { registrarRutasHistorial } from '#modulos/historial/rutas.js';
+import { crearRepositorioGastosProyecto } from '#modulos/gastos-proyecto/repositorio.js';
+import { crearCasosGastosProyecto } from '#modulos/gastos-proyecto/casos-de-uso.js';
+import { registrarRutasGastosProyecto } from '#modulos/gastos-proyecto/rutas.js';
+import { crearRepositorioDetalleProyecto } from '#modulos/detalle-proyecto/repositorio.js';
+import { crearCasosDetalleProyecto } from '#modulos/detalle-proyecto/casos-de-uso.js';
+import { registrarRutasDetalleProyecto } from '#modulos/detalle-proyecto/rutas.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
@@ -237,10 +243,13 @@ const iniciar = async () => {
   const repoMinutas = crearRepositorioMinutas(bases.bd);
   const repoEntregas = crearRepositorioEntregas(bases.bd);
 
-  // Non-voided minutas referencing a project block its deletion (a voided one no longer exists in Java).
+  // Non-voided minutas and project expenses referencing a project block its deletion
+  // (a voided row no longer exists in Java; expenses are new and would be left orphaned).
+  const repoGastosProyecto = crearRepositorioGastosProyecto(bases.bd);
   const casosProyectos = crearCasosProyectos({
     repo: repoProyectos,
     tieneMinutas: repoMinutas.tieneProyecto,
+    tieneGastos: (id) => repoGastosProyecto.gastos.porProyecto(id).length > 0,
     hoyLocal: deps.reloj.hoyLocal,
     transaccion, auditor, notificador: cambios,
   });
@@ -311,6 +320,8 @@ const iniciar = async () => {
     asignaciones: asignacionesHerramientas,
     devoluciones: devolucionesInventario,
     entregasEpp: entregasEppInventario,
+    // Weighted average replay: unit prices of the "Compra #id" ingresos (non-voided purchases).
+    preciosCompra: { lineasDeProducto: repoCompras.compras.lineasDeProducto },
     decimal: deps.decimal,
     reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
     firmador: urls,
@@ -412,6 +423,8 @@ const iniciar = async () => {
       crearHerramientaConCodigo: (cmd, ctx) => casosInventario.herramientas.crearConCodigo(cmd, ctx),
       crearConsumibleConCodigo: (cmd, ctx) => casosInventario.consumibles.crearConCodigo(cmd, ctx),
     },
+    // Cost snapshot of material/consumable assignments (weighted average at assignment time).
+    costos: { costoPromedioCentavos: casosInventario.costos.costoPromedioCentavos },
     decimal: deps.decimal,
     reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
     firmador: urls,
@@ -468,6 +481,7 @@ const iniciar = async () => {
       anularConEtiquetaEnTx: casosInventario.stock.anularConEtiquetaEnTx,
       actualizarUltimoCostoEnTx: casosInventario.costos.actualizarUltimoCostoEnTx,
     },
+    costos: { recalcularPromedioEnTx: casosInventario.costos.recalcularCostoPromedioEnTx },
     decimal: deps.decimal,
     reloj: { ahoraIso: deps.reloj.ahoraIso },
     transaccion, auditor, notificador: cambios,
@@ -482,6 +496,14 @@ const iniciar = async () => {
 
   // Read-only unified history of assignments and PPE deliveries.
   const casosHistorial = crearCasosHistorial({ repo: crearRepositorioHistorial(bases.bd) });
+
+  // Project expenses (+ categories) and the read-only project detail (materials, labour, expenses).
+  const casosGastosProyecto = crearCasosGastosProyecto({
+    repo: repoGastosProyecto,
+    reloj: { ahoraIso: deps.reloj.ahoraIso },
+    transaccion, auditor, notificador: cambios,
+  });
+  const casosDetalleProyecto = crearCasosDetalleProyecto({ repo: crearRepositorioDetalleProyecto(bases.bd), decimal: deps.decimal });
 
   const casosAuditoria = crearCasosAuditoria({
     repo: crearRepositorioAuditoria(bases.bd),
@@ -515,6 +537,8 @@ const iniciar = async () => {
   registrarRutasBusqueda(rutas.ruta, casosBusqueda);
   registrarRutasDashboard(rutas.ruta, casosDashboard);
   registrarRutasHistorial(rutas.ruta, casosHistorial);
+  registrarRutasGastosProyecto(rutas.ruta, casosGastosProyecto);
+  registrarRutasDetalleProyecto(rutas.ruta, casosDetalleProyecto);
 
   const app = crearApp({ config, deps, sesiones, limites, logAccesos, rutas });
 

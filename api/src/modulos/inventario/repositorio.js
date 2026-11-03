@@ -7,6 +7,7 @@ import {
   herramientas, materiales, consumibles, epp,
   movimientosHerramientas, movimientosMateriales, movimientosConsumibles, movimientosEpp,
   ajustes, lineasAjustes,
+  costosHerramientas, costosMateriales, costosConsumibles, costosEpp,
 } from '#plataforma/db/esquema/index.js';
 import { paginar, validar } from '#plataforma/db/listados.js';
 import { invalido } from '#nucleo/errores.js';
@@ -381,6 +382,11 @@ const crearRepoMovimientos = (bd, tabla, fk, claveFk, tablaProducto, aProducto) 
 
     existeVigente: (productoId) => !!bd.select({ id: tabla.id }).from(tabla).where(and(eq(fk, productoId), vigente)).get(),
 
+    // Weighted average replay: non-voided movements in (fecha, id) order.
+    paraCosto: (productoId) =>
+      bd.select({ id: tabla.id, tipo: tabla.tipo, cantidad: tabla.cantidad, fecha: tabla.fecha, observacion: tabla.observacion })
+        .from(tabla).where(and(eq(fk, productoId), vigente)).orderBy(asc(tabla.fecha), asc(tabla.id)).all(),
+
     insertar: (productoId, d, anulacion) => {
       const fila = bd.insert(tabla).values({
         tipo: d.tipo,
@@ -486,6 +492,44 @@ const crearRepoAjustes = (bd) => {
   };
 };
 
+// ---- Weighted average cost (cents) ----
+
+/** @type {Record<import('./dominio.js').TipoProducto, { tabla: any, fk: any, clave: string }>} */
+const TABLAS_COSTO = {
+  HERRAMIENTA: { tabla: costosHerramientas, fk: costosHerramientas.herramientaId, clave: 'herramientaId' },
+  MATERIAL: { tabla: costosMateriales, fk: costosMateriales.materialId, clave: 'materialId' },
+  CONSUMIBLE: { tabla: costosConsumibles, fk: costosConsumibles.consumibleId, clave: 'consumibleId' },
+  EPP: { tabla: costosEpp, fk: costosEpp.eppId, clave: 'eppId' },
+};
+
+/**
+ * Rows are created lazily: a product without a row has no average (null).
+ * @param {Bd} bd
+ * @returns {import('./casos-de-uso.js').RepoCostos}
+ */
+const crearRepoCostos = (bd) => ({
+  leer: (tipo, productoId) => {
+    const { tabla, fk } = TABLAS_COSTO[tipo];
+    const f = bd.select({ promedio: tabla.costoPromedioCentavos, base: tabla.costoBaseCentavos }).from(tabla).where(eq(fk, productoId)).get();
+    return f ? { promedioCentavos: f.promedio ?? null, baseCentavos: f.base ?? null } : null;
+  },
+
+  promedios: (tipo) => {
+    const { tabla, fk } = TABLAS_COSTO[tipo];
+    /** @type {{ id: number, promedio: number | null }[]} */
+    const filas = bd.select({ id: fk, promedio: tabla.costoPromedioCentavos }).from(tabla).all();
+    return new Map(filas.map((f) => [f.id, f.promedio ?? null]));
+  },
+
+  guardar: (tipo, productoId, promedioCentavos, actualizadoEn) => {
+    const { tabla, fk, clave } = TABLAS_COSTO[tipo];
+    bd.insert(tabla)
+      .values({ [clave]: productoId, costoPromedioCentavos: promedioCentavos, actualizadoEn })
+      .onConflictDoUpdate({ target: fk, set: { costoPromedioCentavos: promedioCentavos, actualizadoEn } })
+      .run();
+  },
+});
+
 // ---- Factory ----
 
 /**
@@ -521,5 +565,6 @@ export const crearRepositorioInventario = (bd, catalogo) => {
       EPP: crearRepoMovimientos(bd, movimientosEpp, movimientosEpp.eppId, 'eppId', epp, aEpp),
     },
     ajustes: crearRepoAjustes(bd),
+    costos: crearRepoCostos(bd),
   };
 };

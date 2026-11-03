@@ -206,7 +206,8 @@ const crearRepoMateriales = (bd) => {
   /** @param {{ a: typeof am.$inferSelect, m: any, p: any }} f @returns {AsignacionMaterial} */
   const aDominio = ({ a, m, p }) => ({
     id: a.id, cantidad: a.cantidad, fecha: a.fecha, observacion: a.observacion, movimientoId: a.movimientoId,
-    materialId: a.materialId, proyectoId: a.proyectoId, material: aMaterial(m), proyecto: aProyecto(p),
+    materialId: a.materialId, proyectoId: a.proyectoId, costoUnitarioCentavos: a.costoUnitarioCentavos,
+    material: aMaterial(m), proyecto: aProyecto(p),
   });
 
   /** @param {number} id */
@@ -219,6 +220,8 @@ const crearRepoMateriales = (bd) => {
   const aFila = (d) => ({
     cantidad: d.cantidad, fecha: d.fecha, observacion: d.observacion, movimientoId: d.movimientoId,
     materialId: d.materialId, proyectoId: d.proyectoId,
+    // Snapshot written only when given (undefined keeps the stored one).
+    ...(d.costoUnitarioCentavos === undefined ? {} : { costoUnitarioCentavos: d.costoUnitarioCentavos }),
   });
 
   return {
@@ -259,7 +262,8 @@ const crearRepoConsumibles = (bd) => {
   /** @param {{ a: typeof ac.$inferSelect, c: any, p: any }} f @returns {AsignacionConsumible} */
   const aDominio = ({ a, c, p }) => ({
     id: a.id, cantidad: a.cantidad, fecha: a.fecha, observacion: a.observacion,
-    consumibleId: a.consumibleId, proyectoId: a.proyectoId, consumible: aConsumible(c), proyecto: aProyecto(p),
+    consumibleId: a.consumibleId, proyectoId: a.proyectoId, costoUnitarioCentavos: a.costoUnitarioCentavos,
+    consumible: aConsumible(c), proyecto: aProyecto(p),
   });
 
   /** @param {number} id */
@@ -271,6 +275,8 @@ const crearRepoConsumibles = (bd) => {
   /** @param {import('./dominio.js').DatosAsignacionConsumible} d */
   const aFila = (d) => ({
     cantidad: d.cantidad, fecha: d.fecha, observacion: d.observacion, consumibleId: d.consumibleId, proyectoId: d.proyectoId,
+    // Snapshot written only when given (undefined keeps the stored one).
+    ...(d.costoUnitarioCentavos === undefined ? {} : { costoUnitarioCentavos: d.costoUnitarioCentavos }),
   });
 
   return {

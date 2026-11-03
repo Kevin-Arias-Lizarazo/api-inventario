@@ -16,6 +16,7 @@ const PESTANAS = [
   { id: 'prestaciones', titulo: 'Prestaciones' },
   { id: 'parametros', titulo: 'Parámetros legales' },
   { id: 'matriz', titulo: 'Matriz de prestaciones' },
+  { id: 'categorias-gasto', titulo: 'Categorías de gasto' },
 ];
 
 /** Converts an empty string / null into null, otherwise a number. */
@@ -540,6 +541,33 @@ function TabMatriz() {
   );
 }
 
+/** Project expense categories: DELETE deactivates (old expenses keep their category). */
+function TabCategoriasGasto() {
+  const columnas = [
+    { clave: 'nombre', titulo: 'Nombre' },
+    { clave: 'activo', titulo: 'Activa', render: (c) => (c.activo ? 'Sí' : 'No') },
+  ];
+  return (
+    <CrudTab
+      recurso="categorias-gasto"
+      url="/api/categorias-gasto"
+      titulo="Categorías de gasto"
+      vacio="No hay categorías de gasto."
+      columnas={columnas}
+      inicial={() => ({ nombre: '', activo: true })}
+      alEditar={(item) => ({ nombre: item.nombre, activo: !!item.activo })}
+      alEnviar={(form) => ({ nombre: form.nombre, activo: !!form.activo })}
+      confirmarEliminar={(item) => `¿Desactivar la categoría "${item.nombre}"? Los gastos existentes la conservan.`}
+      formulario={({ form, setForm }) => (
+        <>
+          <CampoTexto form={form} setForm={setForm} campo="nombre" etiqueta="Nombre" requerido />
+          <CampoCheck form={form} setForm={setForm} campo="activo" etiqueta="Activa" />
+        </>
+      )}
+    />
+  );
+}
+
 export default function CatalogosAdmin() {
   const [pestana, setPestana] = useState('tipos');
 
@@ -564,6 +592,7 @@ export default function CatalogosAdmin() {
       {pestana === 'prestaciones' && <TabPrestaciones />}
       {pestana === 'parametros' && <TabParametros />}
       {pestana === 'matriz' && <TabMatriz />}
+      {pestana === 'categorias-gasto' && <TabCategoriasGasto />}
     </section>
   );
 }

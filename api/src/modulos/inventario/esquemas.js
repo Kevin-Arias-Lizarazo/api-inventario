@@ -201,10 +201,30 @@ export const MovimientoMaterialSalida = z.object({ ...movimientoSalida, material
 export const MovimientoConsumibleSalida = z.object({ ...movimientoSalida, consumible: ConsumibleSalida.nullable() });
 export const MovimientoEppSalida = z.object({ ...movimientoSalida, epp: EppSalida.nullable() });
 
-export const HerramientasPagina = PaginaSalida(HerramientaSalida);
-export const MaterialesPagina = PaginaSalida(MaterialSalida);
-export const ConsumiblesPagina = PaginaSalida(ConsumibleSalida);
-export const EppPagina = PaginaSalida(EppSalida);
+/**
+ * Integer cents -> pesos (exact for every safe integer).
+ * @param {number | null} c
+ */
+const aPesos = (c) => (c == null ? null : c / 100);
+
+/**
+ * GET responses of the catalogs add the weighted average cost: the use cases return it in
+ * cents (costoPromedioCentavos) and it is converted here, and only here, to pesos (costoPromedio).
+ * @param {z.ZodObject<any>} s
+ */
+const conCostoPromedio = (s) =>
+  s.extend({ costoPromedioCentavos: z.number().nullable().optional() })
+    .transform(({ costoPromedioCentavos, ...resto }) => ({ ...resto, costoPromedio: aPesos(/** @type {number | null} */ (costoPromedioCentavos ?? null)) }));
+
+export const HerramientaConCostoSalida = conCostoPromedio(HerramientaSalida);
+export const MaterialConCostoSalida = conCostoPromedio(MaterialSalida);
+export const ConsumibleConCostoSalida = conCostoPromedio(ConsumibleSalida);
+export const EppConCostoSalida = conCostoPromedio(EppSalida);
+
+export const HerramientasPagina = PaginaSalida(HerramientaConCostoSalida);
+export const MaterialesPagina = PaginaSalida(MaterialConCostoSalida);
+export const ConsumiblesPagina = PaginaSalida(ConsumibleConCostoSalida);
+export const EppPagina = PaginaSalida(EppConCostoSalida);
 
 /** Java domain Empleado inside an assignment (contratado is never computed there). */
 const EmpleadoSalida = z.object({

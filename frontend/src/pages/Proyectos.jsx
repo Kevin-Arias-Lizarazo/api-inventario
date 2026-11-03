@@ -1,6 +1,7 @@
 import SeccionTabs from '../components/SeccionTabs';
 import { TABS_PROYECTOS } from '../secciones';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { post, put, del, hoy } from '../api';
 import { useListaPaginada, useDebounce } from '../hooks';
 import Modal from '../components/Modal';
@@ -81,7 +82,7 @@ export default function Proyectos() {
   }
 
   const columnas = [
-    { clave: 'nombre', titulo: 'Proyecto', orden: 'nombre' },
+    { clave: 'nombre', titulo: 'Proyecto', orden: 'nombre', render: (p) => <Link to={`/proyectos/${p.id}`}>{p.nombre}</Link> },
     { clave: 'codigo', titulo: 'Código', orden: 'codigo', render: (p) => <QrCodigo codigo={p.codigo} tamano={40} /> },
     { clave: 'cliente', titulo: 'Cliente', orden: 'cliente' },
     { clave: 'ubicacion', titulo: 'Ubicación' },

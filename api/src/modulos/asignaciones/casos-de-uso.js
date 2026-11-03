@@ -131,6 +131,12 @@ import {
  */
 
 /**
+ * Current weighted average cost (cents, null when unknown) of a product: snapshot stored in the
+ * material/consumable assignment when it is created or its product changes.
+ * @typedef {{ costoPromedioCentavos: (tipo: 'MATERIAL' | 'CONSUMIBLE', productoId: number) => number | null }} PuertoCostos
+ */
+
+/**
  * Exact decimal arithmetic (subset of the Decimal dependency contract).
  * @typedef {{
  *   sumar: (a: string | number, b: string | number) => string,
@@ -147,6 +153,7 @@ import {
  *   contratos: PuertoContratos,
  *   stock: PuertoStock,
  *   inventario: PuertoInventario,
+ *   costos: PuertoCostos,
  *   decimal: Aritmetica,
  *   reloj: { ahoraIso: () => string, hoyLocal: () => string },
  *   firmador: import('../../nucleo/puertos.js').FirmadorUrls,
@@ -174,7 +181,7 @@ const mensajeDe = (e) => (e instanceof ErrorDominio ? e.mensaje : 'Error interno
 
 /** @param {Puertos} p */
 export const crearCasosAsignaciones = (p) => {
-  const { repo, contratos, stock, inventario, decimal, reloj, firmador, transaccion, auditor, notificador } = p;
+  const { repo, contratos, stock, inventario, costos, decimal, reloj, firmador, transaccion, auditor, notificador } = p;
   const cat = repo.catalogos;
 
   /** @param {string[]} recursos */
@@ -431,7 +438,10 @@ export const crearCasosAsignaciones = (p) => {
         // Friendly pre-check (D2); the movement re-checks inside the same transaction.
         if ((material.stock ?? 0) < cantidad) throw invalido(STOCK_INSUFICIENTE_EGRESO);
         /** @type {DatosAsignacionMaterial} */
-        const datos = { cantidad, fecha: cmd.fecha ?? null, observacion: cmd.observacion ?? null, movimientoId: null, materialId: material.id, proyectoId };
+        const datos = {
+          cantidad, fecha: cmd.fecha ?? null, observacion: cmd.observacion ?? null, movimientoId: null, materialId: material.id, proyectoId,
+          costoUnitarioCentavos: costos.costoPromedioCentavos('MATERIAL', material.id),
+        };
         const insertada = repo.materiales.insertar(datos);
         const mov = stock.registrarMovimientoEnTx('MATERIAL', material.id, egreso(cantidad, datos.fecha, observacionAsignacion(insertada.id)), ctx);
         const creada = repo.materiales.actualizar(insertada.id, { ...datos, movimientoId: mov.id });
@@ -482,8 +492,11 @@ export const crearCasosAsignaciones = (p) => {
           }
           movimientoId = nuevo.id;
         }
+        // The cost snapshot is kept unless the material changes.
+        const mismoMaterial = antes.materialId != null && antes.materialId === material.id;
         const guardada = repo.materiales.actualizar(id, {
           cantidad, fecha, observacion: cmd.observacion ?? null, movimientoId, materialId: material.id, proyectoId,
+          ...(mismoMaterial ? {} : { costoUnitarioCentavos: costos.costoPromedioCentavos('MATERIAL', material.id) }),
         });
         auditor.registrar(ctx, { accion: `${R_ASIG_MATERIALES}.editar`, entidad: { tipo: R_ASIG_MATERIALES, id }, antes, despues: guardada });
         return guardada;
@@ -573,6 +586,7 @@ export const crearCasosAsignaciones = (p) => {
     if (decimal.comparar(stockDe(consumible), cantidad) < 0) throw invalido(STOCK_INSUFICIENTE_ASIGNAR);
     const creada = repo.consumibles.insertar({
       cantidad, fecha: cmd.fecha ?? null, observacion: cmd.observacion ?? null, consumibleId: consumible.id, proyectoId,
+      costoUnitarioCentavos: costos.costoPromedioCentavos('CONSUMIBLE', consumible.id),
     });
     stock.registrarMovimientoEnTx('CONSUMIBLE', consumible.id, egreso(cantidad, creada.fecha, observacionAsignacion(creada.id)), ctx);
     const leida = obtenerAsigConsumible(creada.id);
@@ -620,8 +634,11 @@ export const crearCasosAsignaciones = (p) => {
         revertirConsumible(antes, anteriorId ?? consumible.id, `Edición de la asignación #${id}`, ctx);
         const fecha = cmd.fecha ?? null;
         stock.registrarMovimientoEnTx('CONSUMIBLE', consumible.id, egreso(cantidad, fecha, observacionAsignacion(id)), ctx);
+        // The cost snapshot is kept unless the consumable changes.
+        const mismoConsumible = anteriorId != null && anteriorId === consumible.id;
         const guardada = repo.consumibles.actualizar(id, {
           cantidad, fecha, observacion: cmd.observacion ?? null, consumibleId: consumible.id, proyectoId,
+          ...(mismoConsumible ? {} : { costoUnitarioCentavos: costos.costoPromedioCentavos('CONSUMIBLE', consumible.id) }),
         });
         auditor.registrar(ctx, { accion: `${R_ASIG_CONSUMIBLES}.editar`, entidad: { tipo: R_ASIG_CONSUMIBLES, id }, antes, despues: guardada });
         return guardada;
@@ -892,6 +909,7 @@ export const crearCasosAsignaciones = (p) => {
           const cantidad = decimal.aNumero(ag.cantidad);
           const a = repo.consumibles.insertar({
             cantidad, fecha: hoy, observacion: '', consumibleId: c.id, proyectoId: /** @type {Proyecto} */ (proyecto).id,
+            costoUnitarioCentavos: costos.costoPromedioCentavos('CONSUMIBLE', c.id),
           });
           stock.registrarMovimientoEnTx('CONSUMIBLE', c.id, egreso(cantidad, hoy, observacionAsignacion(a.id)), ctx);
           auditor.registrar(ctx, { accion: `${R_ASIG_CONSUMIBLES}.crear`, entidad: { tipo: R_ASIG_CONSUMIBLES, id: a.id }, despues: a, motivo: 'Lote de escaneo' });

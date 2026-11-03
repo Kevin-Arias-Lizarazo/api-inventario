@@ -10,7 +10,7 @@ import { Tabla, Microsofto, Badge, MiniImagen, Paginacion, Cargando } from '../c
 import SubidaImagen from '../components/SubidaImagen';
 import QrCodigo from '../components/QrCodigo';
 import { confirmar, avisar } from '../components/dialogos-api';
-import { fmtFecha } from '../formato';
+import { fmtFecha, fmtMoneda } from '../formato';
 
 const inicial = () => ({ nombre: '', marca: '', descripcion: '', cantidadTotal: 1, fotoUrl: null, stockMinimo: '' });
 
@@ -219,6 +219,17 @@ export default function Herramientas() {
       titulo: 'Mín.',
       orden: 'stockMinimo',
       render: (h) => (h.stockMinimo != null && h.stockMinimo > 0 ? h.stockMinimo : <span className="sin-dato">&mdash;</span>),
+    },
+    {
+      clave: 'ultimoCosto',
+      titulo: 'Último costo',
+      orden: 'ultimoCosto',
+      render: (h) => (h.ultimoCosto == null ? <span className="sin-dato">&mdash;</span> : fmtMoneda(h.ultimoCosto)),
+    },
+    {
+      clave: 'costoPromedio',
+      titulo: 'Costo promedio',
+      render: (h) => (h.costoPromedio == null ? <span className="sin-dato">&mdash;</span> : fmtMoneda(h.costoPromedio)),
     },
     { clave: 'cantidadAsignada', titulo: 'Asignada' },
     {

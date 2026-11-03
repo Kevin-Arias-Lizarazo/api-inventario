@@ -189,3 +189,34 @@ export const lineasAjustes = sqliteTable(
     index('lineas_ajustes_producto_idx').on(t.tipoProducto, t.productoId),
   ],
 );
+
+// ---- Weighted average cost (0008), integer cents; one row per product, created lazily ----
+// costoBaseCentavos: starting average of the replay (seeded from ultimo_costo), never rewritten.
+
+export const costosHerramientas = sqliteTable('costos_herramientas', {
+  herramientaId: integer('herramienta_id').primaryKey().references(() => herramientas.id, { onDelete: 'cascade' }),
+  costoPromedioCentavos: integer('costo_promedio_centavos'),
+  costoBaseCentavos: integer('costo_base_centavos'),
+  actualizadoEn: text('actualizado_en'),
+});
+
+export const costosMateriales = sqliteTable('costos_materiales', {
+  materialId: integer('material_id').primaryKey().references(() => materiales.id, { onDelete: 'cascade' }),
+  costoPromedioCentavos: integer('costo_promedio_centavos'),
+  costoBaseCentavos: integer('costo_base_centavos'),
+  actualizadoEn: text('actualizado_en'),
+});
+
+export const costosConsumibles = sqliteTable('costos_consumibles', {
+  consumibleId: integer('consumible_id').primaryKey().references(() => consumibles.id, { onDelete: 'cascade' }),
+  costoPromedioCentavos: integer('costo_promedio_centavos'),
+  costoBaseCentavos: integer('costo_base_centavos'),
+  actualizadoEn: text('actualizado_en'),
+});
+
+export const costosEpp = sqliteTable('costos_epp', {
+  eppId: integer('epp_id').primaryKey().references(() => epp.id, { onDelete: 'cascade' }),
+  costoPromedioCentavos: integer('costo_promedio_centavos'),
+  costoBaseCentavos: integer('costo_base_centavos'),
+  actualizadoEn: text('actualizado_en'),
+});

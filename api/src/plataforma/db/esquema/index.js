@@ -7,3 +7,4 @@ export * from './personal.js';
 export * from './proyectos.js';
 export * from './inventario.js';
 export * from './asignaciones.js';
+export * from './gastos.js';

@@ -10,6 +10,7 @@ import {
   MovimientoHerramientaEntrada, MovimientoMaterialEntrada, MovimientoConsumibleEntrada, MovimientoEppEntrada,
   AjusteEntrada, VencimientoQuery, diasDesdeQuery,
   HerramientaSalida, MaterialSalida, ConsumibleSalida, EppSalida,
+  HerramientaConCostoSalida, MaterialConCostoSalida, ConsumibleConCostoSalida, EppConCostoSalida,
   MovimientoHerramientaSalida, MovimientoMaterialSalida, MovimientoConsumibleSalida, MovimientoEppSalida,
   HerramientasPagina, MaterialesPagina, ConsumiblesPagina, EppPagina, AsignacionesHerramientaPagina,
   AjusteSalida, AlertaReposicionSalida, AlertaVencimientoSalida,
@@ -30,12 +31,13 @@ import {
  *   actualizar: (id: number, cmd: import('./dominio.js').ComandoProducto, ctx: import('#nucleo/puertos.js').ContextoAuditoria) => unknown,
  *   eliminar: (id: number, ctx: import('#nucleo/puertos.js').ContextoAuditoria) => void,
  * }} casos
- * @param {{ entrada: z.ZodType, salida: z.ZodType, pagina: z.ZodType }} esquemas
+ * @param {{ entrada: z.ZodType, salida: z.ZodType, lectura: z.ZodType, pagina: z.ZodType }} esquemas
+ *   lectura: GET responses (salida + weighted average cost)
  */
 const registrarCatalogo = (ruta, base, casos, esquemas) => {
   ruta({
     metodo: 'GET', path: base, acceso: 'autenticado',
-    entrada: {}, salida: z.array(esquemas.salida),
+    entrada: {}, salida: z.array(esquemas.lectura),
     handler: () => casos.listar(),
   });
 
@@ -47,7 +49,7 @@ const registrarCatalogo = (ruta, base, casos, esquemas) => {
 
   ruta({
     metodo: 'GET', path: `${base}/:id`, acceso: 'autenticado',
-    entrada: { params: IdParams }, salida: esquemas.salida,
+    entrada: { params: IdParams }, salida: esquemas.lectura,
     handler: ({ params }) => casos.obtener(params.id),
   });
 
@@ -140,7 +142,7 @@ export const registrarRutasInventario = (ruta, casos) => {
 
   ruta({
     metodo: 'GET', path: '/api/herramientas', acceso: 'autenticado',
-    entrada: {}, salida: z.array(HerramientaSalida),
+    entrada: {}, salida: z.array(HerramientaConCostoSalida),
     handler: () => h.listar(),
   });
 
@@ -152,7 +154,7 @@ export const registrarRutasInventario = (ruta, casos) => {
 
   ruta({
     metodo: 'GET', path: '/api/herramientas/:id', acceso: 'autenticado',
-    entrada: { params: IdParams }, salida: HerramientaSalida,
+    entrada: { params: IdParams }, salida: HerramientaConCostoSalida,
     handler: ({ params }) => h.obtener(params.id),
   });
 
@@ -189,9 +191,11 @@ export const registrarRutasInventario = (ruta, casos) => {
   });
 
   // ---- Materials, consumables, PPE ----
-  registrarCatalogo(ruta, '/api/materiales', casos.materiales, { entrada: MaterialEntrada, salida: MaterialSalida, pagina: MaterialesPagina });
-  registrarCatalogo(ruta, '/api/consumibles', casos.consumibles, { entrada: ConsumibleEntrada, salida: ConsumibleSalida, pagina: ConsumiblesPagina });
-  registrarCatalogo(ruta, '/api/epp', casos.epp, { entrada: EppEntrada, salida: EppSalida, pagina: EppPagina });
+  registrarCatalogo(ruta, '/api/materiales', casos.materiales,
+    { entrada: MaterialEntrada, salida: MaterialSalida, lectura: MaterialConCostoSalida, pagina: MaterialesPagina });
+  registrarCatalogo(ruta, '/api/consumibles', casos.consumibles,
+    { entrada: ConsumibleEntrada, salida: ConsumibleSalida, lectura: ConsumibleConCostoSalida, pagina: ConsumiblesPagina });
+  registrarCatalogo(ruta, '/api/epp', casos.epp, { entrada: EppEntrada, salida: EppSalida, lectura: EppConCostoSalida, pagina: EppPagina });
 
   // ---- Movements ----
   registrarMovimientos(ruta, '/api/herramientas', '/api/movimientos-herramientas', casos.movimientos.HERRAMIENTA,

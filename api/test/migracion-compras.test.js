@@ -69,7 +69,7 @@ const preparar = () => {
     INSERT INTO lineas_facturas (factura_id, tipo, producto_id, cantidad, costo_unitario, subtotal) VALUES (5, 'MATERIAL', 2, 2, 150, 300);
   `);
 
-  assert.deepEqual(migrar(sqlite, DIR, reloj), ['0007_compras_unificadas']);
+  assert.deepEqual(migrar(sqlite, DIR, reloj).slice(0, 1), ['0007_compras_unificadas']);
   return sqlite;
 };
 

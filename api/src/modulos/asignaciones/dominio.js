@@ -64,9 +64,12 @@ import { invalido } from '#nucleo/errores.js';
  */
 
 /**
+ * costoUnitarioCentavos: weighted average cost snapshot taken when the assignment is created
+ * (or its product changes); omitted (undefined) on writes that keep the stored snapshot.
  * @typedef {{
  *   cantidad: number | null, fecha: string | null, observacion: string | null,
  *   movimientoId: number | null, materialId: number | null, proyectoId: number | null,
+ *   costoUnitarioCentavos?: number | null,
  * }} DatosAsignacionMaterial
  */
 
@@ -77,10 +80,11 @@ import { invalido } from '#nucleo/errores.js';
  */
 
 /**
- * cantidad is BigDecimal in Java.
+ * cantidad is BigDecimal in Java. costoUnitarioCentavos: same snapshot rule as materials.
  * @typedef {{
  *   cantidad: number | null, fecha: string | null, observacion: string | null,
  *   consumibleId: number | null, proyectoId: number | null,
+ *   costoUnitarioCentavos?: number | null,
  * }} DatosAsignacionConsumible
  */
 
