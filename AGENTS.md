@@ -4,6 +4,16 @@ Inventario: SQLite + Spring Boot (backend) + React/Vite (frontend).
 
 > **Tareas pendientes**: el roadmap de funcionalidades a implementar (prestaciones y tipos de contrato, archivo base de siembra, detalle de proyecto con costo, etc.) vive en [`ROADMAP.md`](ROADMAP.md). Revisar allí antes de empezar una sesión de desarrollo.
 
+## Prohibido: arranque o reinicio automático (regla del dueño)
+
+Ningún contenedor, servicio ni programa del proyecto puede levantarse solo. **No se habilita por ningún motivo**, ni en desarrollo ni en producción:
+
+- En todos los `docker-compose*.yml` va `restart: "no"`. Prohibido `always`, `unless-stopped` y `on-failure`.
+- Prohibido usar `docker run --restart` con cualquier valor que no sea `no`.
+- Prohibido registrar Docker Desktop o cualquier script del proyecto en el inicio de Windows: clave `Run` del registro, carpeta de Inicio o tareas programadas.
+
+Los contenedores se levantan y se detienen siempre a mano.
+
 ## Levantar desde Docker (vía preferida)
 
 La app corre en contenedores definidos en `docker-compose.yml`:
