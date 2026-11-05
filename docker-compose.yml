@@ -10,7 +10,7 @@ services:
       TZ: America/Bogota
     volumes:
       - inventario-data:/data
-    restart: unless-stopped
+    restart: "no"
 
   frontend:
     build: ./frontend
@@ -21,7 +21,7 @@ services:
       VITE_BACKEND_HOST: http://inventario:8080
     depends_on:
       - inventario
-    restart: unless-stopped
+    restart: "no"
 
 volumes:
   inventario-data:

@@ -22,7 +22,7 @@ services:
       - inventario-data:/data
     ports:
       - "127.0.0.1:8080:8080"
-    restart: unless-stopped
+    restart: "no"
 
 volumes:
   inventario-data:
