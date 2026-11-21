@@ -6,7 +6,12 @@ Guía paso a paso para dejar el sistema funcionando. Si un paso dice "espere" o 
 
 ## 1. Qué es esto
 
-Es un sistema de inventario (herramientas, EPP, materiales, consumibles, empleados, proyectos, compras). Corre como una sola aplicación. Hay dos formas de instalarlo: **con Docker** (opción A) o **sin Docker con Java** (opción B). Elija UNA.
+Es un sistema de inventario (herramientas, EPP, materiales, consumibles, empleados, proyectos, compras). Corre como una sola aplicación. Hay tres formas de instalarlo: **con Docker** (opción A) o **sin Docker con Java** (opción B), ambas con el
+backend Java actual, o la **API nueva** (opción C, carpeta `api/`, con Docker). Elija UNA.
+
+Esta guía cubre el perfil **on-premise**: un equipo que es servidor y cliente a la vez (o una LAN fija), sin
+internet obligatorio, abierto en `http://127.0.0.1:8080`. Para publicar la API nueva a usuarios remotos
+detrás de un proxy con TLS (perfil **servidor**), la referencia única es [`api/DESPLIEGUE.md`](api/DESPLIEGUE.md).
 
 ---
 
@@ -171,15 +176,27 @@ Después de completar la instalación el token se borra y deja de servir.
 2. Copie y guarde el **secreto de recuperación** que aparece al final: es la única forma de restablecer la
    contraseña del admin.
 
+### Comprobar la configuración
+
+Entre como admin y abra **Administración → Mantenimiento → Estado del sistema**. Además de disco y backups,
+muestra el **perfil de red** (este equipo / servidor detrás de proxy), de dónde sale la **clave de firma**
+(generada por el servidor en la carpeta de datos, lo normal) y cuántos orígenes externos se permiten. Si
+aparece un aviso sobre `TRUST_PROXY`, siga lo que dice.
+
 ### Servidor con usuarios remotos (proxy inverso con TLS)
 
-El mismo contenedor sirve detrás de un proxy (nginx, Caddy, IIS). Diferencias, todas en `api\.env`:
+Es el perfil **servidor**: mismo contenedor, pero las variables, el proxy (ejemplo nginx), las cookies
+`Secure` y los límites por IP están en [`api/DESPLIEGUE.md`](api/DESPLIEGUE.md). Puntos que más fallan:
 
-- `TRUST_PROXY=` la IP del proxy (por ejemplo `127.0.0.1`), para que los límites de intentos vean la IP real.
-- `CORS_ORIGENES=` vacío si el proxy sirve la aplicación y la API en el mismo dominio.
+- `TRUST_PROXY` es la IP con la que el proxy **llega al contenedor**, no siempre `127.0.0.1`: con Docker
+  suele ser la puerta de enlace de la red Docker. Si falta, la API escribe una vez en el registro
+  `X-Forwarded-For received but TRUST_PROXY is empty` con el campo `ipProxy` (esa es la IP) y "Estado del
+  sistema" muestra el aviso.
+- `CORS_ORIGENES` vacío si el proxy sirve la aplicación y la API en el mismo dominio.
 - El puerto sigue publicado solo en `127.0.0.1:8080`; el proxy es el único que se expone a la red.
-- El token se lee igual, en el servidor: `docker compose -f docker-compose.prod.yml logs api | grep "Install token"`.
-  Nunca lo envíe por un canal inseguro: quien lo tenga puede crear el usuario raíz.
+- Complete la instalación antes de abrir el proxy a internet. El token se lee en el servidor:
+  `docker compose -f docker-compose.prod.yml logs api | grep "Install token"`. Nunca lo envíe por un
+  canal inseguro: quien lo tenga puede crear el usuario raíz.
 
 ---
 

@@ -7,7 +7,20 @@ Dos perfiles con la misma imagen. La diferencia vive solo en variables de entorn
 | Perfil | Red | Qué configurar |
 | --- | --- | --- |
 | A. On-premise (1 cliente + 1 servidor) | `127.0.0.1:8080`, http en loopback, sin internet | Nada |
-| B. Servidor | Proxy inverso con TLS delante | Ver "Variables del perfil servidor" |
+| B. Servidor | Proxy inverso con TLS delante | Ver "Variables" y "Perfil servidor: proxy inverso" |
+
+Qué guía leer:
+
+| Quién | Guía |
+| --- | --- |
+| Operador on-premise en Windows (paso a paso, sin terminal salvo un comando) | `CONFIGURAR-CLIENTE.md`, "OPCIÓN C" (`scripts/Instalar-Api.ps1`) |
+| Administrador del perfil servidor, o quien necesite el detalle de variables y secretos | Este archivo |
+| Backend Java actual (opciones A/B) | `DEPLOY-WINDOWS.md`, `INSTRUCCIONES_DESPLIEGUE_LINUX.md` |
+
+En ambos perfiles, **Administración → Mantenimiento → Estado del sistema** (`GET /api/sistema/estado`,
+ADMIN/ROOT) muestra la postura sin secretos: perfil (`TRUST_PROXY` configurado o no), origen de la clave de
+firma (`generada` o `entorno`), cantidad de orígenes CORS y un aviso si llegan peticiones con
+`X-Forwarded-For` sin `TRUST_PROXY`.
 
 ```sh
 cd api

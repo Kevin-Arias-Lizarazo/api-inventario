@@ -18,5 +18,13 @@ export const EstadoSistemaSalida = z.object({
     bytes: Bytes,
     ultimo: z.object({ fecha: z.string(), archivo: z.string() }).nullable(),
   }),
+  // Posture only (origins of secrets and counts), never secret values, IPs or paths.
+  seguridad: z.object({
+    perfil: z.enum(['on-premise', 'servidor']),
+    claveFirma: z.enum(['generada', 'entorno']),
+    proxyConfiable: z.boolean(),
+    origenesCors: z.number().int().nonnegative(),
+    proxySinConfigurar: z.boolean(),
+  }),
   avisos: z.array(z.string()),
 });

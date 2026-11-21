@@ -187,3 +187,16 @@ export const cargarConfig = (env) => {
     tokenInstalacionFijo: e.INSTALL_TOKEN ?? null,
   };
 };
+
+/**
+ * Security posture derived from the config for operator diagnostics: origins and counts only,
+ * never the signing key, proxy addresses or CORS origins themselves.
+ * @param {Config} config
+ * @returns {{ perfil: 'on-premise' | 'servidor', claveFirma: 'generada' | 'entorno', proxyConfiable: boolean, origenesCors: number }}
+ */
+export const posturaSeguridad = (config) => ({
+  perfil: config.trustProxy.length > 0 ? 'servidor' : 'on-premise',
+  claveFirma: config.secretoFirma ? 'entorno' : 'generada',
+  proxyConfiable: config.trustProxy.length > 0,
+  origenesCors: config.corsOrigenes.length,
+});

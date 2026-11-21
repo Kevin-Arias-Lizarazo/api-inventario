@@ -7,6 +7,16 @@
  * @typedef {{ cantidad: number, bytes: number, ultimo: Backup | null }} ResumenBackups
  * @typedef {{ aplicada: boolean, motivo: string | null }} ResultadoRestauracion
  *
+ * Security posture, never values: where the signing key comes from, whether a proxy is trusted,
+ * how many CORS origins are allowed, and whether forwarded requests arrive without TRUST_PROXY.
+ * @typedef {{
+ *   perfil: 'on-premise' | 'servidor',
+ *   claveFirma: 'generada' | 'entorno',
+ *   proxyConfiable: boolean,
+ *   origenesCors: number,
+ *   proxySinConfigurar: boolean,
+ * }} SeguridadSistema
+ *
  * @typedef {{
  *   version: string,
  *   iniciadoEn: string,
@@ -17,6 +27,7 @@
  *   baseDatosBytes: number,
  *   disco: Disco | null,
  *   backups: ResumenBackups,
+ *   seguridad: SeguridadSistema,
  *   avisos: string[],
  * }} EstadoSistema
  */
@@ -38,12 +49,19 @@ const MB = 1024 * 1024;
  *   backups: ResumenBackups,
  *   restauracionPendiente: boolean,
  *   ultimaRestauracion: ResultadoRestauracion | null,
+ *   seguridad?: SeguridadSistema | null,
  * }} e
  * @returns {string[]}
  */
-export const avisosDeEstado = ({ ahora, disco, backups, restauracionPendiente, ultimaRestauracion }) => {
+export const avisosDeEstado = ({ ahora, disco, backups, restauracionPendiente, ultimaRestauracion, seguridad = null }) => {
   /** @type {string[]} */
   const avisos = [];
+  if (seguridad?.proxySinConfigurar) {
+    avisos.push('Llegan peticiones reenviadas por un proxy (cabecera X-Forwarded-For) pero TRUST_PROXY está vacío: '
+      + 'todos los usuarios comparten la IP del proxy y 30 claves fallidas bloquean el login de todos. '
+      + 'Si usa un proxy inverso, ponga su IP en TRUST_PROXY (el registro del servidor la muestra como ipProxy) y reinicie. '
+      + 'Si no usa proxy, alguien envía esa cabecera a mano: no cambie nada.');
+  }
   if (ultimaRestauracion && !ultimaRestauracion.aplicada) {
     avisos.push(`La última restauración no se aplicó: ${ultimaRestauracion.motivo ?? 'motivo desconocido'}. Revise el archivo y vuelva a intentarlo.`);
   }

@@ -613,6 +613,7 @@ Los 216 endpoints actuales, agrupados por el módulo Node que los absorbe. Conte
 
 Endpoint aditivo del port (no existe en Java, no cambia el contrato): `GET /api/sistema/estado` (ADMIN o ROOT),
 diagnóstico para el operador —versión, espacio en disco, tamaño de la BD, backups guardados, restauración
-pendiente o fallida y avisos—, sin rutas de archivos ni secretos. Módulo `src/modulos/sistema/`.
+pendiente o fallida, postura de seguridad (`seguridad`: perfil, origen de la clave de firma, cantidad de
+orígenes CORS, proxy sin `TRUST_PROXY`) y avisos—, sin rutas de archivos, IP ni secretos. Módulo `src/modulos/sistema/`.
 
 Fuente: repositorio `inventrory`, rama `main`, commit `aadb707`. Fechas y versiones de Node, Express y Drizzle consultadas el 31-oct-2026 en las fuentes enlazadas en la sección de stack.

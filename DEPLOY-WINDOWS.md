@@ -1,5 +1,8 @@
 # Despliegue productivo en Windows 11 (maquina de bajos recursos)
 
+> Esta guía es del **backend Java** actual. Para la API nueva (`api/`): on-premise en
+> `CONFIGURAR-CLIENTE.md` ("OPCIÓN C"); perfil servidor y referencia de variables en `api/DESPLIEGUE.md`.
+
 Guía para instalar el sistema en un equipo Windows 11 usando **solo Docker**.
 En el equipo destino NO se instala Java, Node.js, npm ni un motor SQLite:
 todo vive dentro de un único contenedor. SQLite va embebido en el JAR.

@@ -4,7 +4,7 @@
 // Modules never import each other; cross-module needs are wired here.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cargarConfig } from '#config/index.js';
+import { cargarConfig, posturaSeguridad } from '#config/index.js';
 import { crearDependencias } from '#dependencias/index.js';
 import { abrirBasesDeDatos } from '#plataforma/db/conexion.js';
 import { migrar } from '#plataforma/db/migrador.js';
@@ -550,6 +550,7 @@ const iniciar = async () => {
   registrarRutasDetalleProyecto(rutas.ruta, casosDetalleProyecto);
 
   // ---- Operator diagnostics (additive endpoint /api/sistema/estado) ----
+  let proxySinConfigurar = false;
   const casosSistema = crearCasosSistema({
     repo: crearRepositorioSistema({ dirDatos: config.dirDatos, rutaBd: config.rutaBd, dirBackups: config.dirBackups }),
     version: String(JSON.parse(readFileSync(path.join(RAIZ, 'package.json'), 'utf8')).version ?? 'desconocida'),
@@ -557,10 +558,15 @@ const iniciar = async () => {
     ahora: deps.reloj.ahora,
     instalacionPendiente: () => casosInstalacion.pendiente(),
     ultimaRestauracion: restauracion ? { aplicada: restauracion.aplicada, motivo: restauracion.motivo } : null,
+    // Posture only: never the key, the proxy addresses or the origins themselves.
+    seguridad: () => ({ ...posturaSeguridad(config), proxySinConfigurar }),
   });
   registrarRutasSistema(rutas.ruta, casosSistema);
 
-  const app = crearApp({ config, deps, sesiones, limites, logAccesos, rutas });
+  const app = crearApp({
+    config, deps, sesiones, limites, logAccesos, rutas,
+    alProxySinConfigurar: () => { proxySinConfigurar = true; },
+  });
 
   // ---- Startup and periodic tasks ----
   if (casosInstalacion.pendiente()) await tokenInstalacion.emitir(config.tokenInstalacionFijo);

@@ -59,6 +59,22 @@ function EstadoSistema({ estado, error, onActualizar }) {
         <div><dt>Tamaño de la base de datos</dt><dd>{fmtBytes(estado.baseDatosBytes)}</dd></div>
         <div><dt>Último backup</dt><dd>{backups.ultimo ? fmtFechaHora(backups.ultimo.fecha) : 'Ninguno'}</dd></div>
         <div><dt>Backups guardados en el servidor</dt><dd>{backups.cantidad} ({fmtBytes(backups.bytes)})</dd></div>
+        {estado.seguridad && (
+          <>
+            <div>
+              <dt>Perfil de red</dt>
+              <dd>{estado.seguridad.perfil === 'servidor' ? 'Servidor detrás de proxy (TRUST_PROXY configurado)' : 'Este equipo / red local (sin proxy)'}</dd>
+            </div>
+            <div>
+              <dt>Clave de firma</dt>
+              <dd>{estado.seguridad.claveFirma === 'generada' ? 'Generada por el servidor y guardada en la carpeta de datos' : 'Definida en la configuración (SECRETO_FIRMA)'}</dd>
+            </div>
+            <div>
+              <dt>Orígenes externos permitidos (CORS)</dt>
+              <dd>{estado.seguridad.origenesCors === 0 ? 'Ninguno (la aplicación se abre desde la misma dirección)' : estado.seguridad.origenesCors}</dd>
+            </div>
+          </>
+        )}
       </dl>
       <button type="button" className="btn btn-borde" onClick={onActualizar}>Actualizar estado</button>
     </div>

@@ -21,17 +21,19 @@ import { avisosDeEstado } from './dominio.js';
  *   ahora: () => Date,
  *   instalacionPendiente: () => boolean,
  *   ultimaRestauracion: import('./dominio.js').ResultadoRestauracion | null,
+ *   seguridad: () => import('./dominio.js').SeguridadSistema,
  * }} Puertos
  */
 
 /** @param {Puertos} p */
-export const crearCasosSistema = ({ repo, version, iniciadoEn, ahora, instalacionPendiente, ultimaRestauracion }) => ({
+export const crearCasosSistema = ({ repo, version, iniciadoEn, ahora, instalacionPendiente, ultimaRestauracion, seguridad }) => ({
   /** @returns {Promise<EstadoSistema>} */
   async estado() {
     const [disco, baseDatosBytes, backups, restauracionPendiente] = await Promise.all([
       repo.disco(), repo.tamanoBaseDatos(), repo.backups(), repo.restauracionPendiente(),
     ]);
     const momento = ahora();
+    const postura = seguridad();
     return {
       version,
       iniciadoEn: iniciadoEn.toISOString(),
@@ -42,7 +44,8 @@ export const crearCasosSistema = ({ repo, version, iniciadoEn, ahora, instalacio
       baseDatosBytes,
       disco,
       backups,
-      avisos: avisosDeEstado({ ahora: momento, disco, backups, restauracionPendiente, ultimaRestauracion }),
+      seguridad: postura,
+      avisos: avisosDeEstado({ ahora: momento, disco, backups, restauracionPendiente, ultimaRestauracion, seguridad: postura }),
     };
   },
 });

@@ -144,6 +144,7 @@ test('diagnostics use case: output matches the HTTP schema and exposes no paths 
     ahora: () => AHORA,
     instalacionPendiente: () => false,
     ultimaRestauracion: null,
+    seguridad: () => ({ perfil: 'on-premise', claveFirma: 'generada', proxyConfiable: false, origenesCors: 0, proxySinConfigurar: false }),
   });
   const estado = await casos.estado();
   assert.deepEqual(EstadoSistemaSalida.parse(estado), estado);

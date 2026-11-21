@@ -20,10 +20,11 @@ const LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
  *   limites: ReturnType<typeof import('../seguridad/limites.js').crearLimites>,
  *   logAccesos: import('../auditoria/log-accesos.js').LogAccesos,
  *   rutas: ReturnType<typeof import('./ruta.js').crearRegistroRutas>,
+ *   alProxySinConfigurar?: () => void,
  * }} opciones
  * @returns {import('express').Express}
  */
-export const crearApp = ({ config, deps, sesiones, limites, logAccesos, rutas }) => {
+export const crearApp = ({ config, deps, sesiones, limites, logAccesos, rutas, alProxySinConfigurar = () => {} }) => {
   const app = express();
   app.disable('x-powered-by');
   // S5: trust X-Forwarded-For only from an explicit proxy list; req.ip is used everywhere.
@@ -41,6 +42,8 @@ export const crearApp = ({ config, deps, sesiones, limites, logAccesos, rutas })
           { ipProxy: req.socket.remoteAddress ?? null },
           'X-Forwarded-For received but TRUST_PROXY is empty: every client is seen as the proxy IP. Set TRUST_PROXY to the proxy IP',
         );
+        // Also surfaced to the operator in GET /api/sistema/estado (no IP there).
+        alProxySinConfigurar();
       }
       next();
     });

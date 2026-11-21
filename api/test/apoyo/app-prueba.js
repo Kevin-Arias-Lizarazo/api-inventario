@@ -17,9 +17,10 @@ export const SECRETO_PRUEBA = 'k9TqW2mZr7Lx4Pv8Hc3Nb6Yd1Fs5Gj0Ae';
  *   registrar?: (ruta: import('../../src/plataforma/http/ruta.js').Ruta, extras: { csrf: import('../../src/plataforma/seguridad/csrf.js').Csrf }) => void,
  *   sesiones?: Partial<import('../../src/plataforma/seguridad/sesiones.js').Sesiones>,
  *   limites?: ReturnType<typeof import('../../src/plataforma/seguridad/limites.js').crearLimites>,
+ *   alProxySinConfigurar?: () => void,
  * }} [opciones]
  */
-export const iniciarAppPrueba = async ({ env = {}, registrar = () => {}, sesiones = {}, limites } = {}) => {
+export const iniciarAppPrueba = async ({ env = {}, registrar = () => {}, sesiones = {}, limites, alProxySinConfigurar } = {}) => {
   const config = cargarConfig({ NODE_ENV: 'test', SECRETO_FIRMA: SECRETO_PRUEBA, LOG_NIVEL: 'silent', ...env });
   const base = crearRegistroPino({ nivel: 'silent' });
   /** @type {{ nivel: string, objeto: unknown, mensaje: string | undefined }[]} */
@@ -47,6 +48,7 @@ export const iniciarAppPrueba = async ({ env = {}, registrar = () => {}, sesione
     limites: limites ?? /** @type {any} */ ({ global: pasar, auth: pasar, purgar() {} }),
     logAccesos: /** @type {any} */ ({ escribir() {}, purgar: async () => {} }),
     rutas,
+    alProxySinConfigurar,
   });
   /** @type {import('node:http').Server} */
   const servidor = await new Promise((resolver) => {
