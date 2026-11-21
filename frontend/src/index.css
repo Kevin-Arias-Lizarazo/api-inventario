@@ -1835,3 +1835,17 @@ a.valor-item strong::after {
 .enlace-con-icono .icono {
   color: var(--gris);
 }
+
+/* --- ayuda desplegable (instalacion, mantenimiento) --- */
+details.texto-aviso summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details.texto-aviso code {
+  word-break: break-all;
+}
+
+.campo input[aria-invalid='true'] {
+  border-color: var(--rojo);
+}
