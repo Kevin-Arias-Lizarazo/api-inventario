@@ -1,10 +1,11 @@
 // @ts-check
-// Dashboard summary (Java DashboardAplicacion + ResumenDashboard).
+// Dashboard summary (Java DashboardAplicacion + ResumenDashboard). Money in integer cents (C5).
 
 /** @typedef {'MATERIAL' | 'CONSUMIBLE' | 'EPP' | 'HERRAMIENTA'} CategoriaDashboard */
 
 /**
  * @typedef {{ stock: number | null, ultimoCosto: number | null }} ProductoDashboard
+ * ultimoCosto: unit cost in cents (weighted average, else last cost).
  * stock: int as Java reads it (consumables truncated; tools use cantidad_total).
  */
 

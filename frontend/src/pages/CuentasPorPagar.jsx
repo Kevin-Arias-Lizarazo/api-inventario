@@ -6,7 +6,7 @@ import { useEventos } from '../eventos-contexto';
 import Modal from '../components/Modal';
 import { Tabla, Microsofto, Badge, Cargando } from '../components/ui';
 import { confirmar, avisar } from '../components/dialogos-api';
-import { fmtFecha, fmtMoneda } from '../formato';
+import { centavosAPesosTexto, fmtFecha, fmtMoneda, pesosACentavos } from '../formato';
 import { ESTADOS_PAGO } from './compras/utilidades';
 
 // C6: accounts payable are the purchases (each one is a supplier invoice) with a pending balance.
@@ -44,7 +44,7 @@ export default function CuentasPorPagar() {
 
   function abrirPago(c) {
     setCompra(c);
-    setForm({ fecha: hoy(), monto: c.saldo ?? '', observacion: '' });
+    setForm({ fecha: hoy(), monto: centavosAPesosTexto(c.saldo), observacion: '' });
     setErrores(null);
     setAbierto(true);
   }
@@ -53,7 +53,7 @@ export default function CuentasPorPagar() {
     e.preventDefault();
     setErrores(null);
     try {
-      await post(`/api/compras/${compra.id}/pagos`, { ...form, monto: Number(form.monto) });
+      await post(`/api/compras/${compra.id}/pagos`, { ...form, monto: pesosACentavos(form.monto) });
       setAbierto(false);
       await cargar();
     } catch (err) {

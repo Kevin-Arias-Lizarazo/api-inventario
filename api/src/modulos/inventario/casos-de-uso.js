@@ -432,7 +432,7 @@ export const crearCasosInventario = (p) => {
    * Audited as an edit of the product; a no-op when the cost does not change.
    * @param {TipoProducto} tipo
    * @param {number} productoId
-   * @param {number | null} costo
+   * @param {number | null} costo last cost in integer cents
    * @param {ContextoAuditoria} ctx
    */
   const actualizarUltimoCostoEnTx = (tipo, productoId, costo, ctx) => {

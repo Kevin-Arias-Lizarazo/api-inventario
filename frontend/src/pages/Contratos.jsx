@@ -7,7 +7,7 @@ import { useLista, useListaPaginada, useDebounce } from '../hooks';
 import Modal from '../components/Modal';
 import { Tabla, Microsofto, Badge, Paginacion, Cargando } from '../components/ui';
 import { confirmar, avisar } from '../components/dialogos-api';
-import { fmtFecha, fmtMoneda } from '../formato';
+import { centavosAPesosTexto, fmtFecha, fmtMoneda, pesosACentavos } from '../formato';
 
 // R5: the type's categoria column drives esAprendizaje; the legacy name set is
 // only a fallback for pre-codigo rows whose categoria is null (mirrors the
@@ -41,9 +41,8 @@ function aDominio(f) {
     ...resto,
     empleado: empleadoId ? { id: empleadoId } : null,
     tipoContrato: tipoContratoId ? { id: tipoContratoId } : null,
-    remuneracionMensual: resto.remuneracionMensual !== ''
-      ? Number(resto.remuneracionMensual)
-      : null,
+    // C5: typed pesos -> integer cents.
+    remuneracionMensual: pesosACentavos(resto.remuneracionMensual),
   };
 }
 
@@ -54,7 +53,7 @@ function aForm(d) {
     fechaFin: d.fechaFin || '',
     estado: d.estado || 'ACTIVO',
     tipoContratoId: d.tipoContrato?.id || null,
-    remuneracionMensual: d.remuneracionMensual != null ? String(d.remuneracionMensual) : '',
+    remuneracionMensual: centavosAPesosTexto(d.remuneracionMensual),
     faseAprendizaje: d.faseAprendizaje || '',
   };
 }
@@ -147,7 +146,7 @@ export default function Contratos() {
     e.preventDefault();
     setExtraErrores(null);
     try {
-      await post(`/api/contratos/${contratoPrest.id}/prestaciones`, extraForm);
+      await post(`/api/contratos/${contratoPrest.id}/prestaciones`, { ...extraForm, valor: pesosACentavos(extraForm.valor) });
       setExtraForm(extraInicial());
       setPrestaciones(await get(`/api/contratos/${contratoPrest.id}/prestaciones`));
     } catch (err) {
@@ -369,7 +368,7 @@ export default function Contratos() {
                 <input
                   type="number"
                   min="0"
-                  step="any"
+                  step="0.01"
                   value={form.remuneracionMensual}
                   onChange={(e) => setForm({ ...form, remuneracionMensual: e.target.value })}
                 />
@@ -511,7 +510,7 @@ export default function Contratos() {
                   <input
                     type="number"
                     min="0"
-                    step="any"
+                    step="0.01"
                     value={extraForm.valor}
                     onChange={(e) => setExtraForm({ ...extraForm, valor: e.target.value })}
                     required

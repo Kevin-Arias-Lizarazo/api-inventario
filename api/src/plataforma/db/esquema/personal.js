@@ -6,6 +6,7 @@
 // void columns (anulado_en, anulado_por, motivo_anulacion).
 // Hibernate types: Integer/Long -> INTEGER, boolean/Boolean -> INTEGER (0/1),
 // BigDecimal -> NUMERIC (read as JS number; calculations use the Decimal port).
+// Money is INTEGER cents (*_centavos, migration 0009); percentages stay NUMERIC.
 import { sqliteTable, integer, text, real, index } from 'drizzle-orm/sqlite-core';
 
 /** C4 void columns; a fresh builder set per table. */
@@ -66,7 +67,7 @@ export const prestaciones = sqliteTable(
     categoria: text('categoria'),
     quienPaga: text('quien_paga'),
     porcentaje: real('porcentaje'),
-    valorBase: real('valor_base'),
+    valorBaseCentavos: integer('valor_base_centavos'),
   },
   (t) => [
     index('prestaciones_tipo_idx').on(t.tipo),
@@ -93,8 +94,8 @@ export const tipoContratoPrestacion = sqliteTable(
 export const parametrosLegales = sqliteTable('parametros_legales', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   anio: integer('anio').notNull().unique(),
-  smlmv: real('smlmv'),
-  auxilioTransporte: real('auxilio_transporte'),
+  smlmvCentavos: integer('smlmv_centavos'),
+  auxilioTransporteCentavos: integer('auxilio_transporte_centavos'),
   porcentajeSalud: real('porcentaje_salud'),
   porcentajePension: real('porcentaje_pension'),
   porcentajeArl: real('porcentaje_arl'),
@@ -116,7 +117,7 @@ export const contratos = sqliteTable(
     estado: text('estado'),
     empleadoId: integer('empleado_id'),
     tipoContratoId: integer('tipo_contrato_id'),
-    remuneracionMensual: real('remuneracion_mensual'),
+    remuneracionMensualCentavos: integer('remuneracion_mensual_centavos'),
     faseAprendizaje: text('fase_aprendizaje'),
     ...anulacion(),
   },
@@ -136,10 +137,10 @@ export const contratoPrestacionCalculada = sqliteTable(
     concepto: text('concepto'),
     tipo: text('tipo'),
     quienPaga: text('quien_paga'),
-    base: real('base'),
+    baseCentavos: integer('base_centavos'),
     porcentaje: real('porcentaje'),
-    valorMensual: real('valor_mensual'),
-    valorAnual: real('valor_anual'),
+    valorMensualCentavos: integer('valor_mensual_centavos'),
+    valorAnualCentavos: integer('valor_anual_centavos'),
     obligatoria: integer('obligatoria', { mode: 'boolean' }),
     fechaCalculo: text('fecha_calculo'),
   },
@@ -155,7 +156,7 @@ export const contratoPrestacionExtra = sqliteTable(
     contratoId: integer('contrato_id').notNull(),
     concepto: text('concepto'),
     tipo: text('tipo'),
-    valor: real('valor'),
+    valorCentavos: integer('valor_centavos'),
     fecha: text('fecha'),
     vigenciaDesde: text('vigencia_desde'),
     vigenciaHasta: text('vigencia_hasta'),

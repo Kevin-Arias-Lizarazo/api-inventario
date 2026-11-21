@@ -1,9 +1,8 @@
 // @ts-check
 // HTTP schemas for /api/categorias-gasto, /api/gastos-proyecto and /api/proyectos/:id/gastos.
-// Money crosses this boundary as pesos (max 2 decimals) and is converted here to/from integer
-// cents. Unknown and computed keys echoed by the frontend are dropped (z.object).
+// Money crosses this boundary as integer cents in both directions (C5). Unknown and computed keys echoed by the frontend are dropped (z.object).
 import { z } from 'zod';
-import { aCentavos, aPesos } from '#nucleo/dinero.js';
+import { CentavosEntrada } from '#plataforma/http/ruta.js';
 
 /** @typedef {import('./dominio.js').GastoProyecto} GastoProyecto */
 
@@ -41,7 +40,7 @@ export const GastoEntrada = z.object({
   descripcion: texto(2000),
   proveedorId: largo(),
   proveedor: referencia(),
-  monto: z.union([z.number(), z.string().max(32), z.null()]).optional(),
+  monto: CentavosEntrada(),
   creadoEn: ignorado(),
 });
 
@@ -56,7 +55,7 @@ export const GastoSalida = z.object({
   categoria: z.object({ id: z.number().int(), nombre: z.string() }).nullable(),
   descripcion: z.string().nullable(),
   proveedor: z.object({ id: z.number().int(), nombre: z.string().nullable() }).nullable(),
-  monto: z.number(),
+  monto: z.number().int(),
   creadoEn: z.string(),
 });
 
@@ -78,7 +77,7 @@ export const aComandoGasto = (dto) => ({
   categoriaId: dto.categoriaId ?? dto.categoria?.id ?? null,
   descripcion: dto.descripcion ?? null,
   proveedorId: dto.proveedorId ?? dto.proveedor?.id ?? null,
-  montoCentavos: aCentavos(dto.monto),
+  montoCentavos: dto.monto ?? null,
 });
 
 /** @param {GastoProyecto} g */
@@ -89,6 +88,6 @@ export const aSalidaGasto = (g) => ({
   categoria: g.categoria,
   descripcion: g.descripcion,
   proveedor: g.proveedor,
-  monto: /** @type {number} */ (aPesos(g.montoCentavos)),
+  monto: g.montoCentavos,
   creadoEn: g.creadoEn,
 });

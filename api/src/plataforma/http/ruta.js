@@ -10,6 +10,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { ErrorHttp, NO_AUTORIZADO, ACCESO_DENEGADO, SOLO_LECTURA } from './errores.js';
 import { COOKIE_CSRF, CABECERA_CSRF } from '../seguridad/csrf.js';
+import { MONTO_ENTERO, MONTO_MAXIMO_CENTAVOS, MONTO_DEMASIADO_GRANDE } from '#nucleo/dinero.js';
 
 /** @typedef {'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'} Metodo */
 /** @typedef {'ROOT' | 'ADMIN' | 'SUPERVISOR' | 'USUARIO' | 'LECTOR'} Nivel */
@@ -269,6 +270,25 @@ export const IdParams = z.strictObject({ id: z.coerce.number().int().positive().
 
 /** Free-form query for paged listings: whitelists are enforced by plataforma/db/listados.js. */
 export const ConsultaQuery = z.record(z.string().max(64), z.string().max(500));
+
+/**
+ * Money input (C5): integer cents. Empty text -> null and integer text is accepted (Jackson-like
+ * leniency); decimals, exponents or other text -> 400 "El monto debe ser un número entero de centavos".
+ * @param {number} [min] smallest accepted amount (inclusive)
+ * @param {string} [mensajeMin] message when below `min`
+ */
+export const CentavosEntrada = (min, mensajeMin) => {
+  let n = z.number({ error: MONTO_ENTERO }).int({ error: MONTO_ENTERO })
+    .max(MONTO_MAXIMO_CENTAVOS, { error: MONTO_DEMASIADO_GRANDE })
+    .min(-MONTO_MAXIMO_CENTAVOS, { error: MONTO_DEMASIADO_GRANDE });
+  if (min != null) n = n.min(min, { error: mensajeMin ?? MONTO_ENTERO });
+  return z.preprocess((v) => {
+    if (typeof v !== 'string') return v;
+    const s = v.trim();
+    if (s === '') return null;
+    return /^-?\d{1,16}$/.test(s) ? Number(s) : v;
+  }, n.nullable()).optional();
+};
 
 /** Empty body (writes that take no input). */
 export const SinCuerpo = z.unknown();

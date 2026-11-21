@@ -7,8 +7,7 @@
 // - Last cost of products goes through an inventory port: set from the line price on create,
 //   recomputed from the latest non-voided purchase line on edit and void. The weighted average
 //   cost is recalculated (costos port) for every product touched, in the same transaction.
-// - Money is integer cents; conversion to pesos happens at the HTTP boundary (esquemas.js)
-//   and, for the product last cost (stored in pesos), through the Decimal port.
+// - Money is integer cents everywhere (C5), including the product last cost.
 // - SSE after commit.
 import { conflicto, noEncontrado, invalido } from '#nucleo/errores.js';
 import {
@@ -56,12 +55,12 @@ import {
 
 /**
  * Inventory operations, all inside the caller's transaction. `verificarProducto` and
- * `actualizarUltimoCostoEnTx` throw the inventory 404 messages. The last cost is in pesos.
+ * `actualizarUltimoCostoEnTx` throw the inventory 404 messages. The last cost is in cents.
  * @typedef {{
  *   verificarProducto: (tipo: TipoProducto, productoId: number) => void,
  *   registrarMovimientoEnTx: (tipo: TipoProducto, productoId: number, d: { tipo: string, cantidad: number, fecha: string | null, observacion: string }, ctx: ContextoAuditoria) => unknown,
  *   anularConEtiquetaEnTx: (tipo: TipoProducto, productoId: number, etiqueta: string, motivo: string, ctx: ContextoAuditoria) => number,
- *   actualizarUltimoCostoEnTx: (tipo: TipoProducto, productoId: number, costo: number | null, ctx: ContextoAuditoria) => void,
+ *   actualizarUltimoCostoEnTx: (tipo: TipoProducto, productoId: number, costoCentavos: Centavos | null, ctx: ContextoAuditoria) => void,
  * }} PuertoInventario
  */
 
@@ -78,18 +77,11 @@ import {
 
 /**
  * @typedef {{
- *   dividir: (a: string | number, b: string | number, decimales: number) => string,
- *   aNumero: (a: string | number) => number,
- * }} AritmeticaPesos
- */
-
-/**
- * @typedef {{
  *   repo: RepositorioCompras,
  *   devoluciones: PuertoDevoluciones,
  *   inventario: PuertoInventario,
  *   costos: PuertoCostos,
- *   decimal: import('./dominio.js').Aritmetica & AritmeticaPesos,
+ *   decimal: import('./dominio.js').Aritmetica,
  *   reloj: { ahoraIso: () => string },
  *   transaccion: import('../../nucleo/puertos.js').Transaccion,
  *   auditor: import('../../nucleo/puertos.js').Auditor,
@@ -185,9 +177,6 @@ export const crearCasosCompras = (p) => {
     }
   };
 
-  /** @param {Centavos | null} c @returns {number | null} */
-  const aPesos = (c) => (c == null ? null : decimal.aNumero(decimal.dividir(c, 100, 2)));
-
   /**
    * On create: the unit price of every priced non-clothing line becomes the product's last cost.
    * @param {Compra} c
@@ -196,7 +185,7 @@ export const crearCasosCompras = (p) => {
   const actualizarCostos = (c, ctx) => {
     for (const l of c.lineas) {
       if (!esTipoProducto(l.tipo) || l.productoId == null || l.costoUnitarioCentavos == null) continue;
-      inventario.actualizarUltimoCostoEnTx(l.tipo, l.productoId, aPesos(l.costoUnitarioCentavos), ctx);
+      inventario.actualizarUltimoCostoEnTx(l.tipo, l.productoId, l.costoUnitarioCentavos, ctx);
     }
   };
 
@@ -207,7 +196,7 @@ export const crearCasosCompras = (p) => {
    */
   const recalcularCostos = (lineas, ctx) => {
     for (const { tipo, productoId } of productosDistintos(lineas)) {
-      inventario.actualizarUltimoCostoEnTx(tipo, productoId, aPesos(repo.compras.ultimoCostoCentavos(tipo, productoId)), ctx);
+      inventario.actualizarUltimoCostoEnTx(tipo, productoId, repo.compras.ultimoCostoCentavos(tipo, productoId), ctx);
     }
   };
 

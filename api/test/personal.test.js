@@ -1,7 +1,8 @@
 // @ts-check
 // Benefits calculator and cost simulator: port of the Java reference suites
 // CalculadoraPrestacionesTest and SimuladorCostoAplicacionTest. Values are compared as
-// BigDecimal-like text (same digits AND same scale as the Java assertions): zero-peso difference.
+// BigDecimal-like text. C5: money is integer cents, so every Java peso value (scale 2) appears
+// here x100 with scale 0: the same value to the cent.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ErrorDominio } from '../src/nucleo/errores.js';
@@ -21,8 +22,8 @@ const d = crearDecimal();
 
 const params = () => ({
   anio: 2026,
-  smlmv: '1520000',
-  auxilioTransporte: '200000',
+  smlmv: '152000000',
+  auxilioTransporte: '20000000',
   porcentajeSalud: '8.5',
   porcentajePension: '12',
   porcentajeArl: '0.522',
@@ -51,7 +52,7 @@ const lineasLaboral = () => [
   linea('Caja de Compensación', 'CAJA_COMPENSACION', 'LABORAL', 'EMPLEADOR', null, null),
   linea('SENA', 'SENA', 'LABORAL', 'EMPLEADOR', null, null),
   linea('ICBF', 'ICBF', 'LABORAL', 'EMPLEADOR', null, null),
-  linea('Dotación', 'DOTACION', 'LABORAL', 'EMPLEADOR', null, '90000'),
+  linea('Dotación', 'DOTACION', 'LABORAL', 'EMPLEADOR', null, '9000000'),
   linea('Auxilio de Transporte', 'AUXILIO_TRANSPORTE', 'LABORAL', 'EMPLEADOR', null, null),
   linea('Prima de Servicios', 'PRIMA_SERVICIOS', 'LABORAL', 'EMPLEADOR', '8.33', null),
   linea('Cesantías', 'CESANTIAS', 'LABORAL', 'EMPLEADOR', '8.33', null),
@@ -84,7 +85,7 @@ const buscar = (lineas, concepto) => {
 };
 
 test('Calculadora: laboral genera el conjunto completo (12 líneas)', () => {
-  const lineas = calcularPrestaciones(laboral(), '1000000', null, d);
+  const lineas = calcularPrestaciones(laboral(), '100000000', null, d);
   for (const c of ['Prima de Servicios', 'Cesantías', 'Intereses sobre Cesantías', 'Vacaciones', 'Dotación',
     'Auxilio de Transporte', 'Salud', 'Pensión', 'ARL', 'Caja de Compensación', 'ICBF', 'SENA']) {
     assert.ok(lineas.some((l) => l.concepto === c), c);
@@ -93,38 +94,38 @@ test('Calculadora: laboral genera el conjunto completo (12 líneas)', () => {
 });
 
 test('Calculadora: laboral, valores porcentuales', () => {
-  const lineas = calcularPrestaciones(laboral(), '1000000', null, d);
+  const lineas = calcularPrestaciones(laboral(), '100000000', null, d);
   const salud = buscar(lineas, 'Salud');
   assert.equal(salud.tipo, 'LABORAL');
   assert.equal(salud.quienPaga, 'EMPLEADOR');
-  assert.equal(salud.base, '1000000.00');
+  assert.equal(salud.base, '100000000');
   assert.equal(salud.porcentaje, '8.5');
-  assert.equal(salud.valorMensual, '85000.00');
-  assert.equal(salud.valorAnual, '1020000.00');
+  assert.equal(salud.valorMensual, '8500000');
+  assert.equal(salud.valorAnual, '102000000');
   const pension = buscar(lineas, 'Pensión');
   assert.equal(pension.porcentaje, '12');
-  assert.equal(pension.valorMensual, '120000.00');
+  assert.equal(pension.valorMensual, '12000000');
   const arl = buscar(lineas, 'ARL');
   assert.equal(arl.porcentaje, '0.522');
-  assert.equal(arl.valorMensual, '5220.00');
-  assert.equal(buscar(lineas, 'Prima de Servicios').valorMensual, '83300.00');
-  assert.equal(buscar(lineas, 'Cesantías').valorMensual, '83300.00');
-  assert.equal(buscar(lineas, 'Intereses sobre Cesantías').valorMensual, '10000.00');
-  assert.equal(buscar(lineas, 'Vacaciones').valorMensual, '41700.00');
+  assert.equal(arl.valorMensual, '522000');
+  assert.equal(buscar(lineas, 'Prima de Servicios').valorMensual, '8330000');
+  assert.equal(buscar(lineas, 'Cesantías').valorMensual, '8330000');
+  assert.equal(buscar(lineas, 'Intereses sobre Cesantías').valorMensual, '1000000');
+  assert.equal(buscar(lineas, 'Vacaciones').valorMensual, '4170000');
 });
 
 test('Calculadora: laboral, valores fijos', () => {
-  const lineas = calcularPrestaciones(laboral(), '1000000', null, d);
+  const lineas = calcularPrestaciones(laboral(), '100000000', null, d);
   const dotacion = buscar(lineas, 'Dotación');
   assert.equal(dotacion.porcentaje, null);
-  assert.equal(dotacion.valorMensual, '90000.00');
-  assert.equal(dotacion.valorAnual, '1080000.00');
-  assert.equal(buscar(lineas, 'Auxilio de Transporte').valorMensual, '200000.00');
+  assert.equal(dotacion.valorMensual, '9000000');
+  assert.equal(dotacion.valorAnual, '108000000');
+  assert.equal(buscar(lineas, 'Auxilio de Transporte').valorMensual, '20000000');
 });
 
 test('Calculadora: prestación de servicios no genera líneas calculadas', () => {
   assert.equal(aplicaCalculo(tipo('PRESTACION_SERVICIOS')), true);
-  assert.deepEqual(calcularPrestaciones(prestacionServicios(), '2000000', null, d), []);
+  assert.deepEqual(calcularPrestaciones(prestacionServicios(), '200000000', null, d), []);
 });
 
 test('Calculadora: prestación de servicios mantiene aplicaCalculo = true', () => {
@@ -132,48 +133,48 @@ test('Calculadora: prestación de servicios mantiene aplicaCalculo = true', () =
 });
 
 test('Calculadora: aprendizaje fase lectiva solo salud', () => {
-  const lineas = calcularPrestaciones(aprendizaje(), '500000', 'LECTIVA', d);
+  const lineas = calcularPrestaciones(aprendizaje(), '50000000', 'LECTIVA', d);
   assert.equal(lineas.length, 1);
   const salud = lineas[0];
   assert.equal(salud.concepto, 'Salud (Aprendizaje)');
   assert.equal(salud.quienPaga, 'EMPLEADOR');
-  assert.equal(salud.base, '500000.00');
-  assert.equal(salud.valorMensual, '42500.00');
+  assert.equal(salud.base, '50000000');
+  assert.equal(salud.valorMensual, '4250000');
   assert.ok(lineas.every((l) => l.concepto !== 'ARL (Aprendizaje)'));
 });
 
 test('Calculadora: aprendizaje fase práctica incluye ARL', () => {
-  const lineas = calcularPrestaciones(aprendizaje(), '500000', 'PRACTICA', d);
+  const lineas = calcularPrestaciones(aprendizaje(), '50000000', 'PRACTICA', d);
   assert.equal(lineas.length, 2);
   const arl = buscar(lineas, 'ARL (Aprendizaje)');
   assert.equal(arl.quienPaga, 'EMPLEADOR');
-  assert.equal(arl.base, '500000.00');
-  assert.equal(arl.valorMensual, '2610.00');
+  assert.equal(arl.base, '50000000');
+  assert.equal(arl.valorMensual, '261000');
 });
 
 test('Calculadora: PRACTICAS_LABORALES sigue la regla de aprendizaje', () => {
   const lineas = calcularPrestaciones(
-    { tipoContrato: tipo('PRACTICAS_LABORALES'), lineas: lineasAprendizaje(), parametros: params() }, '500000', 'PRACTICA', d);
+    { tipoContrato: tipo('PRACTICAS_LABORALES'), lineas: lineasAprendizaje(), parametros: params() }, '50000000', 'PRACTICA', d);
   assert.equal(lineas.length, 2);
 });
 
 test('Calculadora: la columna categoria gana sobre un nombre no legacy', () => {
   const lab = calcularPrestaciones(
-    { tipoContrato: tipo('NUEVO_TIPO_CATALOGO', 'LABORAL'), lineas: lineasLaboral(), parametros: params() }, '1000000', null, d);
+    { tipoContrato: tipo('NUEVO_TIPO_CATALOGO', 'LABORAL'), lineas: lineasLaboral(), parametros: params() }, '100000000', null, d);
   assert.equal(lab.length, 12);
   assert.ok(lab.some((l) => l.concepto === 'Prima de Servicios'));
   const aprend = calcularPrestaciones(
-    { tipoContrato: tipo('NUEVO_TIPO_CATALOGO', 'APRENDIZAJE'), lineas: lineasAprendizaje(), parametros: params() }, '500000', 'PRACTICA', d);
+    { tipoContrato: tipo('NUEVO_TIPO_CATALOGO', 'APRENDIZAJE'), lineas: lineasAprendizaje(), parametros: params() }, '50000000', 'PRACTICA', d);
   assert.equal(aprend.length, 2);
   assert.equal(aprend[0].concepto, 'Salud (Aprendizaje)');
 });
 
 test('Calculadora: categoria nula cae al nombre legacy y al renombrado', () => {
   const con = (/** @type {string} */ n, /** @type {LineaCalculo[]} */ l) => ({ tipoContrato: tipo(n), lineas: l, parametros: params() });
-  assert.equal(calcularPrestaciones(con('LABORAL_FIJO', lineasLaboral()), '1000000', null, d).length, 12);
-  assert.equal(calcularPrestaciones(con('TERMINO_FIJO', lineasLaboral()), '1000000', null, d).length, 12);
+  assert.equal(calcularPrestaciones(con('LABORAL_FIJO', lineasLaboral()), '100000000', null, d).length, 12);
+  assert.equal(calcularPrestaciones(con('TERMINO_FIJO', lineasLaboral()), '100000000', null, d).length, 12);
   assert.equal(aplicaCalculo(tipo('PRACTICAS_LABORALES')), true);
-  assert.equal(calcularPrestaciones(con('PRACTICAS_LABORALES', lineasAprendizaje()), '500000', 'PRACTICA', d).length, 2);
+  assert.equal(calcularPrestaciones(con('PRACTICAS_LABORALES', lineasAprendizaje()), '50000000', 'PRACTICA', d).length, 2);
 });
 
 test('Calculadora: aplica = false descarta la línea', () => {
@@ -181,7 +182,7 @@ test('Calculadora: aplica = false descarta la línea', () => {
   const salud = lineas.find((l) => l.codigo === 'SALUD');
   assert.ok(salud);
   salud.aplica = false;
-  const r = calcularPrestaciones({ tipoContrato: tipo('LABORAL_FIJO', 'LABORAL'), lineas, parametros: params() }, '1000000', null, d);
+  const r = calcularPrestaciones({ tipoContrato: tipo('LABORAL_FIJO', 'LABORAL'), lineas, parametros: params() }, '100000000', null, d);
   assert.equal(r.length, 11);
   assert.ok(r.every((l) => l.concepto !== 'Salud'));
 });
@@ -193,40 +194,40 @@ test('Calculadora: el override gana sobre el parámetro y el porcentaje', () => 
   assert.ok(salud && prima);
   salud.porcentajeOverride = '10';
   prima.porcentajeOverride = '9';
-  const r = calcularPrestaciones({ tipoContrato: tipo('LABORAL_FIJO', 'LABORAL'), lineas, parametros: params() }, '1000000', null, d);
+  const r = calcularPrestaciones({ tipoContrato: tipo('LABORAL_FIJO', 'LABORAL'), lineas, parametros: params() }, '100000000', null, d);
   assert.equal(buscar(r, 'Salud').porcentaje, '10');
-  assert.equal(buscar(r, 'Salud').valorMensual, '100000.00');
+  assert.equal(buscar(r, 'Salud').valorMensual, '10000000');
   assert.equal(buscar(r, 'Prima de Servicios').porcentaje, '9');
-  assert.equal(buscar(r, 'Prima de Servicios').valorMensual, '90000.00');
+  assert.equal(buscar(r, 'Prima de Servicios').valorMensual, '9000000');
 });
 
 test('Calculadora: contexto simulado laboral usa el override sobre el parámetro', () => {
   const salud = { ...linea('Salud', 'SALUD', 'LABORAL', 'EMPLEADOR', null, null), porcentajeOverride: '8.5' };
-  const r = calcularPrestaciones({ tipoContrato: tipo('SIMULACION', 'LABORAL'), lineas: [salud], parametros: params() }, '1000000', null, d);
+  const r = calcularPrestaciones({ tipoContrato: tipo('SIMULACION', 'LABORAL'), lineas: [salud], parametros: params() }, '100000000', null, d);
   assert.equal(r.length, 1);
   assert.equal(r[0].concepto, 'Salud');
   assert.equal(r[0].tipo, 'LABORAL');
   assert.equal(r[0].porcentaje, '8.5');
-  assert.equal(r[0].valorMensual, '85000.00');
+  assert.equal(r[0].valorMensual, '8500000');
 });
 
-test('Calculadora: contexto simulado redondea HALF_UP sobre el salario (1000003 x 8.5% = 85000.26)', () => {
+test('Calculadora: contexto simulado redondea HALF_UP sobre el salario (100000300 x 8.5% = 8500025.5 -> 8500026)', () => {
   const salud = { ...linea('Salud', 'SALUD', 'LABORAL', 'EMPLEADOR', null, null), porcentajeOverride: '8.5' };
-  const r = calcularPrestaciones({ tipoContrato: tipo('SIMULACION', 'LABORAL'), lineas: [salud], parametros: params() }, '1000003', null, d);
-  assert.equal(r[0].valorMensual, '85000.26');
+  const r = calcularPrestaciones({ tipoContrato: tipo('SIMULACION', 'LABORAL'), lineas: [salud], parametros: params() }, '100000300', null, d);
+  assert.equal(r[0].valorMensual, '8500026');
 });
 
 test('Calculadora: sin tipo no calcula', () => {
-  assert.deepEqual(calcularPrestaciones(null, '1000000', null, d), []);
+  assert.deepEqual(calcularPrestaciones(null, '100000000', null, d), []);
   assert.equal(aplicaCalculo(null), false);
 });
 
 test('Calculadora: contexto con tipo nulo no calcula', () => {
-  assert.deepEqual(calcularPrestaciones({ tipoContrato: null, lineas: lineasLaboral(), parametros: params() }, '1000000', null, d), []);
+  assert.deepEqual(calcularPrestaciones({ tipoContrato: null, lineas: lineasLaboral(), parametros: params() }, '100000000', null, d), []);
 });
 
 test('Calculadora: orden congelado por codigo (D8), no por orden de la matriz', () => {
-  const r = calcularPrestaciones(laboral(), '1000000', null, d).map((l) => l.concepto);
+  const r = calcularPrestaciones(laboral(), '100000000', null, d).map((l) => l.concepto);
   assert.deepEqual(r, [
     'Prima de Servicios', 'Cesantías', 'Intereses sobre Cesantías', 'Vacaciones', 'Dotación', 'Auxilio de Transporte',
     'Salud', 'Pensión', 'ARL', 'Caja de Compensación', 'ICBF', 'SENA',
@@ -238,7 +239,7 @@ test('Calculadora: orden congelado por codigo (D8), no por orden de la matriz', 
 // ---------------------------------------------------------------------------------------------
 
 const parametrosSimulador = () => ({
-  id: 1, anio: 2026, smlmv: 1520000, auxilioTransporte: null, porcentajeSalud: 8.5, porcentajePension: 12,
+  id: 1, anio: 2026, smlmv: 152000000, auxilioTransporte: null, porcentajeSalud: 8.5, porcentajePension: 12,
   porcentajeArl: 0.522, porcentajeCaja: 4, porcentajeSena: 2, porcentajeIcbf: 3,
   umbralAuxilioTransporteSmmlv: null, exencionParafiscalesTrabajadores: null,
 });
@@ -253,7 +254,7 @@ const concepto = (codigo, porcentaje) => ({ codigo, porcentaje });
 /** @param {string} salario @param {...{ codigo: string, porcentaje: string }} conceptos */
 const solicitud = (salario, ...conceptos) => ({ salario, conceptos });
 
-const seisConceptos = () => solicitud('2000000',
+const seisConceptos = () => solicitud('200000000',
   concepto('SALUD', '8.5'), concepto('PENSION', '12'), concepto('ARL', '0.522'),
   concepto('CAJA_COMPENSACION', '4'), concepto('ICBF', '3'), concepto('SENA', '2'));
 
@@ -276,23 +277,23 @@ const lanza = (fn, mensaje) =>
 
 test('Simulador: calcula las seis líneas en el orden del motor', () => {
   const r = simularCosto(seisConceptos(), conParametros, d);
-  assert.equal(r.salario, '2000000');
+  assert.equal(r.salario, '200000000');
   assert.equal(r.conceptos.length, 6);
-  assertLinea(r, 0, 'SALUD', 'Salud', '8.5', '170000.00');
-  assertLinea(r, 1, 'PENSION', 'Pensión', '12', '240000.00');
-  assertLinea(r, 2, 'ARL', 'ARL', '0.522', '10440.00');
-  assertLinea(r, 3, 'CAJA_COMPENSACION', 'Caja de Compensación', '4', '80000.00');
-  assertLinea(r, 4, 'ICBF', 'ICBF', '3', '60000.00');
-  assertLinea(r, 5, 'SENA', 'SENA', '2', '40000.00');
-  assert.equal(r.totalEmpleador, '2600440.00');
+  assertLinea(r, 0, 'SALUD', 'Salud', '8.5', '17000000');
+  assertLinea(r, 1, 'PENSION', 'Pensión', '12', '24000000');
+  assertLinea(r, 2, 'ARL', 'ARL', '0.522', '1044000');
+  assertLinea(r, 3, 'CAJA_COMPENSACION', 'Caja de Compensación', '4', '8000000');
+  assertLinea(r, 4, 'ICBF', 'ICBF', '3', '6000000');
+  assertLinea(r, 5, 'SENA', 'SENA', '2', '4000000');
+  assert.equal(r.totalEmpleador, '260044000');
 });
 
 test('Simulador: usa el porcentaje del solicitante en lugar del parámetro', () => {
-  const r = simularCosto(solicitud('2000000',
+  const r = simularCosto(solicitud('200000000',
     concepto('SALUD', '10'), concepto('PENSION', '12'), concepto('ARL', '0.522'),
     concepto('CAJA_COMPENSACION', '4'), concepto('ICBF', '3'), concepto('SENA', '2')), conParametros, d);
-  assertLinea(r, 0, 'SALUD', 'Salud', '10', '200000.00');
-  assert.equal(r.totalEmpleador, '2630440.00');
+  assertLinea(r, 0, 'SALUD', 'Salud', '10', '20000000');
+  assert.equal(r.totalEmpleador, '263044000');
 });
 
 test('Simulador: salario nulo es inválido', () => {
@@ -344,16 +345,16 @@ test('Simulador (caso de uso): JSON numérico, sin persistencia ni SSE', () => {
     notificador: { publicar: (r) => { publicados.push(r); } },
   });
   const r = casos.simulador.calcular({
-    salario: 2000000,
+    salario: 200000000,
     conceptos: [{ codigo: 'SALUD', porcentaje: 8.5 }, { codigo: 'ARL', porcentaje: 0.522 }],
   });
   assert.deepEqual(r, {
-    salario: 2000000,
+    salario: 200000000,
     conceptos: [
-      { codigo: 'SALUD', concepto: 'Salud', porcentaje: 8.5, valorMensual: 170000, quienPaga: 'EMPLEADOR' },
-      { codigo: 'ARL', concepto: 'ARL', porcentaje: 0.522, valorMensual: 10440, quienPaga: 'EMPLEADOR' },
+      { codigo: 'SALUD', concepto: 'Salud', porcentaje: 8.5, valorMensual: 17000000, quienPaga: 'EMPLEADOR' },
+      { codigo: 'ARL', concepto: 'ARL', porcentaje: 0.522, valorMensual: 1044000, quienPaga: 'EMPLEADOR' },
     ],
-    totalEmpleador: 2180440,
+    totalEmpleador: 218044000,
   });
   assert.deepEqual(publicados, []);
 });

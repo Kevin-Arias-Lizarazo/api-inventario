@@ -1,7 +1,7 @@
 // @ts-check
 // Project detail (read-only): materials and consumables assigned, labour estimated from the
 // minutas and the current contract salary, and the other expenses, with totals. Money is integer
-// cents here; conversion to pesos happens in esquemas.js.
+// cents everywhere, including the HTTP response (C5).
 // - Material price: the assignment snapshot (average at assignment time) or, for legacy rows
 //   without snapshot, the current average flagged as estimated.
 // - Labour: salarioMensual / 30 * diasAsignados, rounded half-up to the cent; null without an
@@ -42,7 +42,7 @@
  * }} LineaMaterial
  */
 
-/** @typedef {{ empleadoId: number, nombre: string | null, diasAsignados: number, salarioMensual: number | null }} FilaEmpleado */
+/** @typedef {{ empleadoId: number, nombre: string | null, diasAsignados: number, salarioMensualCentavos: number | null }} FilaEmpleado */
 
 /**
  * @typedef {{
@@ -95,8 +95,7 @@ export const lineaMaterial = (f, d) => {
  * @returns {LineaEmpleado}
  */
 export const lineaEmpleado = (f, d) => {
-  // Salary is stored in pesos (legacy REAL column): cents rounded half-up.
-  const salario = f.salarioMensual == null ? null : Number(d.escalarMitadArriba(d.multiplicar(f.salarioMensual, 100), 0));
+  const salario = f.salarioMensualCentavos;
   const costo = salario == null ? null : Number(d.dividirMitadArriba(d.multiplicar(salario, f.diasAsignados), DIAS_MES, 0));
   return { empleadoId: f.empleadoId, nombre: f.nombre, diasAsignados: f.diasAsignados, salarioMensualCentavos: salario, costoEstimadoCentavos: costo };
 };

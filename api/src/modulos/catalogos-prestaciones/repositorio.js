@@ -27,8 +27,11 @@ const aTipo = (f) => ({
 /** @param {typeof pr.$inferSelect} f @returns {Prestacion} */
 const aPrestacion = (f) => ({
   id: f.id, nombre: f.nombre, tipo: f.tipo, obligatoria: f.obligatoria, activo: f.activo, codigo: f.codigo,
-  categoria: f.categoria, quienPaga: f.quienPaga, porcentaje: f.porcentaje, valorBase: f.valorBase,
+  categoria: f.categoria, quienPaga: f.quienPaga, porcentaje: f.porcentaje, valorBase: f.valorBaseCentavos,
 });
+
+/** @param {import('./dominio.js').DatosPrestacion} d */
+const filaPrestacion = ({ valorBase, ...resto }) => ({ ...resto, valorBaseCentavos: valorBase });
 
 /** @param {typeof mx.$inferSelect} f @returns {RelacionMatriz} */
 const aRelacion = (f) => ({
@@ -38,12 +41,15 @@ const aRelacion = (f) => ({
 
 /** @param {typeof pl.$inferSelect} f @returns {ParametroLegal} */
 const aParametro = (f) => ({
-  id: f.id, anio: f.anio, smlmv: f.smlmv, auxilioTransporte: f.auxilioTransporte,
+  id: f.id, anio: f.anio, smlmv: f.smlmvCentavos, auxilioTransporte: f.auxilioTransporteCentavos,
   porcentajeSalud: f.porcentajeSalud, porcentajePension: f.porcentajePension, porcentajeArl: f.porcentajeArl,
   porcentajeCaja: f.porcentajeCaja, porcentajeSena: f.porcentajeSena, porcentajeIcbf: f.porcentajeIcbf,
   umbralAuxilioTransporteSmmlv: f.umbralAuxilioTransporteSmmlv,
   exencionParafiscalesTrabajadores: f.exencionParafiscalesTrabajadores,
 });
+
+/** @param {import('./dominio.js').DatosParametro} d */
+const filaParametro = ({ smlmv, auxilioTransporte, ...resto }) => ({ ...resto, smlmvCentavos: smlmv, auxilioTransporteCentavos: auxilioTransporte });
 
 // Java TipoContratoPersistenciaJpa (the active() specification is the paged base condition).
 /** @type {ConfigListado} */
@@ -153,10 +159,10 @@ export const crearRepositorioCatalogos = (bd) => {
       !!bd.select({ id: pr.id }).from(pr).where(igualSinMayusculas(pr.codigo, pr.id, codigo, excluirId)).get(),
 
     /** @param {import('./dominio.js').DatosPrestacion} d */
-    insertar: (d) => aPrestacion(bd.insert(pr).values(d).returning().get()),
+    insertar: (d) => aPrestacion(bd.insert(pr).values(filaPrestacion(d)).returning().get()),
 
     /** @param {number} id @param {import('./dominio.js').DatosPrestacion} d */
-    actualizar: (id, d) => aPrestacion(bd.update(pr).set(d).where(eq(pr.id, id)).returning().get()),
+    actualizar: (id, d) => aPrestacion(bd.update(pr).set(filaPrestacion(d)).where(eq(pr.id, id)).returning().get()),
 
     /** @param {number} id */
     eliminar: (id) => {
@@ -183,7 +189,7 @@ export const crearRepositorioCatalogos = (bd) => {
           id: m.id, tipoContratoId: m.tipoContratoId, prestacionId: m.prestacionId, aplica: m.aplica,
           obligatoria: m.obligatoria, porcentajeOverride: m.porcentajeOverride,
           nombre: p?.nombre ?? null, codigo: p?.codigo ?? null, categoria: p?.categoria ?? null, tipo: p?.tipo ?? null,
-          quienPaga: p?.quienPaga ?? null, porcentaje: p?.porcentaje ?? null, valorBase: p?.valorBase ?? null,
+          quienPaga: p?.quienPaga ?? null, porcentaje: p?.porcentaje ?? null, valorBase: p?.valorBaseCentavos ?? null,
         })),
 
     /** @param {number} id */
@@ -228,10 +234,10 @@ export const crearRepositorioCatalogos = (bd) => {
     existeAnio: (anio) => !!bd.select({ id: pl.id }).from(pl).where(eq(pl.anio, anio)).get(),
 
     /** @param {import('./dominio.js').DatosParametro} d */
-    insertar: (d) => aParametro(bd.insert(pl).values(d).returning().get()),
+    insertar: (d) => aParametro(bd.insert(pl).values(filaParametro(d)).returning().get()),
 
     /** @param {number} id @param {import('./dominio.js').DatosParametro} d */
-    actualizar: (id, d) => aParametro(bd.update(pl).set(d).where(eq(pl.id, id)).returning().get()),
+    actualizar: (id, d) => aParametro(bd.update(pl).set(filaParametro(d)).where(eq(pl.id, id)).returning().get()),
 
     /** @param {number} id */
     eliminar: (id) => {

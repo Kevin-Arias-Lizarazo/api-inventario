@@ -1,6 +1,7 @@
 // @ts-check
 // Purchase orders (Java OrdenCompra, LineaOrdenCompra): a quote-like document that never moves
-// stock. Pure rules with the exact Java messages; totals are exact through the Decimal port.
+// stock. Pure rules with the exact Java messages. Money (costoUnitario, subtotal, total) is
+// integer cents (C5): subtotal = cantidad x costo rounded half-up to the cent, total = sum.
 import { invalido } from '#nucleo/errores.js';
 
 /**
@@ -8,6 +9,7 @@ import { invalido } from '#nucleo/errores.js';
  * @typedef {{
  *   sumar: (a: string | number, b: string | number) => string,
  *   multiplicar: (a: string | number, b: string | number) => string,
+ *   escalarMitadArriba: (a: string | number, decimales: number) => string,
  *   aNumero: (a: string | number) => number,
  * }} Aritmetica
  */
@@ -77,7 +79,7 @@ export const validarOrden = (cmd) => {
 };
 
 /**
- * Java OrdenCompraAplicacion.completar, exact: subtotal = cantidad * costoUnitario, total = sum.
+ * Java OrdenCompraAplicacion.completar: subtotal = cantidad * costoUnitario (cents, half-up), total = sum.
  * @param {ComandoLineaOrden[]} lineas already validated
  * @param {Aritmetica} decimal
  * @returns {{ lineas: DatosLineaOrden[], total: number }}
@@ -85,7 +87,7 @@ export const validarOrden = (cmd) => {
 export const completarOrden = (lineas, decimal) => {
   let total = '0';
   const conSubtotal = lineas.map((l) => {
-    const subtotal = decimal.multiplicar(/** @type {number} */ (l.cantidad), /** @type {number} */ (l.costoUnitario));
+    const subtotal = decimal.escalarMitadArriba(decimal.multiplicar(/** @type {number} */ (l.cantidad), /** @type {number} */ (l.costoUnitario)), 0);
     total = decimal.sumar(total, subtotal);
     return {
       tipo: l.tipo ?? null,

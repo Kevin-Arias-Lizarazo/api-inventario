@@ -4,6 +4,12 @@ Inventario: SQLite + Spring Boot (backend) + React/Vite (frontend).
 
 > **Tareas pendientes**: el roadmap de funcionalidades a implementar (prestaciones y tipos de contrato, archivo base de siembra, detalle de proyecto con costo, etc.) vive en [`ROADMAP.md`](ROADMAP.md). Revisar allí antes de empezar una sesión de desarrollo.
 
+## Skills del proyecto
+
+| Skill | Cuándo | Ruta |
+| --- | --- | --- |
+| `iterar-seguridad-usabilidad` | Iterar mejoras de seguridad y usabilidad válidas para despliegue en servidor y on-premise (1 cliente + 1 servidor) | `.claude/skills/iterar-seguridad-usabilidad/SKILL.md` |
+
 ## Prohibido: arranque o reinicio automático (regla del dueño)
 
 Ningún contenedor, servicio ni programa del proyecto puede levantarse solo. **No se habilita por ningún motivo**, ni en desarrollo ni en producción:

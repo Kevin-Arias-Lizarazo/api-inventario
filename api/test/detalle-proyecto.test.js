@@ -54,8 +54,8 @@ const preparar = () => {
       (4, 7, '2026-05-01', 1, 1, 500000, '2026-05-02T00:00:00Z');
     INSERT INTO asignaciones_consumibles (id, cantidad, fecha, consumible_id, proyecto_id) VALUES (1, 1.5, '2026-05-10', 1, 1);
     INSERT INTO empleados (id, nombre) VALUES (1, 'Ana'), (2, 'Luis');
-    INSERT INTO contratos (id, fecha_inicio, estado, empleado_id, remuneracion_mensual) VALUES (1, '2026-01-01', 'ACTIVO', 1, 1300000);
-    INSERT INTO contratos (id, fecha_inicio, estado, empleado_id, remuneracion_mensual, anulado_en) VALUES (2, '2026-01-01', 'ACTIVO', 2, 2000000, '2026-01-02');
+    INSERT INTO contratos (id, fecha_inicio, estado, empleado_id, remuneracion_mensual_centavos) VALUES (1, '2026-01-01', 'ACTIVO', 1, 130000000);
+    INSERT INTO contratos (id, fecha_inicio, estado, empleado_id, remuneracion_mensual_centavos, anulado_en) VALUES (2, '2026-01-01', 'ACTIVO', 2, 200000000, '2026-01-02');
     INSERT INTO minutas (hora, fecha, empleado_id, proyecto_id) VALUES
       ('07:00', '2026-05-01', 1, 1), ('13:00', '2026-05-01', 1, 1), ('07:00', '2026-05-02', 1, 1), ('07:00', '2026-06-01', 2, 1);
     INSERT INTO minutas (hora, fecha, empleado_id, proyecto_id, anulado_en) VALUES ('07:00', '2026-05-03', 1, 1, '2026-05-04');
@@ -96,8 +96,8 @@ test('detalle: three blocks, estimated price, labour and totals', () => {
   assert.deepEqual(d.totales, { materialesCentavos: 1637575, manoDeObraCentavos: 8666667, otrosGastosCentavos: 200000, totalCentavos: 10504242 });
 
   const s = aSalidaDetalle(d);
-  assert.deepEqual(s.totales, { materiales: 16375.75, manoDeObra: 86666.67, otrosGastos: 2000, total: 105042.42 });
-  assert.equal(s.otrosGastos[0].monto, 2000);
+  assert.deepEqual(s.totales, { materiales: 1637575, manoDeObra: 8666667, otrosGastos: 200000, total: 10504242 });
+  assert.equal(s.otrosGastos[0].monto, 200000);
 });
 
 test('detalle: date range applies to the three blocks; unknown project 404; bad range 400', () => {
@@ -148,9 +148,9 @@ test('categorias: duplicate name 409 (case-insensitive), deactivate keeps the ro
   lanza(() => gastos.categorias.crear({ nombre: '' }, CTX), 'El nombre es obligatorio');
 });
 
-test('esquemas: monto in pesos -> cents, nested references and unknown keys ignored', () => {
+test('esquemas: monto in integer cents (C5), nested references and unknown keys ignored', () => {
   const cmd = aComandoGasto(GastoEntrada.parse({
-    id: 3, proyecto: { id: 1 }, fecha: '2026-05-15', categoria: { id: 2, nombre: 'x' }, monto: '1500.5', extra: true,
+    id: 3, proyecto: { id: 1 }, fecha: '2026-05-15', categoria: { id: 2, nombre: 'x' }, monto: '150050', extra: true,
   }));
   assert.deepEqual(cmd, { proyectoId: 1, fecha: '2026-05-15', categoriaId: 2, descripcion: null, proveedorId: null, montoCentavos: 150050 });
 });

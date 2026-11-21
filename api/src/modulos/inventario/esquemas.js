@@ -2,9 +2,10 @@
 // HTTP schemas for the inventory resources. The frontend sends whole objects on PUT (id, codigo,
 // computed fields included): accepted and ignored. Numbers follow Jackson's lenient coercion
 // (numeric strings accepted, "" -> null, decimals truncated for Integer fields).
+// Money (ultimoCosto, costoPromedio) is integer cents in both directions (C5).
 // Business rules live in dominio.js / casos-de-uso.js.
 import { z } from 'zod';
-import { PaginaSalida } from '#plataforma/http/ruta.js';
+import { PaginaSalida, CentavosEntrada } from '#plataforma/http/ruta.js';
 
 const texto = (max = 255) => z.string().max(max).nullable().optional();
 
@@ -43,7 +44,7 @@ export const HerramientaEntrada = z.object({
   cantidadPerdida: entero(),
   cantidadAsignada: z.unknown().optional(),
   cantidadDisponible: z.unknown().optional(),
-  ultimoCosto: decimal(),
+  ultimoCosto: CentavosEntrada(),
   stockMinimo: entero(),
 });
 
@@ -53,7 +54,7 @@ export const MaterialEntrada = z.object({
   marca: texto(200),
   unidad: texto(50),
   stock: entero(),
-  ultimoCosto: decimal(),
+  ultimoCosto: CentavosEntrada(),
   stockMinimo: entero(),
   descripcion: texto(2000),
   fotoUrl: texto(500),
@@ -66,7 +67,7 @@ export const ConsumibleEntrada = z.object({
   marca: texto(200),
   unidad: texto(50),
   stock: decimal(),
-  ultimoCosto: decimal(),
+  ultimoCosto: CentavosEntrada(),
   stockMinimo: decimal(),
   descripcion: texto(2000),
   fotoUrl: texto(500),
@@ -78,7 +79,7 @@ export const EppEntrada = z.object({
   marca: texto(200),
   descripcion: texto(2000),
   stock: entero(),
-  ultimoCosto: decimal(),
+  ultimoCosto: CentavosEntrada(),
   stockMinimo: entero(),
   fechaVencimiento: texto(30),
   fotoUrl: texto(500),
@@ -134,6 +135,7 @@ export const diasDesdeQuery = (v) => {
 
 const num = () => z.number().nullable();
 const str = () => z.string().nullable();
+const cent = () => z.number().int().nullable();
 
 export const HerramientaSalida = z.object({
   id: z.number().int(),
@@ -147,7 +149,7 @@ export const HerramientaSalida = z.object({
   cantidadPerdida: num(),
   cantidadAsignada: num(),
   cantidadDisponible: num(),
-  ultimoCosto: num(),
+  ultimoCosto: cent(),
   stockMinimo: num(),
 });
 
@@ -157,7 +159,7 @@ export const MaterialSalida = z.object({
   marca: str(),
   unidad: str(),
   stock: num(),
-  ultimoCosto: num(),
+  ultimoCosto: cent(),
   stockMinimo: num(),
   descripcion: str(),
   fotoUrl: str(),
@@ -170,7 +172,7 @@ export const ConsumibleSalida = z.object({
   marca: str(),
   unidad: str(),
   stock: num(),
-  ultimoCosto: num(),
+  ultimoCosto: cent(),
   stockMinimo: num(),
   descripcion: str(),
   fotoUrl: str(),
@@ -182,7 +184,7 @@ export const EppSalida = z.object({
   marca: str(),
   descripcion: str(),
   stock: num(),
-  ultimoCosto: num(),
+  ultimoCosto: cent(),
   stockMinimo: num(),
   fechaVencimiento: str(),
   fotoUrl: str(),
@@ -202,19 +204,13 @@ export const MovimientoConsumibleSalida = z.object({ ...movimientoSalida, consum
 export const MovimientoEppSalida = z.object({ ...movimientoSalida, epp: EppSalida.nullable() });
 
 /**
- * Integer cents -> pesos (exact for every safe integer).
- * @param {number | null} c
- */
-const aPesos = (c) => (c == null ? null : c / 100);
-
-/**
- * GET responses of the catalogs add the weighted average cost: the use cases return it in
- * cents (costoPromedioCentavos) and it is converted here, and only here, to pesos (costoPromedio).
+ * GET responses of the catalogs add the weighted average cost: the use cases return it as
+ * costoPromedioCentavos and it is published, still in cents, as costoPromedio.
  * @param {z.ZodObject<any>} s
  */
 const conCostoPromedio = (s) =>
-  s.extend({ costoPromedioCentavos: z.number().nullable().optional() })
-    .transform(({ costoPromedioCentavos, ...resto }) => ({ ...resto, costoPromedio: aPesos(/** @type {number | null} */ (costoPromedioCentavos ?? null)) }));
+  s.extend({ costoPromedioCentavos: z.number().int().nullable().optional() })
+    .transform(({ costoPromedioCentavos, ...resto }) => ({ ...resto, costoPromedio: /** @type {number | null} */ (costoPromedioCentavos ?? null) }));
 
 export const HerramientaConCostoSalida = conCostoPromedio(HerramientaSalida);
 export const MaterialConCostoSalida = conCostoPromedio(MaterialSalida);

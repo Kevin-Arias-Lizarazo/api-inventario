@@ -252,7 +252,7 @@ async function main() {
   // compras /paginado (C6: la compra es la factura)
   const compraF2 = await request("/api/compras", {
     method: "POST",
-    body: { numeroFactura: "F2-FAC-" + runId, fecha: "2026-08-12", observacion: rf, proveedor: { id: provF2.data.id }, lineas: [{ tipo: "MATERIAL", productoId: matF2.data.id, cantidad: 10, costoUnitario: 1500 }] },
+    body: { numeroFactura: "F2-FAC-" + runId, fecha: "2026-08-12", observacion: rf, proveedor: { id: provF2.data.id }, lineas: [{ tipo: "MATERIAL", productoId: matF2.data.id, cantidad: 10, costoUnitario: 150000 }] },
   });
   const compraPag = await request(`/api/compras/paginado?proveedorId=${provF2.data.id}`);
   ok("F2 compras filtro proveedorId", compraPag.status === 200 && compraPag.data.contenido.some((c) => c.id === compraF2.data.id), `status=${compraPag.status} det=${JSON.stringify(compraPag.data)}`);
@@ -267,7 +267,7 @@ async function main() {
   // ordenes-compra /paginado
   const ordenF2 = await request("/api/ordenes-compra", {
     method: "POST",
-    body: { fecha: "2026-08-15", observacion: rf, lineas: [{ tipo: "MATERIAL", productoId: matF2.data.id, cantidad: 2, costoUnitario: 1500, descripcion: "F2 mat" }] },
+    body: { fecha: "2026-08-15", observacion: rf, lineas: [{ tipo: "MATERIAL", productoId: matF2.data.id, cantidad: 2, costoUnitario: 150000, descripcion: "F2 mat" }] },
   });
   const ordenPag = await request(`/api/ordenes-compra/paginado?q=${encodeURIComponent(rf)}`);
   ok("F2 ordenes-compra q observacion", ordenPag.status === 200 && ordenPag.data.contenido.some((o) => o.id === ordenF2.data.id), `status=${ordenPag.status} det=${JSON.stringify(ordenPag.data)}`);
@@ -293,9 +293,9 @@ async function main() {
   const empR = await request("/api/empleados", { method: "POST", body: { nombre: "LR Emp " + runId, cargo: "Oficial" } });
   const contratoR = await request("/api/contratos", { method: "POST", body: { empleado: { id: empR.data.id }, fechaInicio: "2026-01-01" } });
   const proyR = await request("/api/proyectos", { method: "POST", body: { nombre: "LR Proy " + runId, cliente: "LR Cli", estado: "ACTIVO" } });
-  const compraR = await request("/api/compras", { method: "POST", body: { numeroFactura: "LR-FAC-" + runId, fecha: "2026-08-12", observacion: lr, proveedor: { id: provR.data.id }, lineas: [{ tipo: "MATERIAL", productoId: matR.data.id, cantidad: 10, costoUnitario: 1500 }] } });
+  const compraR = await request("/api/compras", { method: "POST", body: { numeroFactura: "LR-FAC-" + runId, fecha: "2026-08-12", observacion: lr, proveedor: { id: provR.data.id }, lineas: [{ tipo: "MATERIAL", productoId: matR.data.id, cantidad: 10, costoUnitario: 150000 }] } });
   const minR = await request("/api/minutas", { method: "POST", body: { proyecto: { id: proyR.data.id }, hora: "07:30", fecha: "2026-08-24", empleado: { id: empR.data.id } } });
-  const ordenR = await request("/api/ordenes-compra", { method: "POST", body: { fecha: "2026-08-15", observacion: lr, lineas: [{ tipo: "MATERIAL", productoId: matR.data.id, cantidad: 2, costoUnitario: 1500, descripcion: "LR mat" }] } });
+  const ordenR = await request("/api/ordenes-compra", { method: "POST", body: { fecha: "2026-08-15", observacion: lr, lineas: [{ tipo: "MATERIAL", productoId: matR.data.id, cantidad: 2, costoUnitario: 150000, descripcion: "LR mat" }] } });
   const ropaR = await request("/api/entregas-ropa", { method: "POST", body: { fecha: "2026-08-20", observacion: lr, empleado: { id: empR.data.id } } });
   const eppR = await request("/api/epp", { method: "POST", body: { nombre: "LR EPP " + runId, stock: 5 } });
   const entregaEppR = await request("/api/entregas-epp", { method: "POST", body: { fecha: "2026-08-21", epp: { id: eppR.data.id }, observacion: lr, empleado: { id: empR.data.id } } });

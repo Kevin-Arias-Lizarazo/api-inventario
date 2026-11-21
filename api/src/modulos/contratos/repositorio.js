@@ -28,7 +28,7 @@ const LISTADO = {
   buscables: [empleados.nombre],
   ordenables: {
     id: ct.id, fechaInicio: ct.fechaInicio, fechaFin: ct.fechaFin, estado: ct.estado,
-    remuneracionMensual: ct.remuneracionMensual, 'empleado.nombre': empleados.nombre,
+    remuneracionMensual: ct.remuneracionMensualCentavos, 'empleado.nombre': empleados.nombre,
   },
   ordenPorDefecto: 'id',
   id: ct.id,
@@ -42,7 +42,7 @@ const aDominio = ({ c, e, t }) => ({
   estado: c.estado,
   empleadoId: c.empleadoId,
   tipoContratoId: c.tipoContratoId,
-  remuneracionMensual: c.remuneracionMensual,
+  remuneracionMensual: c.remuneracionMensualCentavos,
   faseAprendizaje: c.faseAprendizaje,
   empleado: e ? {
     id: e.id, codigo: e.codigo, nombre: e.nombre, documento: e.documento, cargo: e.cargo, telefono: e.telefono,
@@ -55,16 +55,26 @@ const aDominio = ({ c, e, t }) => ({
 
 /** @param {typeof cc.$inferSelect} f @returns {PrestacionCalculada} */
 const aCalculada = (f) => ({
-  id: f.id, contratoId: f.contratoId, concepto: f.concepto, tipo: f.tipo, quienPaga: f.quienPaga, base: f.base,
-  porcentaje: f.porcentaje, valorMensual: f.valorMensual, valorAnual: f.valorAnual, obligatoria: f.obligatoria,
+  id: f.id, contratoId: f.contratoId, concepto: f.concepto, tipo: f.tipo, quienPaga: f.quienPaga, base: f.baseCentavos,
+  porcentaje: f.porcentaje, valorMensual: f.valorMensualCentavos, valorAnual: f.valorAnualCentavos, obligatoria: f.obligatoria,
   fechaCalculo: f.fechaCalculo,
 });
 
 /** @param {typeof cx.$inferSelect} f @returns {PrestacionExtra} */
 const aExtra = (f) => ({
-  id: f.id, contratoId: f.contratoId, concepto: f.concepto, tipo: f.tipo, valor: f.valor, fecha: f.fecha,
+  id: f.id, contratoId: f.contratoId, concepto: f.concepto, tipo: f.tipo, valor: f.valorCentavos, fecha: f.fecha,
   vigenciaDesde: f.vigenciaDesde, vigenciaHasta: f.vigenciaHasta, observacion: f.observacion,
 });
+
+/** @param {import('./dominio.js').DatosContrato} d */
+const filaContrato = ({ remuneracionMensual, ...resto }) => ({ ...resto, remuneracionMensualCentavos: remuneracionMensual });
+
+/** @param {import('./dominio.js').DatosCalculada} d */
+const filaCalculada = ({ base, valorMensual, valorAnual, ...resto }) =>
+  ({ ...resto, baseCentavos: base, valorMensualCentavos: valorMensual, valorAnualCentavos: valorAnual });
+
+/** @param {import('./dominio.js').DatosExtra} d */
+const filaExtra = ({ valor, ...resto }) => ({ ...resto, valorCentavos: valor });
 
 /**
  * @param {Bd} bd
@@ -98,12 +108,12 @@ export const crearRepositorioContratos = (bd) => {
     porId,
 
     insertar: (d) => {
-      const { id } = bd.insert(ct).values(d).returning({ id: ct.id }).get();
+      const { id } = bd.insert(ct).values(filaContrato(d)).returning({ id: ct.id }).get();
       return /** @type {Contrato} */ (porId(id));
     },
 
     actualizar: (id, d) => {
-      bd.update(ct).set(d).where(eq(ct.id, id)).run();
+      bd.update(ct).set(filaContrato(d)).where(eq(ct.id, id)).run();
       return /** @type {Contrato} */ (porId(id));
     },
 
@@ -132,7 +142,7 @@ export const crearRepositorioContratos = (bd) => {
 
       reemplazar: (contratoId, filas) => {
         bd.delete(cc).where(eq(cc.contratoId, contratoId)).run();
-        return filas.map((f) => aCalculada(bd.insert(cc).values(f).returning().get()));
+        return filas.map((f) => aCalculada(bd.insert(cc).values(filaCalculada(f)).returning().get()));
       },
     },
 
@@ -147,7 +157,7 @@ export const crearRepositorioContratos = (bd) => {
         return f ? aExtra(f) : null;
       },
 
-      insertar: (d) => aExtra(bd.insert(cx).values(d).returning().get()),
+      insertar: (d) => aExtra(bd.insert(cx).values(filaExtra(d)).returning().get()),
 
       anular: (id, a) => {
         bd.update(cx).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(eq(cx.id, id)).run();

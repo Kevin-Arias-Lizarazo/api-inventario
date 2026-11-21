@@ -3,7 +3,7 @@ import SeccionTabs from '../components/SeccionTabs';
 import { TABS_EMPLEADOS } from '../secciones';
 import { get, post } from '../api';
 import { Tabla, Microsofto, Badge } from '../components/ui';
-import { fmtMoneda } from '../formato';
+import { fmtMoneda, pesosACentavos } from '../formato';
 
 // CC3 (task 4.1, R1): the employer-cost simulator. Defaults come from the
 // legal snapshot (GET /api/parametros-legales, most recent year) — never
@@ -85,9 +85,15 @@ export default function CalculadoraCosto() {
       setErrores(['Seleccione al menos un concepto']);
       return;
     }
+    // C5: the salary is typed in pesos and travels as integer cents.
+    const salarioCentavos = pesosACentavos(salario);
+    if (!Number.isSafeInteger(salarioCentavos)) {
+      setErrores(['El salario admite máximo 2 decimales']);
+      return;
+    }
     setCargando(true);
     try {
-      setResultado(await post('/api/simulador-costo/calcular', { salario: Number(salario), conceptos }));
+      setResultado(await post('/api/simulador-costo/calcular', { salario: salarioCentavos, conceptos }));
     } catch (err) {
       setErrores([err.message]);
     } finally {
@@ -125,7 +131,7 @@ export default function CalculadoraCosto() {
             <input
               type="number"
               min="0"
-              step="any"
+              step="0.01"
               value={salario}
               onChange={(e) => setSalario(e.target.value)}
               required

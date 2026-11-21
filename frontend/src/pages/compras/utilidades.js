@@ -1,7 +1,9 @@
 import { hoy } from '../../api';
+import { pesosACentavos, centavosAPesosTexto } from '../../formato';
 
 // Pure helpers shared by the purchases page and its modals.
 // C6: a purchase IS the supplier invoice (prices, total, payments and balance per document).
+// C5: the API speaks integer cents; forms hold typed pesos text and convert on submit.
 
 export const TIPOS = [
   { valor: 'HERRAMIENTA', etiqueta: 'Herramienta' },
@@ -35,7 +37,11 @@ export const inicialCompra = () => ({
   lineas: [inicialLinea()],
 });
 
-export const inicialPago = (saldo = '') => ({ fecha: hoy(), monto: saldo, observacion: '' });
+/** Payment form; `saldo` comes in cents from the API and is shown as typed pesos. */
+export const inicialPago = (saldo = null) => ({ fecha: hoy(), monto: centavosAPesosTexto(saldo), observacion: '' });
+
+/** Typed pesos -> cents for request bodies (null when empty or invalid). */
+export const montoCentavos = (v) => aCentavos(v);
 
 export const inicialDevolucion = () => ({ fecha: hoy(), observacion: '', lineas: [] });
 
@@ -54,24 +60,26 @@ export const preciosIncompletos = (lineas) => {
 
 /** Amount in cents of a pesos value typed by the user (null when empty or invalid). */
 const aCentavos = (v) => {
-  if (vacio(v)) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.round(n * 100) : null;
+  const c = pesosACentavos(v);
+  return Number.isSafeInteger(c) ? c : null;
 };
 
-/** Live subtotal of a form line, in pesos (null without price). Rounded half-up to the cent. */
+/** True when a typed pesos amount is not a valid amount with at most 2 decimals. */
+export const montoInvalido = (v) => !vacio(v) && aCentavos(v) === null;
+
+/** Live subtotal of a form line, in cents (null without price). Rounded half-up to the cent. */
 export function subtotalLinea(l) {
   const costo = aCentavos(l.costoUnitario);
   const cantidad = Number(l.cantidad);
   if (costo === null || !Number.isFinite(cantidad)) return null;
-  return Math.round(cantidad * costo) / 100;
+  return Math.round(cantidad * costo);
 }
 
-/** Live total of the form lines, in pesos (null when no line has a price). */
+/** Live total of the form lines, in cents (null when no line has a price). */
 export function totalLineas(lineas) {
   const subtotales = lineas.map(subtotalLinea).filter((s) => s !== null);
   if (subtotales.length === 0) return null;
-  return subtotales.reduce((acc, s) => acc + Math.round(s * 100), 0) / 100;
+  return subtotales.reduce((acc, s) => acc + s, 0);
 }
 
 /**
@@ -85,14 +93,14 @@ export function resumirInventario({ compras, herramientas, epp, consumibles, mat
   (epp || []).forEach((p) => { catalogo['EPP:' + p.id] = p.nombre; });
   (consumibles || []).forEach((p) => { catalogo['CONSUMIBLE:' + p.id] = p.nombre; });
   (materiales || []).forEach((p) => { catalogo['MATERIAL:' + p.id] = p.nombre; });
-  const total = productos.reduce((acc, p) => acc + (p.stock || 0) * (p.ultimoCosto || 0), 0);
+  const total = Math.round(productos.reduce((acc, p) => acc + (p.stock || 0) * (p.ultimoCosto || 0), 0));
   const sinPrecio = productos.filter((p) => (p.stock || 0) > 0 && p.ultimoCosto == null).length;
   const sinFactura = (compras || []).filter((c) => c.estadoPago === 'SIN_PRECIO').length;
-  const porPagar = (compras || []).reduce((acc, c) => acc + Math.round((c.saldo || 0) * 100), 0) / 100;
+  const porPagar = (compras || []).reduce((acc, c) => acc + (c.saldo || 0), 0);
   return { catalogo, valor: { total, sinPrecio, sinFactura, porPagar } };
 }
 
-/** Request body for POST/PUT /api/compras (money in pesos; empty prices are sent as null). */
+/** Request body for POST/PUT /api/compras (money in integer cents; empty prices are sent as null). */
 export function cuerpoCompra(form) {
   return {
     numeroFactura: form.numeroFactura || null,
@@ -104,7 +112,7 @@ export function cuerpoCompra(form) {
       productoId: l.tipo === 'ROPA' ? null : Number(l.productoId),
       descripcion: l.tipo === 'ROPA' ? l.descripcion : null,
       cantidad: Number(l.cantidad),
-      costoUnitario: vacio(l.costoUnitario) ? null : Number(l.costoUnitario),
+      costoUnitario: aCentavos(l.costoUnitario),
     })),
   };
 }
@@ -122,7 +130,7 @@ export function formDesdeCompra(item, catalogos) {
       nombre: l.producto?.nombre || catalogos[l.tipo + ':' + l.productoId] || '',
       descripcion: l.descripcion || '',
       cantidad: String(l.cantidad),
-      costoUnitario: l.costoUnitario == null ? '' : String(l.costoUnitario),
+      costoUnitario: centavosAPesosTexto(l.costoUnitario),
     })),
   };
 }

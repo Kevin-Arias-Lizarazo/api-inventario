@@ -2,7 +2,10 @@
 // Contracts, their calculated benefit snapshot and manual extras, the benefits calculator
 // (Java CalculadoraPrestaciones) and the employer-cost simulator (Java SimuladorCostoAplicacion).
 // Decimal math goes through the injected `Aritmetica` (the Decimal dependency port) with the
-// exact Java scales and HALF_UP rounding; decimal values are carried as text like BigDecimal.
+// Java HALF_UP rounding; decimal values are carried as text like BigDecimal.
+// Money is integer cents (C5): remuneration, bases, values, extras, legal amounts and the
+// simulator salary. Java rounded pesos to scale 2 HALF_UP; rounding cents to scale 0 HALF_UP is
+// the same value to the cent (x100 is exact in decimal), so ESCALA is 0 here.
 // Messages are copied verbatim from the Java classes.
 import { invalido } from '#nucleo/errores.js';
 
@@ -241,7 +244,7 @@ export const totalEmpleador = (calculadas, extras, d) => {
  */
 
 /**
- * Calculated line with BigDecimal-like text values (scale preserved: "85000.00").
+ * Calculated line with BigDecimal-like text values (money in integer cents: "8500000").
  * @typedef {{
  *   concepto: string | null, tipo: string | null, quienPaga: string, base: string | null,
  *   porcentaje: string | null, valorMensual: string, valorAnual: string, obligatoria: boolean,
@@ -250,7 +253,8 @@ export const totalEmpleador = (calculadas, extras, d) => {
 
 /** @typedef {'LABORAL' | 'PRESTACION_SERVICIOS' | 'APRENDIZAJE' | 'DESCONOCIDO'} Categoria */
 
-const ESCALA = 2;
+/** Money scale: integer cents (pesos with 2 decimals). */
+const ESCALA = 0;
 
 /** D8: frozen codigo precedence (historical output order). */
 const ORDEN_LINEAS = [
@@ -507,7 +511,7 @@ export const contextoSimulacion = (conceptos, parametros) => ({
 });
 
 /**
- * Engine lines -> response; total = salario + employer-paid lines, scale 2 HALF_UP.
+ * Engine lines -> response; total = salario + employer-paid lines, in cents (HALF_UP).
  * @param {string} salario
  * @param {LineaCalculada[]} lineas
  * @param {Aritmetica} d
@@ -522,7 +526,7 @@ export const resultadoSimulacion = (salario, lineas, d) => {
     conceptos.push({ codigo, concepto: l.concepto, porcentaje: l.porcentaje, valorMensual: l.valorMensual, quienPaga: l.quienPaga });
     if (l.quienPaga === QUIEN_PAGA_EMPLEADOR) total = d.sumar(total, l.valorMensual);
   }
-  return { salario, conceptos, totalEmpleador: d.escalarMitadArriba(d.sumar(total, salario), 2) };
+  return { salario, conceptos, totalEmpleador: d.escalarMitadArriba(d.sumar(total, salario), ESCALA) };
 };
 
 /**

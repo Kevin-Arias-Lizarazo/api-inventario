@@ -3,6 +3,7 @@
 // and inventory adjustments. Column names match Hibernate (snake_case). Movements and adjustments
 // carry the C4 void columns (anulado_en, anulado_por, motivo_anulacion).
 // Hibernate types: Integer/Long -> INTEGER, Double -> REAL, BigDecimal -> NUMERIC (read as JS number).
+// Money is INTEGER cents (ultimo_costo_centavos, migration 0009).
 import { sqliteTable, integer, text, real, index } from 'drizzle-orm/sqlite-core';
 
 /** C4 void columns; a fresh builder set per table. */
@@ -24,7 +25,7 @@ export const herramientas = sqliteTable(
     cantidadTotal: integer('cantidad_total'),
     cantidadDanada: integer('cantidad_danada'),
     cantidadPerdida: integer('cantidad_perdida'),
-    ultimoCosto: real('ultimo_costo'),
+    ultimoCostoCentavos: integer('ultimo_costo_centavos'),
     stockMinimo: integer('stock_minimo'),
   },
   (t) => [
@@ -42,7 +43,7 @@ export const materiales = sqliteTable(
     marca: text('marca'),
     unidad: text('unidad'),
     stock: integer('stock'),
-    ultimoCosto: real('ultimo_costo'),
+    ultimoCostoCentavos: integer('ultimo_costo_centavos'),
     stockMinimo: integer('stock_minimo'),
     descripcion: text('descripcion'),
     fotoUrl: text('foto_url'),
@@ -64,7 +65,7 @@ export const consumibles = sqliteTable(
     marca: text('marca'),
     unidad: text('unidad'),
     stock: real('stock'),
-    ultimoCosto: real('ultimo_costo'),
+    ultimoCostoCentavos: integer('ultimo_costo_centavos'),
     stockMinimo: real('stock_minimo'),
     descripcion: text('descripcion'),
     fotoUrl: text('foto_url'),
@@ -85,7 +86,7 @@ export const epp = sqliteTable(
     marca: text('marca'),
     descripcion: text('descripcion'),
     stock: integer('stock'),
-    ultimoCosto: real('ultimo_costo'),
+    ultimoCostoCentavos: integer('ultimo_costo_centavos'),
     stockMinimo: integer('stock_minimo'),
     fechaVencimiento: text('fecha_vencimiento'),
     fotoUrl: text('foto_url'),
@@ -191,7 +192,7 @@ export const lineasAjustes = sqliteTable(
 );
 
 // ---- Weighted average cost (0008), integer cents; one row per product, created lazily ----
-// costoBaseCentavos: starting average of the replay (seeded from ultimo_costo), never rewritten.
+// costoBaseCentavos: starting average of the replay (seeded from ultimo_costo by 0008), never rewritten.
 
 export const costosHerramientas = sqliteTable('costos_herramientas', {
   herramientaId: integer('herramienta_id').primaryKey().references(() => herramientas.id, { onDelete: 'cascade' }),

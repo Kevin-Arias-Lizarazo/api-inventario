@@ -4,7 +4,7 @@
 // (snake_case; @ManyToOne x -> x_id). Business documents carry the C4 void columns
 // (anulado_en, anulado_por, motivo_anulacion).
 // C6: the purchase is the supplier invoice; its money lives in INTEGER cents columns
-// (*_centavos). Legacy REAL columns (facturas, ordenes_compra) stay as they were.
+// (*_centavos), like purchase orders (0009). Legacy REAL facturas columns stay as they were.
 import { sqliteTable, integer, text, real, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** C4 void columns; a fresh builder set per table. */
@@ -153,7 +153,7 @@ export const ordenesCompra = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     fecha: text('fecha'),
     observacion: text('observacion'),
-    total: real('total'),
+    totalCentavos: integer('total_centavos'),
     proveedorId: integer('proveedor_id'),
     ...anulacion(),
   },
@@ -172,8 +172,8 @@ export const lineasOrdenesCompra = sqliteTable(
     productoId: integer('producto_id'),
     descripcion: text('descripcion'),
     cantidad: integer('cantidad'),
-    costoUnitario: real('costo_unitario'),
-    subtotal: real('subtotal'),
+    costoUnitarioCentavos: integer('costo_unitario_centavos'),
+    subtotalCentavos: integer('subtotal_centavos'),
   },
   (t) => [index('lineas_ordenes_compra_orden_idx').on(t.ordenId)],
 );

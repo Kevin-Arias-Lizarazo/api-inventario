@@ -58,11 +58,11 @@ const c = await post('/api/contratos', {
   empleado: { id: e.id },
   fechaInicio: '2026-01-01',
   tipoContrato: { id: laboral.id },
-  remuneracionMensual: 1000000,
+  remuneracionMensual: 100000000,
 });
 ok('POST contrato con tipo y remuneración', c && c.id > 0);
 ok('contrato devuelve tipoContrato', c.tipoContrato?.id === laboral.id);
-ok('contrato devuelve remuneracionMensual', Number(c.remuneracionMensual) === 1000000);
+ok('contrato devuelve remuneracionMensual (centavos)', c.remuneracionMensual === 100000000);
 
 // 4. Auto-cálculo: la creación genera instantáneas.
 let pre = await get(`/api/contratos/${c.id}/prestaciones`);
@@ -81,7 +81,7 @@ ok('POST calcular-prestaciones', Array.isArray(pre.calculadas) && pre.calculadas
 const extra = await post(`/api/contratos/${c.id}/prestaciones`, {
   concepto: 'Viático soporte ' + runId,
   tipo: 'EVENTUAL',
-  valor: 50000,
+  valor: 5000000,
   fecha: '2026-08-12',
   observacion: 'vía test-prestaciones.mjs',
 });
@@ -97,7 +97,7 @@ ok(
 const extraRec = await post(`/api/contratos/${c.id}/prestaciones`, {
   concepto: 'Prima especial ' + runId,
   tipo: 'RECURRENTE',
-  valor: 120000,
+  valor: 12000000,
   vigenciaDesde: '2026-01-01',
   vigenciaHasta: '2026-12-31',
 });

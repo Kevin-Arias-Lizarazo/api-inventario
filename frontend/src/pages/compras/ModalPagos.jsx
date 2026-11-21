@@ -67,7 +67,7 @@ export default function ModalPagos({ abierto, compra, form, setForm, errores, on
                 type="number"
                 min="0.01"
                 step="0.01"
-                max={compra.saldo}
+                max={(compra.saldo || 0) / 100}
                 value={form.monto}
                 onChange={(e) => setForm({ ...form, monto: e.target.value })}
                 required

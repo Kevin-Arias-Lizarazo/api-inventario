@@ -195,7 +195,7 @@ ok('LECTOR GET matriz -> 200 (R10)', (await matrizComo(tokenL, 'GET')) === 200);
 // ===== Simulador de costo (CC3 / task 5.1): API real + rol LECTOR habilitado =====
 async function simularCosto(extra) {
   const body = {
-    salario: 2000000,
+    salario: 200000000,
     conceptos: [
       { codigo: 'SALUD', porcentaje: 8.5 },
       { codigo: 'PENSION', porcentaje: 12 },
@@ -213,15 +213,15 @@ const costo = await simularCosto();
 ok('CC3 POST simulador-costo (admin) -> 200 + 6 líneas',
   costo && Array.isArray(costo.conceptos) && costo.conceptos.length === 6, `total=${costo?.totalEmpleador}`);
 ok('CC3 salario y total correctos',
-  costo.salario === 2000000 && costo.totalEmpleador === 2600440, `total=${costo?.totalEmpleador}`);
+  costo.salario === 200000000 && costo.totalEmpleador === 260044000, `total=${costo?.totalEmpleador}`);
 ok('CC3 líneas en orden del motor con valores esperados',
   JSON.stringify(costo.conceptos.map((l) => l.codigo)) === '["SALUD","PENSION","ARL","CAJA_COMPENSACION","ICBF","SENA"]' &&
-  costo.conceptos[0].valorMensual === 170000 &&
-  costo.conceptos[1].valorMensual === 240000 &&
-  costo.conceptos[2].valorMensual === 10440 &&
-  costo.conceptos[3].valorMensual === 80000 &&
-  costo.conceptos[4].valorMensual === 60000 &&
-  costo.conceptos[5].valorMensual === 40000 &&
+  costo.conceptos[0].valorMensual === 17000000 &&
+  costo.conceptos[1].valorMensual === 24000000 &&
+  costo.conceptos[2].valorMensual === 1044000 &&
+  costo.conceptos[3].valorMensual === 8000000 &&
+  costo.conceptos[4].valorMensual === 6000000 &&
+  costo.conceptos[5].valorMensual === 4000000 &&
   JSON.stringify(costo.conceptos.map((l) => l.quienPaga)) === '["EMPLEADOR","EMPLEADOR","EMPLEADOR","EMPLEADOR","EMPLEADOR","EMPLEADOR"]');
 ok('CC3 repetibilidad (R4): mismo body, mismo resultado',
   JSON.stringify(await simularCosto()) === JSON.stringify(costo));
@@ -248,7 +248,7 @@ async function simuladorComo(token, body = simularCostoBody()) {
 }
 function simularCostoBody() {
   return {
-    salario: 2000000,
+    salario: 200000000,
     conceptos: [
       { codigo: 'SALUD', porcentaje: 8.5 },
       { codigo: 'PENSION', porcentaje: 12 },

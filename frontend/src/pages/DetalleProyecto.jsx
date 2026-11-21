@@ -6,7 +6,7 @@ import { useEventos } from '../eventos-contexto';
 import Modal from '../components/Modal';
 import { Tabla, Badge, Cargando, Microsofto } from '../components/ui';
 import { confirmar, avisar } from '../components/dialogos-api';
-import { fmtFecha, fmtMoneda, fmtNumero } from '../formato';
+import { centavosAPesosTexto, fmtFecha, fmtMoneda, fmtNumero, pesosACentavos } from '../formato';
 
 // Resources whose changes alter the project detail (SSE).
 const RECURSOS = [
@@ -75,7 +75,7 @@ export default function DetalleProyecto() {
       categoriaId: g.categoria ? String(g.categoria.id) : '',
       descripcion: g.descripcion || '',
       proveedorId: g.proveedor ? String(g.proveedor.id) : '',
-      monto: g.monto ?? '',
+      monto: centavosAPesosTexto(g.monto),
     });
     setErrores(null);
     setAbierto(true);
@@ -91,7 +91,8 @@ export default function DetalleProyecto() {
       categoriaId: form.categoriaId ? Number(form.categoriaId) : null,
       descripcion: form.descripcion,
       proveedorId: form.proveedorId ? Number(form.proveedorId) : null,
-      monto: form.monto,
+      // C5: typed pesos -> integer cents.
+      monto: pesosACentavos(form.monto),
     };
     try {
       if (editando) await put(`/api/gastos-proyecto/${editando.id}`, cuerpo);

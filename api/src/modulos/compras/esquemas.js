@@ -1,13 +1,11 @@
 // @ts-check
 // HTTP schemas for /api/compras (+ /pagos) and /api/pagos-compra (C6).
-// Money crosses this boundary as pesos with at most 2 decimals and is converted here, and only
-// here, to/from integer cents. The frontend sends whole objects on PUT (ids, nested supplier,
+// Money crosses this boundary as integer cents in both directions (C5). The frontend sends whole objects on PUT (ids, nested supplier,
 // computed fields such as subtotal/total/saldo/estadoPago/pagos): accepted and ignored. The
 // supplier may come as proveedorId or as a nested { id }. Numbers follow Jackson's lenient
 // coercion (numeric strings accepted, "" -> null, decimals truncated for Integer fields).
 import { z } from 'zod';
-import { PaginaSalida } from '#plataforma/http/ruta.js';
-import { aCentavos, aPesos, MONTO_DECIMALES } from '#nucleo/dinero.js';
+import { PaginaSalida, CentavosEntrada } from '#plataforma/http/ruta.js';
 
 /** @typedef {import('./dominio.js').CompraVista} CompraVista */
 /** @typedef {import('./dominio.js').PagoCompra} PagoCompra */
@@ -29,17 +27,11 @@ const largo = () =>
     .transform((v) => (vacio(v) ? null : Math.trunc(Number(v))))
     .pipe(z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER).nullable());
 
-/** Money in pesos as sent by the client (number or numeric string); converted by aCentavos. */
-const pesos = () => z.union([z.number(), z.string().max(32), z.null()]).optional();
-
 /** Nested supplier: only its id matters (other keys are dropped). */
 const referencia = () => z.object({ id: largo() }).nullable().optional();
 
 /** Computed or server-owned fields the frontend may echo back. */
 const ignorado = () => z.unknown().optional();
-
-// Pesos <-> cents conversion shared by every money schema (nucleo/dinero.js).
-export { aCentavos, aPesos, MONTO_DECIMALES };
 
 // ---- Inputs ----
 
@@ -50,7 +42,7 @@ const LineaCompraEntrada = z.object({
   producto: ignorado(),
   descripcion: texto(500),
   cantidad: entero(),
-  costoUnitario: pesos(),
+  costoUnitario: CentavosEntrada(),
   subtotal: ignorado(),
 });
 
@@ -75,13 +67,14 @@ export const PagoEntrada = z.object({
   id: ignorado(),
   compraId: ignorado(),
   fecha: texto(30),
-  monto: pesos(),
+  monto: CentavosEntrada(),
   observacion: texto(2000),
 });
 
-// ---- Outputs (pesos) ----
+// ---- Outputs (integer cents) ----
 
 const num = () => z.number().nullable();
+const cent = () => z.number().int().nullable();
 const str = () => z.string().nullable();
 
 const ProveedorSalida = z.object({ id: z.number().int(), nombre: str(), telefono: str(), correo: str(), direccion: str() });
@@ -90,7 +83,7 @@ export const PagoSalida = z.object({
   id: z.number().int(),
   compraId: z.number().int(),
   fecha: str(),
-  monto: z.number(),
+  monto: z.number().int(),
   observacion: str(),
 });
 
@@ -107,12 +100,12 @@ export const CompraSalida = z.object({
     producto: z.object({ id: z.number().int(), nombre: str() }).nullable(),
     descripcion: str(),
     cantidad: num(),
-    costoUnitario: num(),
-    subtotal: num(),
+    costoUnitario: cent(),
+    subtotal: cent(),
   })),
-  total: num(),
-  pagado: z.number(),
-  saldo: z.number(),
+  total: cent(),
+  pagado: z.number().int(),
+  saldo: z.number().int(),
   estadoPago: z.string(),
   pagos: z.array(PagoSalida),
   notasMigracion: z.array(z.string()),
@@ -136,7 +129,7 @@ export const aComandoCompra = (dto) => ({
     productoId: l.productoId,
     descripcion: l.descripcion ?? null,
     cantidad: l.cantidad,
-    costoUnitarioCentavos: aCentavos(l.costoUnitario),
+    costoUnitarioCentavos: l.costoUnitario ?? null,
   })) ?? null,
 });
 
@@ -146,7 +139,7 @@ export const aComandoCompra = (dto) => ({
  */
 export const aComandoPago = (dto) => ({
   fecha: dto.fecha ?? null,
-  montoCentavos: aCentavos(dto.monto),
+  montoCentavos: dto.monto ?? null,
   observacion: dto.observacion ?? null,
 });
 
@@ -154,7 +147,7 @@ export const aComandoPago = (dto) => ({
 
 /** @param {PagoCompra} p */
 export const aSalidaPago = (p) => ({
-  id: p.id, compraId: p.compraId, fecha: p.fecha, monto: /** @type {number} */ (aPesos(p.montoCentavos)), observacion: p.observacion,
+  id: p.id, compraId: p.compraId, fecha: p.fecha, monto: p.montoCentavos, observacion: p.observacion,
 });
 
 /** @param {CompraVista} c */
@@ -171,12 +164,12 @@ export const aSalidaCompra = (c) => ({
     producto: l.producto,
     descripcion: l.descripcion,
     cantidad: l.cantidad,
-    costoUnitario: aPesos(l.costoUnitarioCentavos),
-    subtotal: aPesos(l.subtotalCentavos),
+    costoUnitario: l.costoUnitarioCentavos,
+    subtotal: l.subtotalCentavos,
   })),
-  total: aPesos(c.totalCentavos),
-  pagado: /** @type {number} */ (aPesos(c.pagadoCentavos)),
-  saldo: /** @type {number} */ (aPesos(c.saldoCentavos)),
+  total: c.totalCentavos,
+  pagado: c.pagadoCentavos,
+  saldo: c.saldoCentavos,
   estadoPago: c.estadoPago,
   pagos: c.pagos.map(aSalidaPago),
   notasMigracion: c.notasMigracion,

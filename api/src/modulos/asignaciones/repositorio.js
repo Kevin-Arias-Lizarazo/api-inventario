@@ -39,19 +39,19 @@ const aProyecto = (f) => (f ? {
 const aHerramienta = (f) => (f ? {
   id: f.id, nombre: f.nombre, marca: f.marca, codigo: f.codigo, descripcion: f.descripcion, fotoUrl: f.fotoUrl,
   cantidadTotal: f.cantidadTotal, cantidadDanada: f.cantidadDanada, cantidadPerdida: f.cantidadPerdida,
-  ultimoCosto: f.ultimoCosto, stockMinimo: f.stockMinimo,
+  ultimoCosto: f.ultimoCostoCentavos, stockMinimo: f.stockMinimo,
 } : null);
 
 /** @param {typeof materiales.$inferSelect | null} f @returns {Material | null} */
 const aMaterial = (f) => (f ? {
-  id: f.id, nombre: f.nombre, marca: f.marca, unidad: f.unidad, stock: f.stock, ultimoCosto: f.ultimoCosto,
+  id: f.id, nombre: f.nombre, marca: f.marca, unidad: f.unidad, stock: f.stock, ultimoCosto: f.ultimoCostoCentavos,
   stockMinimo: f.stockMinimo, descripcion: f.descripcion, fotoUrl: f.fotoUrl,
 } : null);
 
 /** @param {typeof consumibles.$inferSelect | null} f @returns {Consumible | null} */
 const aConsumible = (f) => (f ? {
   id: f.id, codigo: f.codigo, nombre: f.nombre, marca: f.marca, unidad: f.unidad, stock: f.stock,
-  ultimoCosto: f.ultimoCosto, stockMinimo: f.stockMinimo, descripcion: f.descripcion, fotoUrl: f.fotoUrl,
+  ultimoCosto: f.ultimoCostoCentavos, stockMinimo: f.stockMinimo, descripcion: f.descripcion, fotoUrl: f.fotoUrl,
 } : null);
 
 // ---- Paged listing whitelists (Java *PersistenciaJpa CAMPOS / BUSCABLES / ORDENABLES) ----

@@ -341,6 +341,23 @@ a:not(.btn):hover {
   opacity: 0.85;
 }
 
+/* Text links inside tables (e.g. project name -> project detail): look clickable. */
+.tabla td a:not(.btn) {
+  color: var(--azul);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+
+.tabla td a:not(.btn):hover {
+  color: var(--azul-osc);
+  opacity: 1;
+  border-bottom-style: solid;
+  background-color: #eff6ff;
+  border-radius: 3px;
+}
+
 /* --- tabla --- */
 .tabla-envoltura {
   background: #fff;

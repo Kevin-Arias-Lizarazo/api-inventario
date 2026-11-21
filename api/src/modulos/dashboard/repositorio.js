@@ -1,8 +1,8 @@
 // @ts-check
 // Read-only Drizzle adapter for the dashboard. Voided purchases excluded (C4). C6: the invoice
 // spend is the sum of the purchase totals (cents; purchases without prices have no total).
-// The inventory value uses the weighted average cost (0008, cents -> pesos); a product without a
-// known average (no cost row yet, or no priced purchase) falls back to its last cost.
+// The inventory value uses the weighted average cost (0008, cents); a product without a known
+// average (no cost row yet, or no priced purchase) falls back to its last cost (cents, 0009).
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   materiales, consumibles, epp, herramientas, compras,
@@ -10,12 +10,12 @@ import {
 } from '#plataforma/db/esquema/index.js';
 
 /**
- * Unit cost in pesos: weighted average when known, else the last cost.
+ * Unit cost in integer cents: weighted average when known, else the last cost.
  * @param {any} costo cost table
  * @param {any} producto catalog table
  */
 const costoUnitario = (costo, producto) =>
-  sql`COALESCE(${costo.costoPromedioCentavos} / 100.0, ${producto.ultimoCosto})`;
+  sql`COALESCE(${costo.costoPromedioCentavos}, ${producto.ultimoCostoCentavos})`;
 
 /** @param {unknown} v @returns {number | null} */
 const numero = (v) => (v == null ? null : Number(v));

@@ -1,10 +1,11 @@
 // @ts-check
 // HTTP schemas for contracts, their benefits and the cost simulator. The frontend sends whole
 // objects on PUT (id and nested empleado/tipoContrato objects included): nested objects are
-// reduced to their id. BigDecimal fields keep their exact text (numeric strings accepted,
-// "" -> null) so the calculator works on the same digits Jackson would have parsed.
+// reduced to their id. Money (remuneracionMensual, valor, salario and every output amount) is
+// integer cents in both directions (C5). Percentages keep their exact text (numeric strings
+// accepted, "" -> null) so the calculator works on the same digits Jackson would have parsed.
 import { z } from 'zod';
-import { PaginaSalida } from '#plataforma/http/ruta.js';
+import { PaginaSalida, CentavosEntrada } from '#plataforma/http/ruta.js';
 
 const texto = (max = 255) => z.string().max(max).nullable().optional();
 
@@ -19,7 +20,7 @@ const largo = () =>
 
 const NUMERICO = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 
-/** Java BigDecimal kept exact: number or numeric text. */
+/** Java BigDecimal kept exact: number or numeric text (percentages). */
 const decimalExacto = () =>
   z.union([z.number(), z.string().max(64), z.null()]).optional()
     .transform((v) => (vacio(v) ? null : typeof v === 'string' ? v.trim() : /** @type {number} */ (v)))
@@ -37,7 +38,7 @@ export const ContratoEntrada = z.object({
   estado: texto(30),
   empleado: referencia(),
   tipoContrato: referencia(),
-  remuneracionMensual: decimalExacto(),
+  remuneracionMensual: CentavosEntrada(),
   faseAprendizaje: texto(30),
 });
 
@@ -46,7 +47,7 @@ export const ExtraEntrada = z.object({
   contratoId: z.unknown().optional(),
   concepto: texto(500),
   tipo: texto(30),
-  valor: decimalExacto(),
+  valor: CentavosEntrada(),
   fecha: texto(30),
   vigenciaDesde: texto(30),
   vigenciaHasta: texto(30),
@@ -55,7 +56,7 @@ export const ExtraEntrada = z.object({
 
 /** Java SolicitudSimulacionCosto (strict at the top level, like every other input here). */
 export const SolicitudSimulacionEntrada = z.object({
-  salario: decimalExacto(),
+  salario: CentavosEntrada(),
   conceptos: z.array(z.object({
     codigo: texto(50),
     porcentaje: decimalExacto(),
@@ -71,6 +72,7 @@ export const ExtraParams = z.object({
 
 const num = () => z.number().nullable();
 const str = () => z.string().nullable();
+const cent = () => z.number().int().nullable();
 
 const EmpleadoSalida = z.object({
   id: z.number().int(), codigo: str(), nombre: str(), documento: str(), cargo: str(), telefono: str(),
@@ -84,32 +86,32 @@ const TipoContratoSalida = z.object({
 export const ContratoSalida = z.object({
   id: z.number().int(), fechaInicio: str(), fechaFin: str(), estado: str(),
   empleado: EmpleadoSalida.nullable(), tipoContrato: TipoContratoSalida.nullable(),
-  remuneracionMensual: num(), faseAprendizaje: str(),
+  remuneracionMensual: cent(), faseAprendizaje: str(),
 });
 
 export const ContratosPagina = PaginaSalida(ContratoSalida);
 
 const CalculadaSalida = z.object({
-  id: z.number().int(), contratoId: num(), concepto: str(), tipo: str(), quienPaga: str(), base: num(),
-  porcentaje: num(), valorMensual: num(), valorAnual: num(), obligatoria: z.boolean().nullable(), fechaCalculo: str(),
+  id: z.number().int(), contratoId: num(), concepto: str(), tipo: str(), quienPaga: str(), base: cent(),
+  porcentaje: num(), valorMensual: cent(), valorAnual: cent(), obligatoria: z.boolean().nullable(), fechaCalculo: str(),
 });
 
 export const ExtraSalida = z.object({
-  id: z.number().int(), contratoId: num(), concepto: str(), tipo: str(), valor: num(), fecha: str(),
+  id: z.number().int(), contratoId: num(), concepto: str(), tipo: str(), valor: cent(), fecha: str(),
   vigenciaDesde: str(), vigenciaHasta: str(), observacion: str(),
 });
 
 export const PrestacionesContratoSalida = z.object({
-  calculadas: z.array(CalculadaSalida), extras: z.array(ExtraSalida), totalEmpleador: num(),
+  calculadas: z.array(CalculadaSalida), extras: z.array(ExtraSalida), totalEmpleador: cent(),
 });
 
 /** Java ResultadoSimulacionCosto is @JsonInclude(NON_NULL) (its fields are never null here). */
 export const ResultadoSimulacionSalida = z.object({
-  salario: z.number(),
+  salario: z.number().int(),
   conceptos: z.array(z.object({
-    codigo: str(), concepto: str(), porcentaje: num(), valorMensual: num(), quienPaga: str(),
+    codigo: str(), concepto: str(), porcentaje: num(), valorMensual: cent(), quienPaga: str(),
   })),
-  totalEmpleador: z.number(),
+  totalEmpleador: z.number().int(),
 });
 
 // ---- DTO -> command ----

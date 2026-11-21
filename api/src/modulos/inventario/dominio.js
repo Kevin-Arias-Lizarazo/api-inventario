@@ -3,6 +3,7 @@
 // adjustments and restock/expiry alerts. Pure rules with the exact Java messages.
 // Catalogs are physically deleted when nothing active references them (as in Java); movements
 // and adjustments are voided (C4) and stock is only written through movements.
+// Money: ultimoCosto is the last purchase cost in integer cents (C5, column ultimo_costo_centavos).
 import { invalido } from '#nucleo/errores.js';
 
 /** @typedef {'HERRAMIENTA' | 'MATERIAL' | 'CONSUMIBLE' | 'EPP'} TipoProducto */

@@ -9,6 +9,7 @@ import { fmtFecha, fmtMoneda } from '../formato';
 import {
   inicialCompra,
   inicialPago,
+  montoCentavos,
   inicialDevolucion,
   filtrosComprasIniciales,
   faltaProducto,
@@ -152,7 +153,7 @@ export default function Compras() {
 
   function abrirPagos(compra) {
     setCompraPagos(compra);
-    setFormPago(inicialPago(compra.saldo > 0 ? String(compra.saldo) : ''));
+    setFormPago(inicialPago(compra.saldo > 0 ? compra.saldo : null));
     setErroresPago(null);
     setPagosAbierto(true);
   }
@@ -160,7 +161,7 @@ export default function Compras() {
   async function refrescarCompraPagos(id) {
     const actual = await get(`/api/compras/${id}`);
     setCompraPagos(actual);
-    setFormPago(inicialPago(actual.saldo > 0 ? String(actual.saldo) : ''));
+    setFormPago(inicialPago(actual.saldo > 0 ? actual.saldo : null));
   }
 
   async function guardarPago(e) {
@@ -169,7 +170,7 @@ export default function Compras() {
     try {
       await post(`/api/compras/${compraPagos.id}/pagos`, {
         fecha: formPago.fecha,
-        monto: Number(formPago.monto),
+        monto: montoCentavos(formPago.monto),
         observacion: formPago.observacion,
       });
       await refrescarCompraPagos(compraPagos.id);

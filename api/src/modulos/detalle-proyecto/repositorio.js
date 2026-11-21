@@ -70,7 +70,7 @@ export const crearRepositorioDetalleProyecto = (bd) => ({
   },
 
   empleados: (proyectoId, r) => {
-    const salario = sql`(SELECT ${contratos.remuneracionMensual} FROM ${contratos}
+    const salario = sql`(SELECT ${contratos.remuneracionMensualCentavos} FROM ${contratos}
       WHERE ${contratos.empleadoId} = ${minutas.empleadoId} AND ${contratos.estado} = 'ACTIVO' AND ${contratos.anuladoEn} IS NULL
       ORDER BY ${contratos.fechaInicio} DESC, ${contratos.id} DESC LIMIT 1)`;
     return bd.select({
@@ -85,7 +85,7 @@ export const crearRepositorioDetalleProyecto = (bd) => ({
       .orderBy(empleados.nombre, minutas.empleadoId)
       .all()
       .map((f) => ({
-        empleadoId: /** @type {number} */ (f.empleadoId), nombre: f.nombre, diasAsignados: Number(f.dias), salarioMensual: numero(f.salario),
+        empleadoId: /** @type {number} */ (f.empleadoId), nombre: f.nombre, diasAsignados: Number(f.dias), salarioMensualCentavos: numero(f.salario),
       }));
   },
 

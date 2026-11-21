@@ -3,6 +3,7 @@
 // yearly legal parameters. All of them are catalogs: physically deleted as in Java (contract
 // types are also soft-dropped through `activo`, which hides them from listings).
 // Messages are copied verbatim from the Java *Aplicacion classes.
+// Money (valorBase, smlmv, auxilioTransporte) is integer cents (C5); percentages stay decimal.
 import { invalido } from '#nucleo/errores.js';
 
 /**

@@ -17,7 +17,8 @@ import {
   validarCompra, subtotalCentavos, resumenPagos, validarPago, mismasCantidades, productosDistintos, etiquetaCompra,
   COSTO_OBLIGATORIO, PAGO_EXCEDE_SALDO, PAGO_SIN_PRECIO, ANULE_PAGOS, TOTAL_MENOR_QUE_PAGADO,
 } from '../src/modulos/compras/dominio.js';
-import { aCentavos, aComandoCompra, CompraEntrada, MONTO_DECIMALES } from '../src/modulos/compras/esquemas.js';
+import { aComandoCompra, CompraEntrada, PagoEntrada } from '../src/modulos/compras/esquemas.js';
+import { MONTO_ENTERO } from '../src/nucleo/dinero.js';
 import { crearRepositorioCompras } from '../src/modulos/compras/repositorio.js';
 import { crearCasosCompras } from '../src/modulos/compras/casos-de-uso.js';
 import { validarOrden, completarOrden } from '../src/modulos/ordenes-compra/dominio.js';
@@ -44,18 +45,29 @@ const c = (n) => /** @type {import('../src/nucleo/tipos.js').Centavos} */ (n);
 
 // ---- Pure rules ----
 
-test('aCentavos: pesos with at most 2 decimals, exact conversion', () => {
-  assert.equal(aCentavos(5000.25), 500025);
-  assert.equal(aCentavos('5000.25'), 500025);
-  assert.equal(aCentavos(0.1), 10);
-  assert.equal(aCentavos(1.5), 150);
-  assert.equal(aCentavos('1.500'), 150);
-  assert.equal(aCentavos(''), null);
-  assert.equal(aCentavos(null), null);
-  lanza(() => aCentavos(1.005), MONTO_DECIMALES);
-  lanza(() => aCentavos('0.001'), MONTO_DECIMALES);
-  lanza(() => aCentavos(1e-7), MONTO_DECIMALES);
-  lanza(() => aCentavos('abc'), 'Monto inválido');
+test('money input (C5): integer cents only, integer text accepted, "" -> null', () => {
+  /** @param {unknown} monto */
+  const monto = (monto) => PagoEntrada.parse({ monto }).monto;
+  assert.equal(monto(500025), 500025);
+  assert.equal(monto('500025'), 500025);
+  assert.equal(monto(' 10 '), 10);
+  assert.equal(monto(0), 0);
+  assert.equal(monto(''), null);
+  assert.equal(monto(null), null);
+  assert.equal(monto(undefined), undefined);
+  /** @param {unknown} v */
+  const rechaza = (v) => {
+    const r = PagoEntrada.safeParse({ monto: v });
+    assert.equal(r.success, false);
+    assert.equal(r.error?.issues[0].message, MONTO_ENTERO);
+  };
+  rechaza(5000.25);
+  rechaza('5000.25');
+  rechaza(1e-7);
+  rechaza('1e3');
+  rechaza('abc');
+  rechaza(Number.MAX_SAFE_INTEGER + 2);
+  rechaza(true);
 });
 
 test('subtotalCentavos rounds half-up to the cent', () => {
@@ -135,7 +147,7 @@ test('mismasCantidades / productosDistintos / etiquetaCompra', () => {
 test('esquemas: PUT body echoing computed fields maps to a command in cents', () => {
   const dto = CompraEntrada.parse({
     id: 9, proveedor: { id: 4, nombre: 'X' }, numeroFactura: 'F-9', fecha: '2026-08-15', total: 1, saldo: 1, estadoPago: 'PAGADA',
-    pagos: [], notasMigracion: [], lineas: [{ id: 1, tipo: 'MATERIAL', productoId: 2, producto: { id: 2 }, cantidad: '3', costoUnitario: '1500.5', subtotal: 1 }],
+    pagos: [], notasMigracion: [], lineas: [{ id: 1, tipo: 'MATERIAL', productoId: 2, producto: { id: 2 }, cantidad: '3', costoUnitario: '150050', subtotal: 1 }],
   });
   const cmd = aComandoCompra(dto);
   assert.equal(cmd.proveedorId, 4);
@@ -197,7 +209,7 @@ test('create: stock goes in, last cost = line price, total in cents, product nam
     lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 10, costoUnitarioCentavos: 500025 }],
   }, CTX);
   assert.equal(stock.get('MATERIAL:1'), 10);
-  assert.equal(costos.get('MATERIAL:1'), 5000.25);
+  assert.equal(costos.get('MATERIAL:1'), 500025);
   assert.equal(v.totalCentavos, 5000250);
   assert.equal(v.estadoPago, 'PENDIENTE');
   assert.equal(v.saldoCentavos, 5000250);
@@ -213,7 +225,7 @@ test('edit re-applies movements and recomputes the last cost', () => {
   }, CTX);
   assert.equal(stock.get('MATERIAL:1'), 4);
   assert.equal(movimientos.filter((m) => m.etiqueta === `Compra #${v.id}` && !m.anulado).length, 1);
-  assert.equal(costos.get('MATERIAL:1'), 4500);
+  assert.equal(costos.get('MATERIAL:1'), 450000);
   assert.equal(e.totalCentavos, 1800000);
 });
 
@@ -291,14 +303,17 @@ test('paged listing: estadoPago, conSaldo and numeroFactura filters', () => {
 
 // ---- Purchase orders (kept here: same purchasing area) ----
 
-test('ordenes de compra: Java validation and exact totals', () => {
+test('ordenes de compra: Java validation, totals in cents (subtotal half-up)', () => {
   lanza(() => validarOrden({ fecha: '2026-08-15', lineas: [{ cantidad: 0, costoUnitario: 1, descripcion: 'x' }] }), 'La cantidad debe ser mayor a cero');
   lanza(() => validarOrden({ fecha: '2026-08-15', lineas: [{ cantidad: 1, costoUnitario: null, descripcion: 'x' }] }), 'El costo unitario es obligatorio');
   lanza(() => validarOrden({ fecha: '2026-08-15', lineas: [{ cantidad: 1, costoUnitario: 1, descripcion: ' ' }] }), 'La descripción es obligatoria');
   const { lineas, total } = completarOrden(validarOrden({
     fecha: '2026-08-15',
-    lineas: [{ tipo: 'MATERIAL', productoId: 1, descripcion: 'mat', cantidad: 2, costoUnitario: 1500 }, { descripcion: 'y', cantidad: 3, costoUnitario: 0.1 }],
+    lineas: [{ tipo: 'MATERIAL', productoId: 1, descripcion: 'mat', cantidad: 2, costoUnitario: 150000 }, { descripcion: 'y', cantidad: 3, costoUnitario: 10 }],
   }), decimal);
-  assert.equal(total, 3000.3);
-  assert.deepEqual(lineas.map((l) => l.subtotal), [3000, 0.3]);
+  assert.equal(total, 300030);
+  assert.deepEqual(lineas.map((l) => l.subtotal), [300000, 30]);
+  // Fractional quantities (defensive): the subtotal is rounded half-up to the cent.
+  const fraccion = completarOrden([{ descripcion: 'z', cantidad: 1.5, costoUnitario: 333 }], decimal);
+  assert.deepEqual([fraccion.lineas[0].subtotal, fraccion.total], [500, 500]);
 });

@@ -1,6 +1,7 @@
 // @ts-check
 // Port of Java DashboardAplicacion. Sums use the Decimal port; voided purchases are excluded
-// (C4). C6: gastoFacturasRango = sum of the purchase totals in range (stored in cents).
+// (C4). C6: gastoFacturasRango = sum of the purchase totals in range. Every amount is integer
+// cents (C5): stock (integer) x unit cost (cents).
 // Alert counts come from the inventario module through ports.
 import { DIAS_VENCIMIENTO, enRango, totalizarCategoria } from './dominio.js';
 
@@ -64,7 +65,6 @@ export const crearCasosDashboard = ({ repo, contarAlertasReposicion, contarVenci
     for (const c of repo.totalesCompras()) {
       if (enRango(c.fecha, desde, hasta)) gastoCentavos = sumar(gastoCentavos, c.totalCentavos ?? 0);
     }
-    const gasto = decimal.dividir(gastoCentavos, 100, 2);
     const comprasRango = repo.fechasCompras().filter((fecha) => enRango(fecha, desde, hasta)).length;
 
     return {
@@ -73,7 +73,7 @@ export const crearCasosDashboard = ({ repo, contarAlertasReposicion, contarVenci
       alertasReposicion: contarAlertasReposicion(),
       alertasVencimientoEpp: contarVencimientosEpp(DIAS_VENCIMIENTO),
       totalProductos: total,
-      gastoFacturasRango: decimal.aNumero(gasto),
+      gastoFacturasRango: decimal.aNumero(gastoCentavos),
       comprasRango,
       valorPorCategoria,
     };

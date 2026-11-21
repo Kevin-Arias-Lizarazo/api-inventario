@@ -15,7 +15,7 @@ const LISTADO = {
     fecha: { columna: ordenesCompra.fecha, tipo: 'FECHA' },
   },
   buscables: [ordenesCompra.observacion, proveedores.nombre],
-  ordenables: { id: ordenesCompra.id, fecha: ordenesCompra.fecha, total: ordenesCompra.total, 'proveedor.nombre': proveedores.nombre },
+  ordenables: { id: ordenesCompra.id, fecha: ordenesCompra.fecha, total: ordenesCompra.totalCentavos, 'proveedor.nombre': proveedores.nombre },
   ordenPorDefecto: 'id',
   id: ordenesCompra.id,
 };
@@ -40,10 +40,10 @@ export const crearRepositorioOrdenesCompra = (bd) => {
       fecha: o.fecha,
       observacion: o.observacion,
       proveedor: p == null ? null : { id: p.id, nombre: p.nombre, telefono: p.telefono, correo: p.correo, direccion: p.direccion },
-      total: o.total,
+      total: o.totalCentavos,
       lineas: lineas.filter((l) => l.ordenId === o.id).map((l) => ({
         id: l.id, tipo: l.tipo, productoId: l.productoId, descripcion: l.descripcion,
-        cantidad: l.cantidad, costoUnitario: l.costoUnitario, subtotal: l.subtotal,
+        cantidad: l.cantidad, costoUnitario: l.costoUnitarioCentavos, subtotal: l.subtotalCentavos,
       })),
     }));
   };
@@ -56,7 +56,7 @@ export const crearRepositorioOrdenesCompra = (bd) => {
     for (const l of lineas) {
       bd.insert(lineasOrdenesCompra).values({
         ordenId, tipo: l.tipo, productoId: l.productoId, descripcion: l.descripcion,
-        cantidad: l.cantidad, costoUnitario: l.costoUnitario, subtotal: l.subtotal,
+        cantidad: l.cantidad, costoUnitarioCentavos: l.costoUnitario, subtotalCentavos: l.subtotal,
       }).run();
     }
   };
@@ -77,14 +77,14 @@ export const crearRepositorioOrdenesCompra = (bd) => {
     existeProveedor: (id) => !!bd.select({ id: proveedores.id }).from(proveedores).where(eq(proveedores.id, id)).get(),
 
     insertar: (d) => {
-      const { id } = bd.insert(ordenesCompra).values({ fecha: d.fecha, observacion: d.observacion, total: d.total, proveedorId: d.proveedorId })
+      const { id } = bd.insert(ordenesCompra).values({ fecha: d.fecha, observacion: d.observacion, totalCentavos: d.total, proveedorId: d.proveedorId })
         .returning({ id: ordenesCompra.id }).get();
       insertarLineas(id, d.lineas);
       return /** @type {OrdenCompra} */ (porId(id));
     },
 
     actualizar: (id, d) => {
-      bd.update(ordenesCompra).set({ fecha: d.fecha, observacion: d.observacion, total: d.total, proveedorId: d.proveedorId })
+      bd.update(ordenesCompra).set({ fecha: d.fecha, observacion: d.observacion, totalCentavos: d.total, proveedorId: d.proveedorId })
         .where(and(eq(ordenesCompra.id, id), vigente)).run();
       bd.delete(lineasOrdenesCompra).where(eq(lineasOrdenesCompra.ordenId, id)).run();
       insertarLineas(id, d.lineas);

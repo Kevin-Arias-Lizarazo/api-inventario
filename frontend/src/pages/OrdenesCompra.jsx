@@ -7,7 +7,7 @@ import Modal from '../components/Modal';
 import { Tabla, Microsofto, Paginacion, FilterBar, Cargando } from '../components/ui';
 import SelectorProducto from '../components/SelectorProducto';
 import { confirmar, avisar } from '../components/dialogos-api';
-import { fmtFecha, fmtMoneda } from '../formato';
+import { centavosAPesosTexto, fmtFecha, fmtMoneda, pesosACentavos } from '../formato';
 
 const TIPOS = [
   { valor: 'MATERIAL', etiqueta: 'Material' },
@@ -68,7 +68,8 @@ export default function OrdenesCompra() {
           productoId: l.productoId ? Number(l.productoId) : null,
           descripcion: l.descripcion,
           cantidad: Number(l.cantidad),
-          costoUnitario: Number(l.costoUnitario),
+          // C5: typed pesos -> integer cents.
+          costoUnitario: pesosACentavos(l.costoUnitario),
         })),
       };
       if (editando) await put(`/api/ordenes-compra/${editando.id}`, cuerpo);
@@ -101,7 +102,7 @@ export default function OrdenesCompra() {
               proveedorId: o.proveedor ? String(o.proveedor.id) : '',
               lineas: (o.lineas || []).map((l) => ({
                 tipo: l.tipo, productoId: l.productoId || '', descripcion: l.descripcion || '',
-                cantidad: l.cantidad, costoUnitario: l.costoUnitario,
+                cantidad: l.cantidad, costoUnitario: centavosAPesosTexto(l.costoUnitario),
               })),
             });
             setErrores(null); setAbierto(true);
@@ -179,7 +180,7 @@ export default function OrdenesCompra() {
                   <input type="number" min="1" value={l.cantidad} onChange={(e) => setLinea(i, { cantidad: e.target.value })} required />
                 </div>
                 <div className="campo"><label>Costo unit. *</label>
-                  <input type="number" min="0" value={l.costoUnitario} onChange={(e) => setLinea(i, { costoUnitario: e.target.value })} required />
+                  <input type="number" min="0" step="0.01" value={l.costoUnitario} onChange={(e) => setLinea(i, { costoUnitario: e.target.value })} required />
                 </div>
               </div>
               {l.tipo === 'ROPA' ? (

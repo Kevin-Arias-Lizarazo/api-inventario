@@ -50,7 +50,7 @@ const aEmpleado = (e) => (e ? {
 
 /** @param {typeof epp.$inferSelect | null} p @returns {Epp | null} */
 const aEpp = (p) => (p ? {
-  id: p.id, nombre: p.nombre, marca: p.marca, descripcion: p.descripcion, stock: p.stock, ultimoCosto: p.ultimoCosto,
+  id: p.id, nombre: p.nombre, marca: p.marca, descripcion: p.descripcion, stock: p.stock, ultimoCosto: p.ultimoCostoCentavos,
   stockMinimo: p.stockMinimo, fechaVencimiento: p.fechaVencimiento, fotoUrl: p.fotoUrl,
 } : null);
 

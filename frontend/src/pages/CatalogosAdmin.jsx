@@ -4,7 +4,7 @@ import { post, put, del } from '../api';
 import Modal from '../components/Modal';
 import { Tabla, Microsofto, Cargando } from '../components/ui';
 import { confirmar, avisar } from '../components/dialogos-api';
-import { fmtMoneda } from '../formato';
+import { centavosAPesosTexto, fmtMoneda, pesosACentavos } from '../formato';
 
 const TIPOS_CATEGORIA = ['LABORAL', 'PRESTACION_SERVICIOS', 'APRENDIZAJE'];
 const PRESTACION_CATEGORIA = ['PRESTACION', 'SEGURIDAD_SOCIAL', 'PARAFISCAL'];
@@ -258,14 +258,14 @@ function TabPrestaciones() {
         categoria: item.categoria || '',
         quienPaga: item.quienPaga || '',
         porcentaje: item.porcentaje === null || item.porcentaje === undefined ? '' : item.porcentaje,
-        valorBase: item.valorBase === null || item.valorBase === undefined ? '' : item.valorBase,
+        valorBase: centavosAPesosTexto(item.valorBase),
         obligatoria: !!item.obligatoria,
         activo: !!item.activo,
       })}
       alEnviar={(form) => ({
         ...form,
         porcentaje: numO(form.porcentaje),
-        valorBase: numO(form.valorBase),
+        valorBase: pesosACentavos(form.valorBase),
         obligatoria: !!form.obligatoria,
         activo: !!form.activo,
       })}
@@ -278,7 +278,7 @@ function TabPrestaciones() {
           <CampoSelect form={form} setForm={setForm} campo="categoria" etiqueta="Categoría" opciones={PRESTACION_CATEGORIA} />
           <CampoSelect form={form} setForm={setForm} campo="quienPaga" etiqueta="Quién paga" opciones={QUIEN_PAGA} />
           <CampoNumero form={form} setForm={setForm} campo="porcentaje" etiqueta="Porcentaje (%)" />
-          <CampoNumero form={form} setForm={setForm} campo="valorBase" etiqueta="Valor base" />
+          <CampoNumero form={form} setForm={setForm} campo="valorBase" etiqueta="Valor base" paso="0.01" />
           <CampoCheck form={form} setForm={setForm} campo="obligatoria" etiqueta="Obligatoria" />
           <CampoCheck form={form} setForm={setForm} campo="activo" etiqueta="Activo" />
         </>
@@ -327,8 +327,8 @@ function TabParametros() {
       })}
       alEditar={(item) => ({
         anio: item.anio ?? '',
-        smlmv: item.smlmv === null || item.smlmv === undefined ? '' : item.smlmv,
-        auxilioTransporte: item.auxilioTransporte === null || item.auxilioTransporte === undefined ? '' : item.auxilioTransporte,
+        smlmv: centavosAPesosTexto(item.smlmv),
+        auxilioTransporte: centavosAPesosTexto(item.auxilioTransporte),
         porcentajeSalud: item.porcentajeSalud === null || item.porcentajeSalud === undefined ? '' : item.porcentajeSalud,
         porcentajePension: item.porcentajePension === null || item.porcentajePension === undefined ? '' : item.porcentajePension,
         porcentajeArl: item.porcentajeArl === null || item.porcentajeArl === undefined ? '' : item.porcentajeArl,
@@ -342,8 +342,9 @@ function TabParametros() {
       alEnviar={(form) => ({
         ...form,
         anio: Number(form.anio),
-        smlmv: numO(form.smlmv),
-        auxilioTransporte: numO(form.auxilioTransporte),
+        // C5: typed pesos -> integer cents.
+        smlmv: pesosACentavos(form.smlmv),
+        auxilioTransporte: pesosACentavos(form.auxilioTransporte),
         porcentajeSalud: numO(form.porcentajeSalud),
         porcentajePension: numO(form.porcentajePension),
         porcentajeArl: numO(form.porcentajeArl),
@@ -357,8 +358,8 @@ function TabParametros() {
       formulario={({ form, setForm }) => (
         <>
           <CampoNumero form={form} setForm={setForm} campo="anio" etiqueta="Año" paso="1" requerido />
-          <CampoNumero form={form} setForm={setForm} campo="smlmv" etiqueta="SMLMV" requerido />
-          <CampoNumero form={form} setForm={setForm} campo="auxilioTransporte" etiqueta="Auxilio de transporte" requerido />
+          <CampoNumero form={form} setForm={setForm} campo="smlmv" etiqueta="SMLMV" paso="0.01" requerido />
+          <CampoNumero form={form} setForm={setForm} campo="auxilioTransporte" etiqueta="Auxilio de transporte" paso="0.01" requerido />
           <CampoNumero form={form} setForm={setForm} campo="porcentajeSalud" etiqueta="Salud (%)" />
           <CampoNumero form={form} setForm={setForm} campo="porcentajePension" etiqueta="Pensión (%)" />
           <CampoNumero form={form} setForm={setForm} campo="porcentajeArl" etiqueta="ARL (%)" />

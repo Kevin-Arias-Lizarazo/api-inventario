@@ -2,8 +2,9 @@
 // HTTP schemas for the benefit catalogs. The frontend sends whole objects on PUT (id and, for the
 // matrix, the serialized aplicaRaw/obligatoriaRaw): accepted and ignored. Numbers follow
 // Jackson's lenient coercion (numeric strings accepted, "" -> null; Integer/Long truncated).
+// Money (valorBase, smlmv, auxilioTransporte) is integer cents in both directions (C5).
 import { z } from 'zod';
-import { PaginaSalida } from '#plataforma/http/ruta.js';
+import { PaginaSalida, CentavosEntrada } from '#plataforma/http/ruta.js';
 
 const texto = (max = 255) => z.string().max(max).nullable().optional();
 
@@ -22,7 +23,7 @@ const enteroInt = () =>
     .transform((v) => (vacio(v) ? null : Math.trunc(Number(v))))
     .pipe(z.number().int().min(-2147483648).max(2147483647).nullable());
 
-/** Java BigDecimal read as a JS number (money and percentages). */
+/** Java BigDecimal read as a JS number (percentages). */
 const decimal = () =>
   z.union([z.number(), z.string().max(64), z.null()]).optional()
     .transform((v) => (vacio(v) ? null : Number(v)))
@@ -51,7 +52,7 @@ export const PrestacionEntrada = z.object({
   categoria: texto(50),
   quienPaga: texto(50),
   porcentaje: decimal(),
-  valorBase: decimal(),
+  valorBase: CentavosEntrada(),
 });
 
 export const RelacionEntrada = z.object({
@@ -68,8 +69,8 @@ export const RelacionEntrada = z.object({
 export const ParametroEntrada = z.object({
   id: z.unknown().optional(),
   anio: enteroInt(),
-  smlmv: decimal(),
-  auxilioTransporte: decimal(),
+  smlmv: CentavosEntrada(),
+  auxilioTransporte: CentavosEntrada(),
   porcentajeSalud: decimal(),
   porcentajePension: decimal(),
   porcentajeArl: decimal(),
@@ -96,6 +97,7 @@ export const TipoContratoIdParams = z.object({
 
 const num = () => z.number().nullable();
 const str = () => z.string().nullable();
+const cent = () => z.number().int().nullable();
 
 export const TipoContratoSalida = z.object({
   id: z.number().int(), nombre: str(), descripcion: str(), activo: z.boolean().nullable(), codigo: str(), categoria: str(),
@@ -112,7 +114,7 @@ export const PrestacionSalida = z.object({
   categoria: z.string().optional(),
   quienPaga: z.string().optional(),
   porcentaje: z.number().optional(),
-  valorBase: z.number().optional(),
+  valorBase: z.number().int().optional(),
 });
 
 export const RelacionSalida = z.object({
@@ -121,7 +123,7 @@ export const RelacionSalida = z.object({
 });
 
 export const ParametroSalida = z.object({
-  id: z.number().int(), anio: z.number().int(), smlmv: num(), auxilioTransporte: num(),
+  id: z.number().int(), anio: z.number().int(), smlmv: cent(), auxilioTransporte: cent(),
   porcentajeSalud: num(), porcentajePension: num(), porcentajeArl: num(), porcentajeCaja: num(),
   porcentajeSena: num(), porcentajeIcbf: num(), umbralAuxilioTransporteSmmlv: num(),
   exencionParafiscalesTrabajadores: z.boolean().nullable(),

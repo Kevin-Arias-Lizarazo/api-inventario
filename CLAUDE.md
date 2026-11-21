@@ -30,6 +30,7 @@ El frontend React no debe notar el cambio, salvo estos 4 cambios deliberados:
 | C2 | SSE `/api/cambios/suscripcion` exige sesión vía cookie HttpOnly `sse_token` (path `/api/cambios`), emitida en login/renovar. |
 | C3 | `POST /api/instalacion/completar` exige un token de un solo uso escrito en `/data/install-token` y en el log de arranque. |
 | C4 | `DELETE` de documentos de negocio **anula** (marca `anulado_en/anulado_por/motivo_anulacion`), responde 204 igual. |
+| C5 | Todo el dinero en la API (entrada y salida) va en centavos enteros; el frontend formatea. |
 | C6 | /api/facturas se unifica en /api/compras: la compra es la factura del proveedor (precios, total, pagos y saldo por documento); dinero guardado en centavos. |
 
 Cualquier otra diferencia contra el backend Java es un error.
