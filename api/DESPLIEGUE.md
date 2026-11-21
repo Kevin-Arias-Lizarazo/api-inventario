@@ -20,6 +20,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 | --- | --- | --- | --- |
 | `SECRETO_FIRMA` | vacío (se genera) | ambos | Clave HMAC de CSRF y URL firmadas. Déjela vacía (`scripts/Instalar-Api.ps1` ya no la escribe) |
 | `SECRETO_FIRMA_FILE` | `.secreto-firma` (relativo a `DATA_DIR`) | ambos | Dónde se guarda la clave generada |
+| `HOST` | `127.0.0.1` | ambos | Interfaz donde escucha. Fuera de Docker solo este equipo; la imagen y los `docker-compose*.yml` fijan `0.0.0.0` **dentro** del contenedor y publican el puerto en `127.0.0.1:8080`. Vacío equivale a `127.0.0.1` |
 | `TRUST_PROXY` | vacío (no confía en ningún proxy) | servidor | IP, CIDR o `loopback` del proxy; se valida al arrancar |
 | `CORS_ORIGENES` | vacío | servidor | Orígenes exactos; se valida al arrancar; vacío si la SPA sale de esta API |
 
@@ -77,6 +78,14 @@ server {
 - En el perfil servidor, complete la instalación antes de abrir el proxy a internet: un cliente que omite
   la cabecera todavía puede subir hasta 20 MB por petición mientras la instalación esté pendiente (sin el
   token no instala). Exigir la cabecera cambiaría el contrato C3: decisión del dueño.
+
+## Límites de peticiones
+
+- `LIMITE_GLOBAL_POR_MINUTO` (600) cuenta toda petición a `/api`, incluida la suscripción SSE
+  `/api/cambios/suscripcion`: una conexión abierta cuenta una sola vez, y los reintentos anónimos
+  (401 sin `sse_token`) quedan limitados. `LIMITE_AUTH_POR_MINUTO` (30) aplica a `/api/auth` e
+  `/api/instalacion`. Ambos son por IP: detrás de un proxy sin `TRUST_PROXY` todos comparten la IP
+  del proxy.
 
 ## Login bloqueado y auditoría
 

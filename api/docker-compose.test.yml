@@ -11,6 +11,8 @@ services:
       TZ: America/Bogota
       DATA_DIR: /data
       PORT: "8080"
+      # Inside the container only; the host sees the port where "ports:" publishes it.
+      HOST: 0.0.0.0
       SECRETO_FIRMA: pruebas-0123456789abcdef0123456789abcdef0123456789
       INSTALL_TOKEN: pruebas-token-instalacion-0123456789
       # The contract suites fire hundreds of requests per minute from one IP.

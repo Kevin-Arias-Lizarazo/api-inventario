@@ -58,7 +58,10 @@ const secretoFirmaDebil = (v) => v !== '' && (SECRETOS_PUBLICOS.has(v) || new Se
 const Entorno = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
-  HOST: z.string().default('0.0.0.0'),
+  // Loopback by default: a bare `node src/main.js` on an on-premise PC is not reachable from the LAN.
+  // Docker images and compose files set HOST=0.0.0.0 inside the container (published on 127.0.0.1).
+  // An empty HOST= would make listen() bind every interface: treat it as the default instead.
+  HOST: z.string().trim().default('').transform((v) => v || '127.0.0.1'),
   TZ: z.string().default('America/Bogota'),
   DATA_DIR: z.string().min(1).default('./data'),
   INVENTARIO_DB: z.string().optional(),

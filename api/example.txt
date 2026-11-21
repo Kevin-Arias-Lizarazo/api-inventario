@@ -7,7 +7,10 @@
 # development | test | production (compose files already set it)
 NODE_ENV=production
 PORT=8080
-HOST=0.0.0.0
+# Interface the API listens on. 127.0.0.1 = only this computer (secure default outside Docker).
+# The Docker files force HOST=0.0.0.0 inside the container and publish it on 127.0.0.1:8080,
+# so this line does not open the port to the network. Change "ports:" in compose for a LAN.
+HOST=127.0.0.1
 TZ=America/Bogota
 
 # ---- Data (everything persistent lives under DATA_DIR, the /data volume in Docker) ----

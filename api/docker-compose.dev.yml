@@ -12,6 +12,8 @@ services:
       TZ: America/Bogota
       DATA_DIR: /data
       PORT: "8080"
+      # Inside the container only; the host sees the port where "ports:" publishes it.
+      HOST: 0.0.0.0
       CORS_ORIGENES: http://localhost:5173,http://127.0.0.1:5173
       SECRETO_FIRMA: dev-solo-local-cambiar-0123456789abcdef0123456789abcdef
     volumes:

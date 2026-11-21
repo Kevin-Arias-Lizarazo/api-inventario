@@ -12,7 +12,9 @@ RUN pnpm ci
 
 # ---------- dev: code is bind-mounted; node_modules lives in a named volume ----------
 FROM deps AS dev
-ENV NODE_ENV=development
+# Listen on every interface inside the container; compose publishes the port on 127.0.0.1 only.
+ENV NODE_ENV=development \
+    HOST=0.0.0.0
 EXPOSE 8080
 CMD ["pnpm", "dev"]
 
@@ -37,6 +39,7 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
  && mkdir -p /data && chown node:node /data
 WORKDIR /app
 ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
     TZ=America/Bogota \
     DATA_DIR=/data \
     SPA_DIR=/app/public

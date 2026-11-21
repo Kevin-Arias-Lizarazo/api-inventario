@@ -87,8 +87,10 @@ export const crearLimites = ({ bdSesiones, globalPorMinuto, authPorMinuto }) => 
       legacyHeaders: false,
       store: almacenGlobal,
       message: mensaje,
-      // SSE keeps a long-lived connection; do not count it against the window.
-      skip: (req) => req.path === '/api/cambios/suscripcion',
+      // The SSE subscription counts like any request: one hit per connection, so a live stream
+      // costs nothing more, while anonymous reconnect floods (401 without a valid sse_token) stay
+      // limited. (An earlier skip compared req.path, which is relative to the /api mount, and
+      // never matched; exempting it would only remove the limit from an unauthenticated path.)
     }),
     auth: rateLimit({
       windowMs: 60_000,

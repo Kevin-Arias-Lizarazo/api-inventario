@@ -16,9 +16,10 @@ export const SECRETO_PRUEBA = 'k9TqW2mZr7Lx4Pv8Hc3Nb6Yd1Fs5Gj0Ae';
  *   env?: Record<string, string>,
  *   registrar?: (ruta: import('../../src/plataforma/http/ruta.js').Ruta, extras: { csrf: import('../../src/plataforma/seguridad/csrf.js').Csrf }) => void,
  *   sesiones?: Partial<import('../../src/plataforma/seguridad/sesiones.js').Sesiones>,
+ *   limites?: ReturnType<typeof import('../../src/plataforma/seguridad/limites.js').crearLimites>,
  * }} [opciones]
  */
-export const iniciarAppPrueba = async ({ env = {}, registrar = () => {}, sesiones = {} } = {}) => {
+export const iniciarAppPrueba = async ({ env = {}, registrar = () => {}, sesiones = {}, limites } = {}) => {
   const config = cargarConfig({ NODE_ENV: 'test', SECRETO_FIRMA: SECRETO_PRUEBA, LOG_NIVEL: 'silent', ...env });
   const base = crearRegistroPino({ nivel: 'silent' });
   /** @type {{ nivel: string, objeto: unknown, mensaje: string | undefined }[]} */
@@ -43,7 +44,7 @@ export const iniciarAppPrueba = async ({ env = {}, registrar = () => {}, sesione
     config,
     deps,
     sesiones: /** @type {any} */ ({ porAccess: () => null, ...sesiones }),
-    limites: /** @type {any} */ ({ global: pasar, auth: pasar, purgar() {} }),
+    limites: limites ?? /** @type {any} */ ({ global: pasar, auth: pasar, purgar() {} }),
     logAccesos: /** @type {any} */ ({ escribir() {}, purgar: async () => {} }),
     rutas,
   });
