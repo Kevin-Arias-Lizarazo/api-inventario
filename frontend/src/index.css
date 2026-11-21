@@ -1835,3 +1835,62 @@ a.valor-item strong::after {
 .enlace-con-icono .icono {
   color: var(--gris);
 }
+
+/* --- ayuda desplegable (instalacion, mantenimiento) --- */
+details.texto-aviso summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details.texto-aviso code {
+  word-break: break-all;
+}
+
+.campo input[aria-invalid='true'] {
+  border-color: var(--rojo);
+}
+
+/* File inputs inside a label button: visually hidden but still reachable with Tab. */
+.oculto-accesible {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+label.btn {
+  position: relative;
+}
+
+label.btn:focus-within {
+  outline: 2px solid var(--azul, #2563eb);
+  outline-offset: 2px;
+}
+
+.btn-deshabilitado {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* --- estado del sistema (Mantenimiento) --- */
+.estado-sistema {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 16px;
+  margin: 12px 0;
+}
+
+.estado-sistema dt {
+  font-size: 0.8rem;
+  color: var(--gris);
+}
+
+.estado-sistema dd {
+  margin: 0;
+  font-weight: 600;
+}

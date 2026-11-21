@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+
+// Shortest password the server accepts by default (PASSWORD_MIN); the server re-validates.
+const CLAVE_MINIMA = 8;
 
 export default function Instalacion() {
   const [token, setToken] = useState('');
@@ -9,20 +12,38 @@ export default function Instalacion() {
   const [uploadsArchivo, setUploadsArchivo] = useState(null);
   const [sobrescribir, setSobrescribir] = useState('');
   const [error, setError] = useState(null);
+  // Field that caused the last error, so the message is shown next to it and focused.
+  const [campoError, setCampoError] = useState(null);
+  const refs = { token: useRef(null), clave: useRef(null), confirmar: useRef(null), sobrescribir: useRef(null) };
   const [resultado, setResultado] = useState(null);
   const [cargando, setCargando] = useState(false);
 
   const hayImportacion = !!dbArchivo || !!uploadsArchivo;
 
+  function fallar(campo, mensaje) {
+    setCampoError(campo);
+    setError(mensaje);
+    refs[campo]?.current?.focus();
+  }
+
   async function completar(e) {
     e.preventDefault();
     setError(null);
+    setCampoError(null);
+    if (!token.trim()) {
+      fallar('token', 'Escriba el token de instalación (vea abajo dónde encontrarlo)');
+      return;
+    }
+    if (rootPassword.length < CLAVE_MINIMA) {
+      fallar('clave', `La contraseña de root debe tener al menos ${CLAVE_MINIMA} caracteres`);
+      return;
+    }
     if (rootPassword !== confirmar) {
-      setError('Las contraseñas no coinciden');
+      fallar('confirmar', 'Las contraseñas no coinciden');
       return;
     }
     if (hayImportacion && sobrescribir !== 'SOBRESCRIBIR') {
-      setError('Para importar una base o uploads debe escribir SOBRESCRIBIR');
+      fallar('sobrescribir', 'Para importar una base o uploads debe escribir SOBRESCRIBIR');
       return;
     }
     setCargando(true);
@@ -36,15 +57,30 @@ export default function Instalacion() {
       const res = await fetch('/api/instalacion/completar', { method: 'POST', body: fd });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(d.mensaje || 'No se pudo completar la instalación');
+        const mensaje = d.mensaje || 'No se pudo completar la instalación';
+        if (res.status === 403) {
+          fallar('token', `${mensaje}. Copie el token más reciente: cambia cada vez que el servidor se reinicia.`);
+        } else if (/contraseña de root/i.test(mensaje)) {
+          fallar('clave', mensaje);
+        } else {
+          setError(mensaje);
+        }
+        return;
       }
       setResultado(d);
-    } catch (err) {
-      setError(err.message);
+    } catch {
+      setError('No se pudo conectar con el servidor. Verifique que la aplicación esté encendida e intente de nuevo.');
     } finally {
       setCargando(false);
     }
   }
+
+  const errorDe = (campo) => (campoError === campo && error ? (
+    <p id={`inst-error-${campo}`} className="texto-error" role="alert">{error}</p>
+  ) : null);
+  const invalido = (campo) => (campoError === campo
+    ? { 'aria-invalid': true, 'aria-describedby': `inst-error-${campo}` }
+    : {});
 
   if (resultado) {
     return (
@@ -92,21 +128,45 @@ export default function Instalacion() {
         <form className="form" onSubmit={completar}>
           <div className="campo">
             <label htmlFor="inst-token">Token de instalación</label>
-            <input id="inst-token" type="text" value={token} spellCheck={false} autoComplete="off"
+            <input id="inst-token" ref={refs.token} type="text" value={token} spellCheck={false} autoComplete="off"
+              autoFocus aria-describedby="inst-token-ayuda" {...invalido('token')}
               onChange={(e) => setToken(e.target.value)} required />
-            <small className="texto-aviso">
-              Está en el archivo <code>/data/install-token</code> del servidor y en el log de arranque.
-            </small>
+            {errorDe('token')}
+            <details id="inst-token-ayuda" className="texto-aviso">
+              <summary>¿Dónde encuentro el token?</summary>
+              <p>
+                El servidor lo genera al arrancar mientras la instalación está pendiente, lo guarda en el
+                archivo <code>/data/install-token</code> y lo escribe en su registro (log) con el texto{' '}
+                <code>Install token:</code>. Si el servidor se reinicia, el token cambia: use el más reciente.
+              </p>
+              <ul>
+                <li>
+                  <strong>Docker Desktop (sin comandos):</strong> abra Docker Desktop, entre a{' '}
+                  <em>Containers</em>, haga clic en el contenedor <code>api</code> y abra la pestaña{' '}
+                  <em>Logs</em>; busque <code>Install token</code>.
+                </li>
+                <li>
+                  <strong>PowerShell o terminal</strong>, en la carpeta <code>api</code> del programa:
+                  <br />
+                  <code>docker compose -f docker-compose.prod.yml exec api cat /data/install-token</code>
+                </li>
+                <li>
+                  <strong>Windows:</strong> el script <code>scripts\Instalar-Api.ps1</code> lo muestra al terminar.
+                </li>
+              </ul>
+            </details>
           </div>
           <div className="campo">
             <label htmlFor="inst-clave">Contraseña de root (mínimo 8 caracteres)</label>
-            <input id="inst-clave" type="password" value={rootPassword}
+            <input id="inst-clave" ref={refs.clave} type="password" value={rootPassword} {...invalido('clave')}
               onChange={(e) => setRootPassword(e.target.value)} autoComplete="new-password" required />
+            {errorDe('clave')}
           </div>
           <div className="campo">
             <label htmlFor="inst-confirmar">Confirmar contraseña</label>
-            <input id="inst-confirmar" type="password" value={confirmar}
+            <input id="inst-confirmar" ref={refs.confirmar} type="password" value={confirmar} {...invalido('confirmar')}
               onChange={(e) => setConfirmar(e.target.value)} autoComplete="new-password" required />
+            {errorDe('confirmar')}
           </div>
           <div className="campo">
             <label htmlFor="inst-admin">Contraseña del admin (opcional; si se deja vacío se genera una automática)</label>
@@ -131,12 +191,13 @@ export default function Instalacion() {
                 Esto reemplazará la base de datos y/o los uploads actuales. Escriba{' '}
                 <strong>SOBRESCRIBIR</strong>:
               </label>
-              <input id="inst-sobrescribir" value={sobrescribir}
+              <input id="inst-sobrescribir" ref={refs.sobrescribir} value={sobrescribir} {...invalido('sobrescribir')}
                 onChange={(e) => setSobrescribir(e.target.value)} />
+              {errorDe('sobrescribir')}
             </div>
           )}
 
-          {error && <p className="texto-error" role="alert">{error}</p>}
+          {error && !campoError && <p className="texto-error" role="alert">{error}</p>}
           <button type="submit" className="btn btn-primario" style={{ width: '100%' }} disabled={cargando}>
             {cargando ? 'Instalando…' : 'Completar instalación'}
           </button>

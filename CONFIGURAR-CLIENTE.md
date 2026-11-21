@@ -129,6 +129,58 @@ Igual que el paso A6:
 
 ---
 
+## OPCIÓN C — API nueva (Node, carpeta `api/`) con Docker
+
+Es la versión que reemplaza al backend Java. Usa Docker Desktop (Paso A1) y la misma carpeta `C:\inventario`.
+
+### Paso C1. Instalar y levantar (un solo comando)
+
+Abra PowerShell en `C:\inventario` y ejecute:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Api.ps1
+```
+
+El script hace todo esto y se puede repetir sin riesgo:
+
+1. Crea `api\.env` a partir de `api\example.txt` con un `SECRETO_FIRMA` aleatorio (si ya existe, no lo toca).
+2. Construye y levanta el contenedor `api` (la primera vez tarda varios minutos).
+3. Espera a que responda `http://127.0.0.1:8080/api/instalacion/estado`.
+4. Muestra el **token de instalación** y abre el navegador.
+
+### Paso C2. Dónde está el token de instalación
+
+La pantalla "Instalación inicial" pide un **token de instalación** de un solo uso. El servidor lo genera al arrancar
+mientras la instalación está pendiente. **Cambia cada vez que el servidor se reinicia**: use siempre el más reciente.
+Puede verlo de tres formas:
+
+| Forma | Cómo |
+|---|---|
+| Script (recomendado) | Vuelva a ejecutar `.\scripts\Instalar-Api.ps1`; lo imprime en verde al final. |
+| Docker Desktop, sin comandos | Containers → contenedor `api` → pestaña **Logs** → busque `Install token:`. |
+| PowerShell | En `C:\inventario\api`: `docker compose -f docker-compose.prod.yml exec api cat /data/install-token` |
+
+Después de completar la instalación el token se borra y deja de servir.
+
+### Paso C3. Completar la instalación
+
+1. En http://127.0.0.1:8080 pegue el token, elija la contraseña de root (mínimo 8 caracteres) y, si quiere,
+   la del admin (si la deja vacía se genera una y se muestra **una sola vez**).
+2. Copie y guarde el **secreto de recuperación** que aparece al final: es la única forma de restablecer la
+   contraseña del admin.
+
+### Servidor con usuarios remotos (proxy inverso con TLS)
+
+El mismo contenedor sirve detrás de un proxy (nginx, Caddy, IIS). Diferencias, todas en `api\.env`:
+
+- `TRUST_PROXY=` la IP del proxy (por ejemplo `127.0.0.1`), para que los límites de intentos vean la IP real.
+- `CORS_ORIGENES=` vacío si el proxy sirve la aplicación y la API en el mismo dominio.
+- El puerto sigue publicado solo en `127.0.0.1:8080`; el proxy es el único que se expone a la red.
+- El token se lee igual, en el servidor: `docker compose -f docker-compose.prod.yml logs api | grep "Install token"`.
+  Nunca lo envíe por un canal inseguro: quien lo tenga puede crear el usuario raíz.
+
+---
+
 ## 3. Usar el lector de códigos (lo importante)
 
 1. Entre al sistema.
@@ -154,8 +206,10 @@ Qué pasa si:
 | Iniciar la app | Doble clic en **Inventario - Iniciar** (o arranca sola si se configuró auto-inicio) |
 | Detener antes de apagar la máquina | Doble clic en **Inventario - Detener** (conserva los datos) |
 | Entrar al sistema | Navegador → http://localhost:8080 |
+| Revisar que todo esté bien | **Administración → Mantenimiento → Estado del sistema** (API nueva): versión, espacio libre en disco, tamaño de la base, fecha del último backup y avisos (sin backup reciente, poco disco, restauración pendiente de reinicio) |
 | Hacer backup | En el sistema: **Administración → Mantenimiento** → Descargar backup (.db) y Descargar uploads (.zip) |
-| Restaurar | En Mantenimiento → Restaurar backup / Restaurar uploads |
+| Guardar el backup fuera del equipo | Copie los dos archivos descargados (`inventario-backup-AAAA-MM-DD_HHMM.db` y `inventario-uploads-….zip`) a una USB o a la nube. Si el disco del equipo falla, es la única copia. Contienen todos los datos: guárdelos con el mismo cuidado que las contraseñas |
+| Restaurar | En Mantenimiento → Restaurar backup / Restaurar uploads. La base se aplica **al reiniciar**: Detener + Iniciar (o *Restart* del contenedor en Docker Desktop). La base anterior queda como `antes-de-restaurar-….db` en la carpeta de backups del volumen |
 
 **IMPORTANTE:** no ejecute `docker compose down -v` (con `-v`) — borraría todos los datos.
 
@@ -169,6 +223,8 @@ Qué pasa si:
 | "Puerto 8080 en uso" | Cierre programas que usen el puerto, o reinicie la máquina y pruebe |
 | La página no abre | Verifique que el paso "Verificar que funciona" respondió `200`; si no, mire los logs: `docker compose -f docker-compose.prod.yml logs inventario` |
 | Se olvidó la contraseña de admin | Use el secreto de recuperación guardado en la instalación (Administración → Mantenimiento o la pantalla de login) |
+| "Token de instalación inválido" | El servidor se reinició y generó otro token. Vuelva a leerlo (Paso C2) y péguelo de nuevo |
+| La API nueva no arranca | Mire el registro: `docker compose -f api\docker-compose.prod.yml logs api`. Si dice `Invalid configuration`, corrija la variable que nombra en `api\.env` (debajo aparece qué hacer con cada una). La primera línea del error siempre empieza con "El servidor no arrancó:" y dice la causa: configuración, migraciones faltantes (copia incompleta de la carpeta `api`), permisos de `/data`, disco lleno o puerto en uso |
 | El lector no escanea | Verifique que el cursor esté en el campo de captura y que el lector esté configurado como teclado USB |
 
 ---

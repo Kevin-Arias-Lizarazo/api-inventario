@@ -71,8 +71,13 @@ volumen exista, los datos sobreviven a detener/recrear el contenedor.
 Administración → Mantenimiento:
 - **Descargar backup (.db)** — la base de datos.
 - **Descargar uploads (.zip)** — imágenes y archivos subidos.
-- **Restaurar backup (.db)** — requiere reiniciar el servicio tras subirlo.
+- **Restaurar backup (.db)** — se valida al subirlo y se aplica al reiniciar el servicio
+  (Detener + Iniciar, o *Restart* del contenedor en Docker Desktop). La base anterior queda en la
+  carpeta de backups como `antes-de-restaurar-<fecha>.db`.
 - **Restaurar uploads (.zip)** — imágenes, sin reiniciar.
+
+Cada backup descargado lleva fecha y hora en el nombre. Cópielos fuera del equipo (USB o nube):
+contienen todos los datos, incluidos los usuarios.
 
 Para migrar a otra máquina: exportar `.db` + `.zip` de uploads, desplegar la
 imagen en el destino y restaurar ambos desde Mantenimiento.

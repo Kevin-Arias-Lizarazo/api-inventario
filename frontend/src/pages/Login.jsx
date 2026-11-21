@@ -2,7 +2,7 @@
 import { useAuth } from '../auth/auth-contexto';
 
 export default function Login() {
-  const { login, recuperarAdmin } = useAuth();
+  const { login, recuperarAdmin, aviso } = useAuth();
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
@@ -53,6 +53,8 @@ export default function Login() {
         <div className="login-logo">INV</div>
         <h1 className="login-titulo">Inventario</h1>
 
+        {aviso && !modoRecuperar && <p className="texto-aviso" role="status" aria-live="polite">{aviso}</p>}
+
         {!modoRecuperar ? (
           <form onSubmit={entrar} className="form">
             <div className="campo">
@@ -62,6 +64,7 @@ export default function Login() {
                 value={usuario}
                 onChange={(e) => setUsuario(e.target.value)}
                 autoComplete="username"
+                autoFocus
                 required
               />
             </div>
