@@ -18,7 +18,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 | Variable | Default | Perfil | Para qué |
 | --- | --- | --- | --- |
-| `SECRETO_FIRMA` | vacío (se genera) | ambos | Clave HMAC de CSRF y URL firmadas. Déjela vacía |
+| `SECRETO_FIRMA` | vacío (se genera) | ambos | Clave HMAC de CSRF y URL firmadas. Déjela vacía (`scripts/Instalar-Api.ps1` ya no la escribe) |
 | `SECRETO_FIRMA_FILE` | `.secreto-firma` (relativo a `DATA_DIR`) | ambos | Dónde se guarda la clave generada |
 | `TRUST_PROXY` | vacío (no confía en ningún proxy) | servidor | IP, CIDR o `loopback` del proxy; se valida al arrancar |
 | `CORS_ORIGENES` | vacío | servidor | Orígenes exactos; se valida al arrancar; vacío si la SPA sale de esta API |

@@ -37,7 +37,10 @@ export const resolverSecretoFirma = async ({ desdeEntorno, archivo, aleatorio, r
   if (existente !== null) {
     if (existente.length < LONGITUD_MINIMA) {
       // Never regenerate silently: that would invalidate every signed URL and CSRF cookie.
-      throw new Error(`Invalid configuration: ${archivo} is corrupt (too short). Delete it to generate a new signing secret.`);
+      throw Object.assign(
+        new Error(`Invalid configuration: ${archivo} is corrupt (too short). Delete it to generate a new signing secret.`),
+        { code: 'SECRETO_FIRMA_CORRUPTO', path: archivo },
+      );
     }
     return existente;
   }

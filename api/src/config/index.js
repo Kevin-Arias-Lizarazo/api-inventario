@@ -124,12 +124,19 @@ const Entorno = z.object({
  * @type {Record<string, string>}
  */
 const AYUDA = {
-  SECRETO_FIRMA: 'falta o tiene menos de 32 caracteres. En Windows ejecute scripts\\Instalar-Api.ps1 (lo genera en api\\.env); en Linux: openssl rand -hex 32',
+  SECRETO_FIRMA: 'es opcional: bórrela de api/.env y el servidor genera y guarda una clave en DATA_DIR/.secreto-firma. Si la define, use 32 o más caracteres aleatorios, nunca el valor de ejemplo del repositorio',
+  SECRETO_FIRMA_FILE: 'ruta del archivo de la clave de firma, relativa a DATA_DIR; normalmente se deja vacía',
+  TRUST_PROXY: 'solo perfil servidor: la IP o rango CIDR del proxy inverso (ej. 172.18.0.1 o 172.18.0.0/16) o loopback; nunca true, * ni un número. Vacía en on-premise',
+  CORS_ORIGENES: 'orígenes exactos separados por coma (ej. https://inventario.empresa.com), sin *, ruta ni barra final. Vacía si la aplicación se abre desde la misma dirección que la API',
   INSTALL_TOKEN: 'solo para pruebas automatizadas: bórrela de api/.env en producción',
   PORT: 'debe ser un número entre 1 y 65535',
   PASSWORD_MIN: 'debe ser un número entre 8 y 72',
   NODE_ENV: 'use development, test o production',
   LOG_NIVEL: 'use fatal, error, warn, info, debug, trace o silent',
+  LOG_RETENCION_DIAS: 'debe ser un número de días entre 1 y 3650',
+  LIMITE_GLOBAL_POR_MINUTO: 'debe ser un número entero de 10 o más',
+  LIMITE_AUTH_POR_MINUTO: 'debe ser un número entero de 5 o más',
+  DATA_DIR: 'no puede quedar vacía; en Docker es /data',
 };
 
 /**

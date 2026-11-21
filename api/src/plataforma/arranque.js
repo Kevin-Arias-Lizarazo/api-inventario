@@ -10,6 +10,9 @@ export const explicarErrorArranque = (err) => {
   const e = /** @type {{ code?: string, path?: string, message?: string }} */ (err ?? {});
   const ruta = typeof e.path === 'string' ? e.path : '';
   const mensaje = typeof e.message === 'string' ? e.message : String(err);
+  if (e.code === 'SECRETO_FIRMA_CORRUPTO') {
+    return `El servidor no arrancó: la clave de firma guardada en ${ruta} está dañada. Borre ese archivo y vuelva a iniciar: se genera otra (las sesiones siguen; los enlaces de fotos se renuevan al recargar la página).`;
+  }
   if (mensaje.startsWith('Invalid configuration')) {
     return 'El servidor no arrancó: la configuración es inválida (detalle abajo).';
   }

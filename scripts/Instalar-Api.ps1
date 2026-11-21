@@ -1,5 +1,8 @@
 # First-time install of the Node API (api/) on Windows + Docker Desktop.
-# - Creates api\.env from api\example.txt when missing, with a random SECRETO_FIRMA.
+# - Creates api\.env from api\example.txt when missing (local settings; no secrets written).
+#   The signing secret (SECRETO_FIRMA) is NOT written here: the API generates it on first start
+#   and keeps it in the data volume (/data/.secreto-firma, mode 0600), so it never sits in a
+#   plain-text file next to the program or in a copy of the folder.
 # - Builds and starts the container (no automatic restart: restart "no").
 # - Waits until the API answers and, if installation is pending, prints the install token.
 # Safe to run again: it never overwrites an existing api\.env.
@@ -25,17 +28,15 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (-not (Test-Path $envFile)) {
-  Paso 'Creando api\.env con un SECRETO_FIRMA aleatorio...'
-  $bytes = New-Object byte[] 32
-  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-  $secreto = ($bytes | ForEach-Object { $_.ToString('x2') }) -join ''
-  $lineas = Get-Content $plantilla | ForEach-Object {
-    if ($_ -match '^SECRETO_FIRMA=') { "SECRETO_FIRMA=$secreto" } else { $_ }
-  }
-  Set-Content -Path $envFile -Value $lineas -Encoding Ascii
-  Write-Host '    api\.env creado. No lo comparta ni lo suba a git.' -ForegroundColor Yellow
+  Paso 'Creando api\.env a partir de api\example.txt...'
+  Copy-Item -Path $plantilla -Destination $envFile
+  Write-Host '    api\.env creado. La clave de firma la genera el servidor en el volumen de datos.' -ForegroundColor Yellow
 } else {
   Paso 'api\.env ya existe: se conserva sin cambios.'
+  if (Select-String -Path $envFile -Pattern '^\s*SECRETO_FIRMA\s*=\s*\S' -Quiet) {
+    Write-Host '    api\.env define SECRETO_FIRMA: se sigue usando ese valor. Si borra la linea, el servidor' -ForegroundColor Yellow
+    Write-Host '    genera su propia clave (las sesiones siguen; los enlaces de fotos se renuevan).' -ForegroundColor Yellow
+  }
 }
 
 Paso 'Construyendo y levantando la aplicacion (la primera vez tarda varios minutos)...'

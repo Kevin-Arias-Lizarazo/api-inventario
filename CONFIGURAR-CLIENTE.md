@@ -143,7 +143,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Instalar-Api.ps1
 
 El script hace todo esto y se puede repetir sin riesgo:
 
-1. Crea `api\.env` a partir de `api\example.txt` con un `SECRETO_FIRMA` aleatorio (si ya existe, no lo toca).
+1. Crea `api\.env` a partir de `api\example.txt` (si ya existe, no lo toca). No escribe secretos: la clave de
+   firma (`SECRETO_FIRMA`) la genera la API en el primer arranque y la guarda en el volumen de datos
+   (`/data/.secreto-firma`). Un `api\.env` antiguo con `SECRETO_FIRMA=` lleno sigue funcionando.
 2. Construye y levanta el contenedor `api` (la primera vez tarda varios minutos).
 3. Espera a que responda `http://127.0.0.1:8080/api/instalacion/estado`.
 4. Muestra el **token de instalación** y abre el navegador.

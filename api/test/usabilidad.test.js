@@ -183,18 +183,42 @@ test('config errors name the variable, say how to fix it in Spanish and never ec
   assert.throws(() => cargarConfig({ SECRETO_FIRMA: secretoCorto, PORT: 'abc' }), (/** @type {Error} */ e) => {
     assert.match(e.message, /^Invalid configuration: /);
     assert.match(e.message, /Revise api\/\.env \(plantilla: api\/example\.txt\)/);
-    assert.match(e.message, /- SECRETO_FIRMA: falta o tiene menos de 32 caracteres.*Instalar-Api\.ps1/);
+    assert.match(e.message, /- SECRETO_FIRMA: es opcional: bórrela de api\/\.env y el servidor genera/);
     assert.match(e.message, /- PORT: debe ser un número entre 1 y 65535/);
     assert.ok(!e.message.includes(secretoCorto), 'secret value leaked into the error');
     return true;
   });
-  assert.throws(() => cargarConfig({}), /- SECRETO_FIRMA: falta/);
+  // The signing secret is optional since the server generates it in DATA_DIR (security iteration 1).
+  assert.equal(cargarConfig({}).secretoFirma, null);
   assert.throws(
     () => cargarConfig({ SECRETO_FIRMA: 'x'.repeat(40), NODE_ENV: 'production', INSTALL_TOKEN: 'y'.repeat(20) }),
     /- INSTALL_TOKEN: solo para pruebas/,
   );
   // A valid configuration still loads.
   assert.equal(cargarConfig({ SECRETO_FIRMA: 'x'.repeat(40) }).puerto, 8080);
+});
+
+test('every security validation of the config has its own Spanish hint and never echoes a secret', () => {
+  const publico = 'dev-solo-local-cambiar-0123456789abcdef0123456789abcdef';
+  /** @type {Array<[Record<string, string>, RegExp]>} */
+  const casos = [
+    [{ TRUST_PROXY: 'true' }, /- TRUST_PROXY: solo perfil servidor: la IP o rango CIDR del proxy/],
+    [{ CORS_ORIGENES: 'https://x.com/' }, /- CORS_ORIGENES: orígenes exactos separados por coma/],
+    [{ NODE_ENV: 'production', SECRETO_FIRMA: publico }, /- SECRETO_FIRMA: es opcional/],
+    [{ NODE_ENV: 'production', SECRETO_FIRMA: 'a'.repeat(40) }, /- SECRETO_FIRMA: es opcional/],
+    [{ LIMITE_AUTH_POR_MINUTO: '1' }, /- LIMITE_AUTH_POR_MINUTO: debe ser un número entero de 5 o más/],
+  ];
+  for (const [env, ayuda] of casos) {
+    assert.throws(() => cargarConfig(env), (/** @type {Error} */ e) => {
+      assert.match(e.message, ayuda);
+      assert.doesNotMatch(e.message, /valor inválido; compare con api\/example\.txt/, 'generic hint used for a known variable');
+      if (env.SECRETO_FIRMA) assert.ok(!e.message.includes(env.SECRETO_FIRMA), 'secret value leaked into the error');
+      return true;
+    });
+  }
+  // The values that the dev compose file and the on-premise default use stay valid.
+  assert.doesNotThrow(() => cargarConfig({ NODE_ENV: 'development', SECRETO_FIRMA: publico, CORS_ORIGENES: 'http://localhost:5173,http://127.0.0.1:5173' }));
+  assert.doesNotThrow(() => cargarConfig({ NODE_ENV: 'production' }));
 });
 
 test('startup failures get one actionable Spanish line', () => {
@@ -204,5 +228,6 @@ test('startup failures get one actionable Spanish line', () => {
   assert.match(explicarErrorArranque(conCodigo('EACCES', '/data/inventario.db')), /no tiene permiso para usar \/data\/inventario\.db/);
   assert.match(explicarErrorArranque(conCodigo('ENOSPC', '/data')), /disco está lleno/);
   assert.match(explicarErrorArranque(conCodigo('EADDRINUSE', '')), /puerto ya está en uso/);
+  assert.match(explicarErrorArranque(conCodigo('SECRETO_FIRMA_CORRUPTO', '/data/.secreto-firma')), /clave de firma guardada en \/data\/\.secreto-firma está dañada\. Borre ese archivo/);
   assert.match(explicarErrorArranque('raro'), /error inesperado/);
 });
