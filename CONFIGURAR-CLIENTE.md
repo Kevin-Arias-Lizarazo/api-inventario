@@ -206,6 +206,7 @@ Qué pasa si:
 | Iniciar la app | Doble clic en **Inventario - Iniciar** (o arranca sola si se configuró auto-inicio) |
 | Detener antes de apagar la máquina | Doble clic en **Inventario - Detener** (conserva los datos) |
 | Entrar al sistema | Navegador → http://localhost:8080 |
+| Revisar que todo esté bien | **Administración → Mantenimiento → Estado del sistema** (API nueva): versión, espacio libre en disco, tamaño de la base, fecha del último backup y avisos (sin backup reciente, poco disco, restauración pendiente de reinicio) |
 | Hacer backup | En el sistema: **Administración → Mantenimiento** → Descargar backup (.db) y Descargar uploads (.zip) |
 | Guardar el backup fuera del equipo | Copie los dos archivos descargados (`inventario-backup-AAAA-MM-DD_HHMM.db` y `inventario-uploads-….zip`) a una USB o a la nube. Si el disco del equipo falla, es la única copia. Contienen todos los datos: guárdelos con el mismo cuidado que las contraseñas |
 | Restaurar | En Mantenimiento → Restaurar backup / Restaurar uploads. La base se aplica **al reiniciar**: Detener + Iniciar (o *Restart* del contenedor en Docker Desktop). La base anterior queda como `antes-de-restaurar-….db` en la carpeta de backups del volumen |

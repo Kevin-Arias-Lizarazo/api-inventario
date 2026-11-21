@@ -92,6 +92,10 @@ import { registrarRutasGastosProyecto } from '#modulos/gastos-proyecto/rutas.js'
 import { crearRepositorioDetalleProyecto } from '#modulos/detalle-proyecto/repositorio.js';
 import { crearCasosDetalleProyecto } from '#modulos/detalle-proyecto/casos-de-uso.js';
 import { registrarRutasDetalleProyecto } from '#modulos/detalle-proyecto/rutas.js';
+import { crearRepositorioSistema } from '#modulos/sistema/repositorio.js';
+import { crearCasosSistema } from '#modulos/sistema/casos-de-uso.js';
+import { registrarRutasSistema } from '#modulos/sistema/rutas.js';
+import { readFileSync } from 'node:fs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
@@ -539,6 +543,17 @@ const iniciar = async () => {
   registrarRutasHistorial(rutas.ruta, casosHistorial);
   registrarRutasGastosProyecto(rutas.ruta, casosGastosProyecto);
   registrarRutasDetalleProyecto(rutas.ruta, casosDetalleProyecto);
+
+  // ---- Operator diagnostics (additive endpoint /api/sistema/estado) ----
+  const casosSistema = crearCasosSistema({
+    repo: crearRepositorioSistema({ dirDatos: config.dirDatos, rutaBd: config.rutaBd, dirBackups: config.dirBackups }),
+    version: String(JSON.parse(readFileSync(path.join(RAIZ, 'package.json'), 'utf8')).version ?? 'desconocida'),
+    iniciadoEn: deps.reloj.ahora(),
+    ahora: deps.reloj.ahora,
+    instalacionPendiente: () => casosInstalacion.pendiente(),
+    ultimaRestauracion: restauracion ? { aplicada: restauracion.aplicada, motivo: restauracion.motivo } : null,
+  });
+  registrarRutasSistema(rutas.ruta, casosSistema);
 
   const app = crearApp({ config, deps, sesiones, limites, logAccesos, rutas });
 

@@ -1,4 +1,5 @@
-﻿import { Route, Routes } from 'react-router-dom';
+﻿import { Suspense, lazy } from 'react';
+import { Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth/auth-contexto';
 import Layout from './components/Layout';
 import Home from './pages/Home';
@@ -26,16 +27,22 @@ import Compras from './pages/Compras';
 import OrdenesCompra from './pages/OrdenesCompra';
 import CuentasPorPagar from './pages/CuentasPorPagar';
 import Proveedores from './pages/Proveedores';
-import Reportes from './pages/Reportes';
-import Mantenimiento from './pages/Mantenimiento';
-import CatalogosAdmin from './pages/CatalogosAdmin';
-import Usuarios from './pages/Usuarios';
-import Auditoria from './pages/Auditoria';
 import MiCuenta from './pages/MiCuenta';
 import Busqueda from './pages/Busqueda';
 import HistorialAsignaciones from './pages/HistorialAsignaciones';
 import Login from './pages/Login';
-import Instalacion from './pages/Instalacion';
+import { Cargando } from './components/ui';
+
+// Admin-only and one-time screens load on demand, keeping the main bundle small for every user.
+const Instalacion = lazy(() => import('./pages/Instalacion'));
+const Usuarios = lazy(() => import('./pages/Usuarios'));
+const CatalogosAdmin = lazy(() => import('./pages/CatalogosAdmin'));
+const Auditoria = lazy(() => import('./pages/Auditoria'));
+const Mantenimiento = lazy(() => import('./pages/Mantenimiento'));
+const Reportes = lazy(() => import('./pages/Reportes'));
+
+/** Suspense boundary for a lazily loaded page. */
+const conCarga = (pagina) => <Suspense fallback={<Cargando />}>{pagina}</Suspense>;
 
 export default function App() {
   const { cargando, usuario, instalacion, sinConexion, reintentar } = useAuth();
@@ -63,7 +70,7 @@ export default function App() {
   }
 
   if (instalacion) {
-    return <Instalacion />;
+    return conCarga(<Instalacion />);
   }
 
   if (!usuario) {
@@ -102,11 +109,11 @@ export default function App() {
         <Route path="/compras/proveedores" element={<Proveedores />} />
         {esAdmin && (
           <>
-            <Route path="/admin/usuarios" element={<Usuarios />} />
-            <Route path="/admin/catalogos" element={<CatalogosAdmin />} />
-            <Route path="/admin/auditoria" element={<Auditoria />} />
-            <Route path="/admin/mantenimiento" element={<Mantenimiento />} />
-            <Route path="/admin/reportes" element={<Reportes />} />
+            <Route path="/admin/usuarios" element={conCarga(<Usuarios />)} />
+            <Route path="/admin/catalogos" element={conCarga(<CatalogosAdmin />)} />
+            <Route path="/admin/auditoria" element={conCarga(<Auditoria />)} />
+            <Route path="/admin/mantenimiento" element={conCarga(<Mantenimiento />)} />
+            <Route path="/admin/reportes" element={conCarga(<Reportes />)} />
           </>
         )}
         <Route path="/buscar" element={<Busqueda />} />

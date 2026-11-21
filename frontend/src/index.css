@@ -1876,3 +1876,21 @@ label.btn:focus-within {
   opacity: 0.6;
   pointer-events: none;
 }
+
+/* --- estado del sistema (Mantenimiento) --- */
+.estado-sistema {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 16px;
+  margin: 12px 0;
+}
+
+.estado-sistema dt {
+  font-size: 0.8rem;
+  color: var(--gris);
+}
+
+.estado-sistema dd {
+  margin: 0;
+  font-weight: 600;
+}

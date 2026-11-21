@@ -1,12 +1,68 @@
-import { useState } from 'react';
-import { descargar, hoy, post } from '../api';
-import { Microsofto } from '../components/ui';
+import { useCallback, useEffect, useState } from 'react';
+import { descargar, get, hoy, post } from '../api';
+import { Cargando, Microsofto } from '../components/ui';
+import { fmtFechaHora } from '../formato';
 import { confirmar } from '../components/dialogos-api';
 
 /** Local "yyyy-mm-dd_hhmm" stamp so every downloaded backup keeps its own file name. */
 function marcaLocal() {
   const d = new Date();
   return `${hoy()}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Bytes as a short human size (es-CO decimals). */
+function fmtBytes(bytes) {
+  if (bytes === null || bytes === undefined) return '—';
+  const unidades = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < unidades.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v.toLocaleString('es-CO', { maximumFractionDigits: i === 0 ? 0 : 1 })} ${unidades[i]}`;
+}
+
+/** Uptime in days/hours/minutes. */
+function fmtDuracion(segundos) {
+  const d = Math.floor(segundos / 86400);
+  const h = Math.floor((segundos % 86400) / 3600);
+  const m = Math.floor((segundos % 3600) / 60);
+  if (d > 0) return `${d} d ${h} h`;
+  if (h > 0) return `${h} h ${m} min`;
+  return `${m} min`;
+}
+
+/** Operator diagnostics from GET /api/sistema/estado (version, disk, backups, notices). */
+function EstadoSistema({ estado, error, onActualizar }) {
+  if (error) {
+    return (
+      <p className="texto-error" role="alert">
+        No se pudo leer el estado del sistema: {error}{' '}
+        <button type="button" className="btn-enlace" onClick={onActualizar}>Reintentar</button>
+      </p>
+    );
+  }
+  if (!estado) return <Cargando texto="Leyendo el estado del sistema…" />;
+  const { disco, backups } = estado;
+  return (
+    <div>
+      {estado.avisos.length > 0 && (
+        <div className="alerta" role="status">
+          <ul>{estado.avisos.map((a) => <li key={a}>{a}</li>)}</ul>
+        </div>
+      )}
+      <dl className="estado-sistema">
+        <div><dt>Versión</dt><dd>{estado.version}</dd></div>
+        <div><dt>Encendido desde</dt><dd>{fmtFechaHora(estado.iniciadoEn)} ({fmtDuracion(estado.segundosEncendido)})</dd></div>
+        <div><dt>Espacio libre en disco</dt><dd>{disco ? `${fmtBytes(disco.libreBytes)} de ${fmtBytes(disco.totalBytes)}` : 'No disponible'}</dd></div>
+        <div><dt>Tamaño de la base de datos</dt><dd>{fmtBytes(estado.baseDatosBytes)}</dd></div>
+        <div><dt>Último backup</dt><dd>{backups.ultimo ? fmtFechaHora(backups.ultimo.fecha) : 'Ninguno'}</dd></div>
+        <div><dt>Backups guardados en el servidor</dt><dd>{backups.cantidad} ({fmtBytes(backups.bytes)})</dd></div>
+      </dl>
+      <button type="button" className="btn btn-borde" onClick={onActualizar}>Actualizar estado</button>
+    </div>
+  );
 }
 
 /** Restart steps shown after a database restore (it is applied when the service starts). */
@@ -41,6 +97,21 @@ export default function Mantenimiento() {
   const [reinicioPendiente, setReinicioPendiente] = useState(false);
   // Action in progress ('backup', 'uploads', 'restaurar', 'restaurar-uploads', 'importar') or null.
   const [ocupado, setOcupado] = useState(null);
+  const [estado, setEstado] = useState(null);
+  const [errorEstado, setErrorEstado] = useState(null);
+
+  const cargarEstado = useCallback(async () => {
+    setErrorEstado(null);
+    try {
+      setEstado(await get('/api/sistema/estado'));
+    } catch (err) {
+      setErrorEstado(err.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    cargarEstado();
+  }, [cargarEstado]);
 
   async function ejecutar(accion, fn) {
     setMsg(null);
@@ -51,6 +122,7 @@ export default function Mantenimiento() {
       setMsg({ tipo: 'error', texto: err.message });
     } finally {
       setOcupado(null);
+      cargarEstado();
     }
   }
 
@@ -123,6 +195,9 @@ export default function Mantenimiento() {
   return (
     <section>
       <div className="pagina-cabecera"><h2>Mantenimiento</h2></div>
+
+      <h3>Estado del sistema</h3>
+      <EstadoSistema estado={estado} error={errorEstado} onActualizar={cargarEstado} />
 
       <h3>Backup</h3>
       <p className="texto-aviso">
