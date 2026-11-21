@@ -16,6 +16,7 @@ import { crearCsrf } from '#plataforma/seguridad/csrf.js';
 import { crearLimites } from '#plataforma/seguridad/limites.js';
 import { crearSecretoRecuperacion } from '#plataforma/seguridad/secreto-recuperacion.js';
 import { crearTokenInstalacion } from '#plataforma/seguridad/token-instalacion.js';
+import { resolverSecretoFirma } from '#plataforma/seguridad/secreto-firma.js';
 import { crearUrlsFirmadas } from '#plataforma/archivos/urls-firmadas.js';
 import { crearArchivos, registrarRutasArchivos } from '#plataforma/archivos/subidas.js';
 import { crearCambios, registrarRutasCambios } from '#plataforma/cambios/sse.js';
@@ -141,10 +142,13 @@ const iniciar = async () => {
     if (restauracion.aplicada) sesiones.bloquearTodas();
   }
   const intentos = crearIntentosLogin({ bd: bases.bd, reloj: deps.reloj });
-  const csrf = crearCsrf({ secreto: config.secretoFirma, resumen: deps.resumen, aleatorio: deps.aleatorio });
+  const secretoFirma = await resolverSecretoFirma({
+    desdeEntorno: config.secretoFirma, archivo: config.archivoSecretoFirma, aleatorio: deps.aleatorio, registro: log,
+  });
+  const csrf = crearCsrf({ secreto: secretoFirma, resumen: deps.resumen, aleatorio: deps.aleatorio });
   const limites = crearLimites({ bdSesiones: bases.bdSesiones, globalPorMinuto: config.limiteGlobalPorMinuto, authPorMinuto: config.limiteAuthPorMinuto });
   const logAccesos = crearLogAccesos({ dirLogs: config.dirLogs, reloj: deps.reloj, registro: log, retencionDias: config.logRetencionDias });
-  const urls = crearUrlsFirmadas({ secreto: config.secretoFirma, resumen: deps.resumen, reloj: deps.reloj });
+  const urls = crearUrlsFirmadas({ secreto: secretoFirma, resumen: deps.resumen, reloj: deps.reloj });
   const archivos = crearArchivos({ dirUploads: config.dirUploads, aleatorio: deps.aleatorio, urls, bitacora, transaccion });
   const secreto = crearSecretoRecuperacion({
     archivo: config.archivoSecreto, desdeEntorno: config.secretoRecuperacionEntorno,

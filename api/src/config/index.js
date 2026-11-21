@@ -8,6 +8,16 @@ const lista = z
   .default('')
   .transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean));
 
+// Signing secrets committed to the repository (dev/test compose files). Anyone can read them,
+// so they would let an attacker forge CSRF tokens and signed file URLs in production.
+const SECRETOS_PUBLICOS = new Set([
+  'dev-solo-local-cambiar-0123456789abcdef0123456789abcdef',
+  'pruebas-0123456789abcdef0123456789abcdef0123456789',
+]);
+
+/** @param {string} v */
+const secretoFirmaDebil = (v) => v !== '' && (SECRETOS_PUBLICOS.has(v) || new Set(v).size < 10);
+
 const Entorno = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
@@ -21,7 +31,10 @@ const Entorno = z.object({
   APP_BACKUPS_DIR: z.string().optional(),
   AUTH_SECRET_FILE: z.string().optional(),
   AUTH_RECOVERY_SECRET: z.string().default(''),
-  SECRETO_FIRMA: z.string().min(32, 'SECRETO_FIRMA must have at least 32 characters'),
+  // Optional: when empty the server generates one and keeps it in DATA_DIR/SECRETO_FIRMA_FILE.
+  SECRETO_FIRMA: z.string().trim().default('')
+    .refine((v) => v === '' || v.length >= 32, 'SECRETO_FIRMA must have at least 32 characters'),
+  SECRETO_FIRMA_FILE: z.string().optional(),
   CORS_ORIGENES: lista,
   TRUST_PROXY: lista,
   PASSWORD_MIN: z.coerce.number().int().min(8).max(72).default(8),
@@ -35,6 +48,9 @@ const Entorno = z.object({
 }).refine((e) => !(e.NODE_ENV === 'production' && e.INSTALL_TOKEN), {
   message: 'INSTALL_TOKEN is not allowed in production',
   path: ['INSTALL_TOKEN'],
+}).refine((e) => !(e.NODE_ENV === 'production' && secretoFirmaDebil(e.SECRETO_FIRMA)), {
+  message: 'SECRETO_FIRMA is a public example or low-entropy value; remove it to let the server generate one',
+  path: ['SECRETO_FIRMA'],
 });
 
 /**
@@ -52,7 +68,8 @@ const Entorno = z.object({
  *   archivoSecreto: string,
  *   archivoTokenInstalacion: string,
  *   secretoRecuperacionEntorno: string,
- *   secretoFirma: string,
+ *   secretoFirma: string | null,
+ *   archivoSecretoFirma: string,
  *   corsOrigenes: string[],
  *   trustProxy: string[],
  *   passwordMin: number,
@@ -93,7 +110,8 @@ export const cargarConfig = (env) => {
     archivoSecreto: ruta(e.AUTH_SECRET_FILE, '.env.auth'),
     archivoTokenInstalacion: path.join(datos, 'install-token'),
     secretoRecuperacionEntorno: e.AUTH_RECOVERY_SECRET.trim(),
-    secretoFirma: e.SECRETO_FIRMA,
+    secretoFirma: e.SECRETO_FIRMA === '' ? null : e.SECRETO_FIRMA,
+    archivoSecretoFirma: ruta(e.SECRETO_FIRMA_FILE, '.secreto-firma'),
     corsOrigenes: e.CORS_ORIGENES,
     trustProxy: e.TRUST_PROXY,
     passwordMin: e.PASSWORD_MIN,
