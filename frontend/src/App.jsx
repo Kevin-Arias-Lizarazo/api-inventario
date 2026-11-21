@@ -38,10 +38,28 @@ import Login from './pages/Login';
 import Instalacion from './pages/Instalacion';
 
 export default function App() {
-  const { cargando, usuario, instalacion } = useAuth();
+  const { cargando, usuario, instalacion, sinConexion, reintentar } = useAuth();
 
   if (cargando) {
-    return <div className="login-pantalla"><p>Cargando…</p></div>;
+    return <div className="login-pantalla"><p role="status" aria-live="polite">Cargando…</p></div>;
+  }
+
+  if (sinConexion) {
+    return (
+      <div className="login-pantalla">
+        <div className="login-tarjeta" role="alert">
+          <h1 className="login-titulo">Sin conexión con el servidor</h1>
+          <p className="texto-aviso">
+            No se pudo contactar la aplicación. Si el sistema está en este equipo, inícielo con el icono
+            {' '}<strong>Inventario - Iniciar</strong> (o desde Docker Desktop) y espere un minuto.
+            Si está en un servidor, verifique su conexión de red.
+          </p>
+          <button type="button" className="btn btn-primario" style={{ width: '100%' }} onClick={reintentar} autoFocus>
+            Reintentar
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (instalacion) {
