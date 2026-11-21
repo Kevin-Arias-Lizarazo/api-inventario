@@ -45,9 +45,21 @@ export const crearCasosInstalacion = (p) => {
     if (!pendiente()) throw invalido('La instalación ya fue completada');
   };
 
+  /**
+   * Header check run before the upload is read: the install must be pending and, when the client
+   * sends the token in X-Install-Token (the SPA always does), it must be the current one.
+   * Clients that only send the form field keep working (the token is then checked after the body).
+   * @param {string | null} tokenCabecera
+   */
+  const verificarAntesDelCuerpo = (tokenCabecera) => {
+    verificarPendiente();
+    if (tokenCabecera !== null && !p.token.valido(tokenCabecera)) throw prohibido('Token de instalación inválido');
+  };
+
   return {
     pendiente,
     verificarPendiente,
+    verificarAntesDelCuerpo,
 
     /**
      * @param {{

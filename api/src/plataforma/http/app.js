@@ -87,7 +87,7 @@ export const crearApp = ({ config, deps, sesiones, limites, logAccesos, rutas })
       origin: (/** @type {string | undefined} */ origen, /** @type {(e: Error | null, ok?: boolean) => void} */ cb) => cb(null, origen !== undefined && origenes.has(origen)),
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Authorization', 'Content-Type', 'X-XSRF-TOKEN'],
+      allowedHeaders: ['Authorization', 'Content-Type', 'X-XSRF-TOKEN', 'X-Install-Token'],
       maxAge: 600,
     }),
   );

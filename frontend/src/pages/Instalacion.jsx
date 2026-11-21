@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { enviarInstalacion } from '../instalacion-api';
 
 // Shortest password the server accepts by default (PASSWORD_MIN); the server re-validates.
 const CLAVE_MINIMA = 8;
@@ -48,17 +49,12 @@ export default function Instalacion() {
     }
     setCargando(true);
     try {
-      const fd = new FormData();
-      fd.append('tokenInstalacion', token.trim());
-      fd.append('rootPassword', rootPassword);
-      if (adminPassword) fd.append('adminPassword', adminPassword);
-      if (dbArchivo) fd.append('db', dbArchivo);
-      if (uploadsArchivo) fd.append('uploads', uploadsArchivo);
-      const res = await fetch('/api/instalacion/completar', { method: 'POST', body: fd });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const { ok, estado, datos: d } = await enviarInstalacion({
+        token, rootPassword, adminPassword, db: dbArchivo, uploads: uploadsArchivo,
+      });
+      if (!ok) {
         const mensaje = d.mensaje || 'No se pudo completar la instalación';
-        if (res.status === 403) {
+        if (estado === 403) {
           fallar('token', `${mensaje}. Copie el token más reciente: cambia cada vez que el servidor se reinicia.`);
         } else if (/contraseña de root/i.test(mensaje)) {
           fallar('clave', mensaje);

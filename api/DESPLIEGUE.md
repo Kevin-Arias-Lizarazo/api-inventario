@@ -70,8 +70,13 @@ server {
 - `POST /api/instalacion/completar` es público (lo protege el token de `/data/install-token`). Una vez
   instalado, responde `400 La instalación ya fue completada` **antes** de leer el cuerpo, así nadie
   puede subir 20 MB anónimos a `/tmp` (tmpfs en memoria con `docker-compose.prod.yml`).
-- En el perfil servidor, complete la instalación antes de abrir el proxy a internet: mientras esté
-  pendiente, el endpoint acepta subidas de quien tenga red hacia la API (sin el token no instala).
+- Mientras está pendiente, la pantalla de instalación envía el token también en la cabecera
+  `X-Install-Token`; la API la verifica **antes** de leer el cuerpo y responde `403 Token de instalación
+  inválido` sin recibir los archivos. Un cliente que solo manda el campo `tokenInstalacion` (contrato
+  original) sigue funcionando, pero su cuerpo se lee antes de validar el token.
+- En el perfil servidor, complete la instalación antes de abrir el proxy a internet: un cliente que omite
+  la cabecera todavía puede subir hasta 20 MB por petición mientras la instalación esté pendiente (sin el
+  token no instala). Exigir la cabecera cambiaría el contrato C3: decisión del dueño.
 
 ## Login bloqueado y auditoría
 

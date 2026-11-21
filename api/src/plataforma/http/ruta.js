@@ -58,12 +58,13 @@ import { MONTO_ENTERO, MONTO_MAXIMO_CENTAVOS, MONTO_DEMASIADO_GRANDE } from '#nu
  *   permiteLector?: boolean,
  *   csrf?: boolean,
  *   multipart?: { archivos: string[], maxBytes?: number },
- *   antesDelCuerpo?: () => void,
+ *   antesDelCuerpo?: (req: import('express').Request) => void,
  * }} DefinicionRuta
  * salida: Zod schema (response is built with parse, undeclared keys are dropped),
  * null for 204 No Content, or 'crudo' when the handler writes the response itself (PDF, SSE, files).
  * antesDelCuerpo: cheap check run after the policy and BEFORE the body is read; throw to reject
- * (e.g. a public upload endpoint that is closed), so nobody can push a large body for nothing.
+ * (e.g. a public upload endpoint that is closed, or a header credential that is wrong), so nobody
+ * can push a large body for nothing. It may read headers, never the body.
  */
 
 const LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -135,7 +136,7 @@ export const crearRegistroRutas = ({ csrf, registro }) => {
     }
     if (def.antesDelCuerpo) {
       try {
-        def.antesDelCuerpo();
+        def.antesDelCuerpo(req);
       } catch (err) {
         return next(err);
       }

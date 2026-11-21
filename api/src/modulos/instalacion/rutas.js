@@ -17,14 +17,16 @@ export const registrarRutasInstalacion = (ruta, casos) => {
     metodo: 'POST', path: '/api/instalacion/completar', acceso: 'publico', csrf: false,
     entrada: { body: CompletarEntrada }, salida: InstalacionSalida,
     multipart: { archivos: ['db', 'uploads'], maxBytes: 10 * 1024 * 1024 },
-    // Once installed the endpoint is closed: reject before reading up to 20 MB of anonymous upload.
-    antesDelCuerpo: () => casos.verificarPendiente(),
+    // Reject before reading up to 20 MB of anonymous upload: once installed the endpoint is closed,
+    // and while pending a wrong X-Install-Token is refused without touching the body.
+    antesDelCuerpo: (req) => casos.verificarAntesDelCuerpo(req.get('x-install-token') ?? null),
     handler: ({ body, archivos }, ctx) =>
       casos.completar(
         {
           rootPassword: body.rootPassword,
           adminPassword: body.adminPassword,
-          tokenInstalacion: body.tokenInstalacion ?? ctx.req.get('x-install-token') ?? null,
+          // The header, when present, was already checked before the body and wins over the field.
+          tokenInstalacion: ctx.req.get('x-install-token') ?? body.tokenInstalacion ?? null,
           db: archivos.db?.ruta ?? null,
           uploads: archivos.uploads?.ruta ?? null,
         },
