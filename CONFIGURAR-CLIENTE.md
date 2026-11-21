@@ -207,7 +207,8 @@ Qué pasa si:
 | Detener antes de apagar la máquina | Doble clic en **Inventario - Detener** (conserva los datos) |
 | Entrar al sistema | Navegador → http://localhost:8080 |
 | Hacer backup | En el sistema: **Administración → Mantenimiento** → Descargar backup (.db) y Descargar uploads (.zip) |
-| Restaurar | En Mantenimiento → Restaurar backup / Restaurar uploads |
+| Guardar el backup fuera del equipo | Copie los dos archivos descargados (`inventario-backup-AAAA-MM-DD_HHMM.db` y `inventario-uploads-….zip`) a una USB o a la nube. Si el disco del equipo falla, es la única copia. Contienen todos los datos: guárdelos con el mismo cuidado que las contraseñas |
+| Restaurar | En Mantenimiento → Restaurar backup / Restaurar uploads. La base se aplica **al reiniciar**: Detener + Iniciar (o *Restart* del contenedor en Docker Desktop). La base anterior queda como `antes-de-restaurar-….db` en la carpeta de backups del volumen |
 
 **IMPORTANTE:** no ejecute `docker compose down -v` (con `-v`) — borraría todos los datos.
 

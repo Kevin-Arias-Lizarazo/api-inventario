@@ -1849,3 +1849,30 @@ details.texto-aviso code {
 .campo input[aria-invalid='true'] {
   border-color: var(--rojo);
 }
+
+/* File inputs inside a label button: visually hidden but still reachable with Tab. */
+.oculto-accesible {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+label.btn {
+  position: relative;
+}
+
+label.btn:focus-within {
+  outline: 2px solid var(--azul, #2563eb);
+  outline-offset: 2px;
+}
+
+.btn-deshabilitado {
+  opacity: 0.6;
+  pointer-events: none;
+}
