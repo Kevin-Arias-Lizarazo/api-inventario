@@ -20,14 +20,49 @@ docker compose -f docker-compose.prod.yml up -d --build
 | --- | --- | --- | --- |
 | `SECRETO_FIRMA` | vacío (se genera) | ambos | Clave HMAC de CSRF y URL firmadas. Déjela vacía |
 | `SECRETO_FIRMA_FILE` | `.secreto-firma` (relativo a `DATA_DIR`) | ambos | Dónde se guarda la clave generada |
-| `TRUST_PROXY` | vacío | servidor | IP o red del proxy, nunca `true` |
-| `CORS_ORIGENES` | vacío | servidor | Orígenes exactos; vacío si la SPA sale de esta API |
+| `TRUST_PROXY` | vacío (no confía en ningún proxy) | servidor | IP, CIDR o `loopback` del proxy; se valida al arrancar |
+| `CORS_ORIGENES` | vacío | servidor | Orígenes exactos; se valida al arrancar; vacío si la SPA sale de esta API |
 
 Ejemplo de `api/.env` para el perfil servidor:
 
 ```dotenv
 TRUST_PROXY=10.0.0.5
 CORS_ORIGENES=
+```
+
+## Perfil servidor: proxy inverso
+
+- `TRUST_PROXY` acepta solo IP, rango CIDR (`172.18.0.0/16`) o `loopback`/`linklocal`/`uniquelocal`.
+  `true`, `*` o un número de saltos detienen el arranque: confiar en cualquiera deja falsificar la IP
+  con `X-Forwarded-For` y saltarse el bloqueo de login por IP.
+- Si el proxy corre en el mismo equipo y entra por el puerto publicado `127.0.0.1:8080`, el contenedor
+  lo ve con la IP de la puerta de enlace de la red Docker. Si llega `X-Forwarded-For` sin
+  `TRUST_PROXY`, la API escribe una vez el aviso `X-Forwarded-For received but TRUST_PROXY is empty`
+  con el campo `ipProxy`: esa es la IP que va en `TRUST_PROXY`. Sin ese ajuste todos los usuarios
+  comparten la IP del proxy y 30 claves fallidas bloquean el login de todos durante 15 minutos.
+- `CORS_ORIGENES` acepta solo orígenes exactos (`https://inventario.empresa.com`), sin `*`, ruta ni
+  barra final. Déjelo vacío si la SPA se sirve desde la misma API.
+- El proxy debe reenviar `Host` y `X-Forwarded-Proto`: la API compara el `Origin` de cada escritura
+  con `protocolo://host` y marca las cookies `Secure` solo si sabe que la petición llegó por HTTPS.
+- HSTS se configura en el proxy.
+
+Ejemplo nginx:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name inventario.empresa.com;
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  client_max_body_size 12m;
+  location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;           # SSE /api/cambios/suscripcion
+    proxy_read_timeout 1h;
+  }
+}
 ```
 
 ## Secretos en `/data`

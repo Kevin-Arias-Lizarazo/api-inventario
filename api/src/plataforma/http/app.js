@@ -30,6 +30,22 @@ export const crearApp = ({ config, deps, sesiones, limites, logAccesos, rutas })
   app.set('trust proxy', config.trustProxy.length > 0 ? config.trustProxy : false);
   app.set('etag', false);
 
+  // Behind a proxy without TRUST_PROXY every client shares the proxy IP, so the per-IP login block
+  // and rate limits would hit everybody. Keep the safe default, but warn the operator once.
+  if (config.trustProxy.length === 0) {
+    let avisado = false;
+    app.use((req, _res, next) => {
+      if (!avisado && req.get('x-forwarded-for') !== undefined) {
+        avisado = true;
+        deps.registro.warn(
+          { ipProxy: req.socket.remoteAddress ?? null },
+          'X-Forwarded-For received but TRUST_PROXY is empty: every client is seen as the proxy IP. Set TRUST_PROXY to the proxy IP',
+        );
+      }
+      next();
+    });
+  }
+
   app.use(
     pinoHttp({
       logger: /** @type {any} */ (deps.registro.nativo),

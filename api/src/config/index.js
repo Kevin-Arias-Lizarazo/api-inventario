@@ -1,12 +1,49 @@
 // @ts-check
 // Environment configuration validated with Zod at startup. The server does not start if invalid.
 import path from 'node:path';
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 const lista = z
   .string()
   .default('')
   .transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean));
+
+// proxy-addr keywords accepted by Express besides IPs and CIDR ranges.
+const PROXIES_NOMBRADOS = new Set(['loopback', 'linklocal', 'uniquelocal']);
+
+/** @param {string} v IP, CIDR range or proxy-addr keyword. Never "true", "*" or a hop count. */
+export const proxyValido = (v) => {
+  if (PROXIES_NOMBRADOS.has(v)) return true;
+  const [ip, prefijo, ...resto] = v.split('/');
+  const version = isIP(ip);
+  if (version === 0 || resto.length > 0) return false;
+  if (prefijo === undefined) return true;
+  if (!/^\d{1,3}$/.test(prefijo)) return false;
+  return Number(prefijo) <= (version === 4 ? 32 : 128);
+};
+
+/** @param {string} v Exact origin: scheme://host[:port], http(s) only, no path or trailing slash. */
+export const origenValido = (v) => {
+  try {
+    const u = new URL(v);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.origin === v;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Comma list where every item must pass `valido`; the message names the offending item.
+ * @param {(v: string) => boolean} valido
+ * @param {string} ayuda
+ */
+const listaValidada = (valido, ayuda) =>
+  lista.superRefine((items, ctx) => {
+    for (const item of items) {
+      if (!valido(item)) ctx.addIssue({ code: 'custom', message: `"${item.slice(0, 80)}" is not valid: ${ayuda}` });
+    }
+  });
 
 // Signing secrets committed to the repository (dev/test compose files). Anyone can read them,
 // so they would let an attacker forge CSRF tokens and signed file URLs in production.
@@ -35,8 +72,8 @@ const Entorno = z.object({
   SECRETO_FIRMA: z.string().trim().default('')
     .refine((v) => v === '' || v.length >= 32, 'SECRETO_FIRMA must have at least 32 characters'),
   SECRETO_FIRMA_FILE: z.string().optional(),
-  CORS_ORIGENES: lista,
-  TRUST_PROXY: lista,
+  CORS_ORIGENES: listaValidada(origenValido, 'use exact origins like https://inventario.empresa.com (no "*", path or trailing slash)'),
+  TRUST_PROXY: listaValidada(proxyValido, 'use the proxy IP or CIDR range (e.g. 10.0.0.5 or 172.18.0.0/16), or loopback; never "true", "*" or a hop count'),
   PASSWORD_MIN: z.coerce.number().int().min(8).max(72).default(8),
   LOG_NIVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   LOG_RETENCION_DIAS: z.coerce.number().int().min(1).max(3650).default(90),

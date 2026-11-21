@@ -9,6 +9,8 @@ import path from 'node:path';
 import { cargarConfig } from '../src/config/index.js';
 import { resolverSecretoFirma } from '../src/plataforma/seguridad/secreto-firma.js';
 import { crearAleatorioNode } from '../src/dependencias/cripto-node.js';
+import { z } from 'zod';
+import { iniciarAppPrueba } from './apoyo/app-prueba.js';
 
 const aleatorio = crearAleatorioNode();
 /** @type {any[]} */
@@ -79,4 +81,67 @@ test('signing secret: a corrupt file stops startup instead of silently rotating'
     await writeFile(archivo, 'abc\n');
     await assert.rejects(resolverSecretoFirma({ desdeEntorno: null, archivo, aleatorio, registro }), /corrupt/);
   });
+});
+
+// ---- Iteration 2: server profile (TRUST_PROXY and CORS_ORIGENES) ----
+
+test('config: TRUST_PROXY accepts only IPs, CIDR ranges and proxy-addr keywords', () => {
+  const ok = cargarConfig({ TRUST_PROXY: '10.0.0.5, 172.18.0.0/16,::1,loopback' });
+  assert.deepEqual(ok.trustProxy, ['10.0.0.5', '172.18.0.0/16', '::1', 'loopback']);
+  for (const malo of ['true', '*', '1', '10.0.0.0/33', 'proxy.local', '10.0.0.1/8/2']) {
+    assert.throws(() => cargarConfig({ TRUST_PROXY: malo }), /TRUST_PROXY/, malo);
+  }
+});
+
+test('config: CORS_ORIGENES accepts only exact http(s) origins', () => {
+  const ok = cargarConfig({ CORS_ORIGENES: 'https://inventario.empresa.com,http://127.0.0.1:5173' });
+  assert.deepEqual(ok.corsOrigenes, ['https://inventario.empresa.com', 'http://127.0.0.1:5173']);
+  for (const malo of ['*', 'null', 'https://x.com/', 'https://x.com/app', 'ftp://x.com', 'x.com']) {
+    assert.throws(() => cargarConfig({ CORS_ORIGENES: malo }), /CORS_ORIGENES/, malo);
+  }
+});
+
+test('config: on-premise default trusts no proxy and allows no cross origin', () => {
+  const c = cargarConfig({});
+  assert.deepEqual(c.trustProxy, []);
+  assert.deepEqual(c.corsOrigenes, []);
+});
+
+/** @param {import('../src/plataforma/http/ruta.js').Ruta} ruta */
+const rutaIp = (ruta) => ruta({
+  metodo: 'GET', path: '/api/prueba/ip', acceso: 'publico', entrada: {},
+  salida: z.object({ ip: z.string() }), handler: (_d, ctx) => ({ ip: ctx.ip }),
+});
+
+/** @param {string} url @param {Record<string, string>} [cabeceras] @returns {Promise<string>} */
+const ipVista = async (url, cabeceras = {}) => {
+  const r = await fetch(`${url}/api/prueba/ip`, { headers: cabeceras });
+  return /** @type {{ ip: string }} */ (await r.json()).ip;
+};
+
+test('http: without TRUST_PROXY a forwarded header is ignored and the operator is warned once', async () => {
+  const app = await iniciarAppPrueba({ registrar: rutaIp });
+  try {
+    assert.match(await ipVista(app.url, { 'X-Forwarded-For': '203.0.113.9' }), /127\.0\.0\.1/);
+    await ipVista(app.url, { 'X-Forwarded-For': '203.0.113.10' });
+    const avisos = app.avisos.filter((a) => /TRUST_PROXY/.test(a.mensaje ?? ''));
+    assert.equal(avisos.length, 1);
+    assert.ok(!JSON.stringify(avisos).includes('203.0.113'), 'client addresses are not logged');
+  } finally {
+    await app.cerrar();
+  }
+});
+
+test('http: with TRUST_PROXY the real client IP comes from the trusted proxy only', async () => {
+  const confiable = await iniciarAppPrueba({ env: { TRUST_PROXY: 'loopback' }, registrar: rutaIp });
+  const ajeno = await iniciarAppPrueba({ env: { TRUST_PROXY: '10.0.0.5' }, registrar: rutaIp });
+  try {
+    assert.equal(await ipVista(confiable.url, { 'X-Forwarded-For': '203.0.113.9' }), '203.0.113.9');
+    assert.equal(confiable.avisos.length, 0);
+    // A client that is not the configured proxy cannot spoof its address.
+    assert.match(await ipVista(ajeno.url, { 'X-Forwarded-For': '203.0.113.9' }), /127\.0\.0\.1/);
+  } finally {
+    await confiable.cerrar();
+    await ajeno.cerrar();
+  }
 });
