@@ -41,8 +41,13 @@ export const crearCasosInstalacion = (p) => {
   const pendiente = () => p.usuarios.usuarioRaizId() == null;
   let enCurso = false;
 
+  const verificarPendiente = () => {
+    if (!pendiente()) throw invalido('La instalación ya fue completada');
+  };
+
   return {
     pendiente,
+    verificarPendiente,
 
     /**
      * @param {{
@@ -55,7 +60,7 @@ export const crearCasosInstalacion = (p) => {
      * @param {import('../../nucleo/puertos.js').ContextoAuditoria} ctx
      */
     async completar(cmd, ctx) {
-      if (!pendiente()) throw invalido('La instalación ya fue completada');
+      verificarPendiente();
       if (!p.token.valido(cmd.tokenInstalacion)) throw prohibido('Token de instalación inválido');
       if (enCurso) throw invalido('La instalación ya está en curso');
       enCurso = true;

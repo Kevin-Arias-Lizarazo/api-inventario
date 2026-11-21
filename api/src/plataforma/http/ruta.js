@@ -58,9 +58,12 @@ import { MONTO_ENTERO, MONTO_MAXIMO_CENTAVOS, MONTO_DEMASIADO_GRANDE } from '#nu
  *   permiteLector?: boolean,
  *   csrf?: boolean,
  *   multipart?: { archivos: string[], maxBytes?: number },
+ *   antesDelCuerpo?: () => void,
  * }} DefinicionRuta
  * salida: Zod schema (response is built with parse, undeclared keys are dropped),
  * null for 204 No Content, or 'crudo' when the handler writes the response itself (PDF, SSE, files).
+ * antesDelCuerpo: cheap check run after the policy and BEFORE the body is read; throw to reject
+ * (e.g. a public upload endpoint that is closed), so nobody can push a large body for nothing.
  */
 
 const LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -129,6 +132,13 @@ export const crearRegistroRutas = ({ csrf, registro }) => {
       const cabecera = req.get(CABECERA_CSRF);
       const cookie = req.cookies?.[COOKIE_CSRF];
       if (!csrf.valido(cabecera, cookie)) return next(ACCESO_DENEGADO());
+    }
+    if (def.antesDelCuerpo) {
+      try {
+        def.antesDelCuerpo();
+      } catch (err) {
+        return next(err);
+      }
     }
     next();
   };

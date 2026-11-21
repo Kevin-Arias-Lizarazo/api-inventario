@@ -65,6 +65,14 @@ server {
 }
 ```
 
+## Instalación
+
+- `POST /api/instalacion/completar` es público (lo protege el token de `/data/install-token`). Una vez
+  instalado, responde `400 La instalación ya fue completada` **antes** de leer el cuerpo, así nadie
+  puede subir 20 MB anónimos a `/tmp` (tmpfs en memoria con `docker-compose.prod.yml`).
+- En el perfil servidor, complete la instalación antes de abrir el proxy a internet: mientras esté
+  pendiente, el endpoint acepta subidas de quien tenga red hacia la API (sin el token no instala).
+
 ## Login bloqueado y auditoría
 
 - Cada clave fallida queda en la auditoría (`auth.login_fallido`). Tras 30 fallos en 15 minutos la IP

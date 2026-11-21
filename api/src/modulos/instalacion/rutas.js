@@ -17,6 +17,8 @@ export const registrarRutasInstalacion = (ruta, casos) => {
     metodo: 'POST', path: '/api/instalacion/completar', acceso: 'publico', csrf: false,
     entrada: { body: CompletarEntrada }, salida: InstalacionSalida,
     multipart: { archivos: ['db', 'uploads'], maxBytes: 10 * 1024 * 1024 },
+    // Once installed the endpoint is closed: reject before reading up to 20 MB of anonymous upload.
+    antesDelCuerpo: () => casos.verificarPendiente(),
     handler: ({ body, archivos }, ctx) =>
       casos.completar(
         {

@@ -33,7 +33,9 @@ mueve stock de inventario), declara un puerto en su `casos-de-uso.js` y `main.js
 
 ## Reglas que ya resuelve la plataforma
 
-- `ruta({ metodo, path, acceso, entrada, salida, handler, estado?, permiteLector?, csrf?, multipart? })`
+- `ruta({ metodo, path, acceso, entrada, salida, handler, estado?, permiteLector?, csrf?, multipart?, antesDelCuerpo? })`
+  - `antesDelCuerpo`: chequeo barato que corre tras la política y **antes** de leer el cuerpo; si lanza,
+    se responde sin procesar el multipart (p. ej. instalación ya completada).
   - `acceso`: `'publico' | 'autenticado' | { roles: [...] }`. Java: casi todo es `'autenticado'`;
     ADMIN para `/api/usuarios`, `/api/importar`, `/api/auditoria`, y POST/PUT/DELETE de
     `tipos-contrato`, `prestaciones`, `parametros-legales`, `matriz-prestaciones`; ADMIN o ROOT para `/api/backup`.
