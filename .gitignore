@@ -10,6 +10,8 @@ node_modules/
 frontend/dist/
 uploads/
 sesiones/
+# The API's session-database migrations are source code, not runtime data.
+!api/drizzle/sesiones/
 logs/
 .env.auth
 *.db

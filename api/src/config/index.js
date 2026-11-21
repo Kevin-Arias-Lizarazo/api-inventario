@@ -66,6 +66,19 @@ const Entorno = z.object({
  */
 
 /**
+ * Operator-facing fix for each variable (Spanish, like the install guide). Never includes values.
+ * @type {Record<string, string>}
+ */
+const AYUDA = {
+  SECRETO_FIRMA: 'falta o tiene menos de 32 caracteres. En Windows ejecute scripts\\Instalar-Api.ps1 (lo genera en api\\.env); en Linux: openssl rand -hex 32',
+  INSTALL_TOKEN: 'solo para pruebas automatizadas: bórrela de api/.env en producción',
+  PORT: 'debe ser un número entre 1 y 65535',
+  PASSWORD_MIN: 'debe ser un número entre 8 y 72',
+  NODE_ENV: 'use development, test o production',
+  LOG_NIVEL: 'use fatal, error, warn, info, debug, trace o silent',
+};
+
+/**
  * @param {NodeJS.ProcessEnv} env
  * @returns {Config}
  */
@@ -73,7 +86,11 @@ export const cargarConfig = (env) => {
   const r = Entorno.safeParse(env);
   if (!r.success) {
     const detalle = r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-    throw new Error(`Invalid configuration: ${detalle}`);
+    const variables = [...new Set(r.error.issues.map((i) => String(i.path[0] ?? '')))].filter(Boolean);
+    const ayuda = variables
+      .map((v) => `  - ${v}: ${AYUDA[v] ?? 'valor inválido; compare con api/example.txt'}`)
+      .join('\n');
+    throw new Error(`Invalid configuration: ${detalle}\nRevise api/.env (plantilla: api/example.txt):\n${ayuda}`);
   }
   const e = r.data;
   const datos = path.resolve(e.DATA_DIR);

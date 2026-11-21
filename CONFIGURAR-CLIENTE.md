@@ -224,7 +224,7 @@ Qué pasa si:
 | La página no abre | Verifique que el paso "Verificar que funciona" respondió `200`; si no, mire los logs: `docker compose -f docker-compose.prod.yml logs inventario` |
 | Se olvidó la contraseña de admin | Use el secreto de recuperación guardado en la instalación (Administración → Mantenimiento o la pantalla de login) |
 | "Token de instalación inválido" | El servidor se reinició y generó otro token. Vuelva a leerlo (Paso C2) y péguelo de nuevo |
-| La API nueva no arranca | Mire el registro: `docker compose -f api\docker-compose.prod.yml logs api`. Si dice `Invalid configuration`, corrija la variable que nombra en `api\.env` |
+| La API nueva no arranca | Mire el registro: `docker compose -f api\docker-compose.prod.yml logs api`. Si dice `Invalid configuration`, corrija la variable que nombra en `api\.env` (debajo aparece qué hacer con cada una). La primera línea del error siempre empieza con "El servidor no arrancó:" y dice la causa: configuración, migraciones faltantes (copia incompleta de la carpeta `api`), permisos de `/data`, disco lleno o puerto en uso |
 | El lector no escanea | Verifique que el cursor esté en el campo de captura y que el lector esté configurado como teclado USB |
 
 ---

@@ -162,3 +162,47 @@ test('diagnostics route: GET /api/sistema/estado is restricted to ADMIN and ROOT
   assert.equal(defs[0].path, '/api/sistema/estado');
   assert.deepEqual(defs[0].acceso, { roles: ['ADMIN', 'ROOT'] });
 });
+
+// ---- Startup: migrations shipped with the code and actionable startup errors ----
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { cargarConfig } from '../src/config/index.js';
+import { explicarErrorArranque } from '../src/plataforma/arranque.js';
+
+const RAIZ_API = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+test('startup: both migration folders exist in the source tree (a fresh copy can start)', () => {
+  for (const carpeta of ['principal', 'sesiones']) {
+    const sql = readdirSync(path.join(RAIZ_API, 'drizzle', carpeta)).filter((n) => n.endsWith('.sql'));
+    assert.ok(sql.length > 0, `drizzle/${carpeta} has no .sql migrations`);
+  }
+});
+
+test('config errors name the variable, say how to fix it in Spanish and never echo the value', () => {
+  const secretoCorto = 'valor-secreto-corto';
+  assert.throws(() => cargarConfig({ SECRETO_FIRMA: secretoCorto, PORT: 'abc' }), (/** @type {Error} */ e) => {
+    assert.match(e.message, /^Invalid configuration: /);
+    assert.match(e.message, /Revise api\/\.env \(plantilla: api\/example\.txt\)/);
+    assert.match(e.message, /- SECRETO_FIRMA: falta o tiene menos de 32 caracteres.*Instalar-Api\.ps1/);
+    assert.match(e.message, /- PORT: debe ser un número entre 1 y 65535/);
+    assert.ok(!e.message.includes(secretoCorto), 'secret value leaked into the error');
+    return true;
+  });
+  assert.throws(() => cargarConfig({}), /- SECRETO_FIRMA: falta/);
+  assert.throws(
+    () => cargarConfig({ SECRETO_FIRMA: 'x'.repeat(40), NODE_ENV: 'production', INSTALL_TOKEN: 'y'.repeat(20) }),
+    /- INSTALL_TOKEN: solo para pruebas/,
+  );
+  // A valid configuration still loads.
+  assert.equal(cargarConfig({ SECRETO_FIRMA: 'x'.repeat(40) }).puerto, 8080);
+});
+
+test('startup failures get one actionable Spanish line', () => {
+  const conCodigo = (/** @type {string} */ code, /** @type {string} */ ruta) => Object.assign(new Error(code), { code, path: ruta });
+  assert.match(explicarErrorArranque(new Error('Invalid configuration: x')), /configuración es inválida/);
+  assert.match(explicarErrorArranque(conCodigo('ENOENT', '/app/drizzle/sesiones')), /faltan los archivos de migración \(\/app\/drizzle\/sesiones\)/);
+  assert.match(explicarErrorArranque(conCodigo('EACCES', '/data/inventario.db')), /no tiene permiso para usar \/data\/inventario\.db/);
+  assert.match(explicarErrorArranque(conCodigo('ENOSPC', '/data')), /disco está lleno/);
+  assert.match(explicarErrorArranque(conCodigo('EADDRINUSE', '')), /puerto ya está en uso/);
+  assert.match(explicarErrorArranque('raro'), /error inesperado/);
+});
