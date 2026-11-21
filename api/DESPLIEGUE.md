@@ -65,6 +65,14 @@ server {
 }
 ```
 
+## Login bloqueado y auditoría
+
+- Cada clave fallida queda en la auditoría (`auth.login_fallido`). Tras 30 fallos en 15 minutos la IP
+  queda bloqueada; mientras dure el bloqueo, los rechazos se auditan **una vez por IP y ventana** con
+  motivo `Demasiados intentos`, no uno por petición: la auditoría es permanente y un cliente anónimo
+  no debe poder hacerla crecer sin límite. El detalle de cada petición sigue en el log de accesos
+  JSONL (`/data/logs`, retención `LOG_RETENCION_DIAS`).
+
 ## Secretos en `/data`
 
 | Archivo | Qué es | Origen |

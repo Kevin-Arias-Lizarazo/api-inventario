@@ -37,6 +37,7 @@ import {
  *   intentos: {
  *     permitido: (username: string, ip: string) => boolean,
  *     registrarFallo: (username: string, ip: string) => void,
+ *     primerRechazo: (ip: string) => boolean,
  *     limpiar: (username: string) => void,
  *     recuperacionPermitida: (ip: string) => boolean,
  *     registrarFalloRecuperacion: (ip: string) => void,
@@ -106,7 +107,10 @@ export const crearCasosAuth = (p) => {
       const password = cmd.password ?? '';
       if (nombre === '' || password.trim() === '') throw invalido(CREDENCIALES_INVALIDAS);
       if (!p.intentos.permitido(nombre, sol.ip)) {
-        evento(sol.auditoria, 'auth.login_fallido', { username: nombre, motivo: 'Demasiados intentos', resultado: 'FALLIDO' });
+        // Audited once per IP and window: the trail is permanent, so it must not grow per request.
+        if (p.intentos.primerRechazo(sol.ip)) {
+          evento(sol.auditoria, 'auth.login_fallido', { username: nombre, motivo: 'Demasiados intentos', resultado: 'FALLIDO' });
+        }
         throw invalido(DEMASIADOS_INTENTOS);
       }
       const u = p.usuarios.porUsername(nombre);

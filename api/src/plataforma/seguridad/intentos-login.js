@@ -3,7 +3,9 @@
 // - per user: progressive delay 1s, 2s, 4s... up to 30s after the 3rd failure (no hard lockout,
 //   so nobody can lock the admin out from outside);
 // - per IP: temporary block after too many failures;
-// - per IP for the root-secret recovery endpoint: 5 attempts per hour.
+// - per IP for the root-secret recovery endpoint: 5 attempts per hour;
+// - rejected requests while blocked are audited once per IP and window, not once per request,
+//   so an anonymous client cannot grow the permanent audit trail without bound.
 import { and, eq, gt, lt, count, max } from 'drizzle-orm';
 import { intentosLogin } from '../db/esquema/index.js';
 
@@ -15,7 +17,7 @@ const MAX_FALLOS_IP = 30;
 const VENTANA_RECUPERACION_MS = 60 * 60 * 1000;
 const MAX_RECUPERACION = 5;
 
-/** @typedef {'usuario' | 'ip' | 'recuperacion'} TipoIntento */
+/** @typedef {'usuario' | 'ip' | 'recuperacion' | 'rechazo'} TipoIntento */
 
 /**
  * @param {{ bd: import('../db/conexion.js').Bd, reloj: import('#dependencias/contratos.js').Reloj }} deps
@@ -50,6 +52,16 @@ export const crearIntentosLogin = ({ bd, reloj }) => {
         { tipo: 'usuario', clave: username, fecha },
         { tipo: 'ip', clave: ip, fecha },
       ]).run();
+    },
+
+    /**
+     * True only for the first rejected login of this IP within the IP window (and records it).
+     * @param {string} ip
+     */
+    primerRechazo(ip) {
+      if (contar('rechazo', ip, VENTANA_IP_MS).n > 0) return false;
+      bd.insert(intentosLogin).values({ tipo: 'rechazo', clave: ip, fecha: reloj.ahoraIso() }).run();
+      return true;
     },
 
     /** @param {string} username */
