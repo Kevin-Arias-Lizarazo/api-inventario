@@ -128,8 +128,8 @@ const iniciar = async () => {
   const auditor = { registrar: bitacora.registrar };
   if (aplicadas.length) transaccion(() => bitacora.registrar(CONTEXTO_SISTEMA, { accion: 'sistema.migracion', motivo: aplicadas.join(', ') }));
 
-  const cambios = crearCambios({ registro: log });
   const sesiones = crearSesiones({ bdSesiones: bases.bdSesiones, resumen: deps.resumen, aleatorio: deps.aleatorio, reloj: deps.reloj });
+  const cambios = crearCambios({ registro: log, sesionVigente: (id) => sesiones.vigentePorId(id) });
   if (restauracion) {
     // Recorded in the restored database; every session is revoked after a successful swap.
     transaccion(() => bitacora.registrar(CONTEXTO_SISTEMA, {

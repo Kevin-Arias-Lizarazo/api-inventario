@@ -108,6 +108,12 @@ export const crearSesiones = ({ bdSesiones: bd, resumen, aleatorio, reloj }) => 
 
     vigente,
 
+    /** @param {number} id @returns {boolean} the session exists and is neither blocked nor expired */
+    vigentePorId(id) {
+      const f = bd.select().from(sesiones).where(eq(sesiones.id, id)).get();
+      return !!f && vigente(aSesion(f));
+    },
+
     /**
      * Rotates access, refresh and sse tokens of a session.
      * @param {Sesion} s

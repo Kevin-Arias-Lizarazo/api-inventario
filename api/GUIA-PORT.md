@@ -51,7 +51,9 @@ mueve stock de inventario), declara un puerto en su `casos-de-uso.js` y `main.js
 - Auditoría: dentro de la transacción, `auditor.registrar(ctx, { accion: 'recurso.accion', entidad: { tipo, id }, antes, despues, motivo })`.
   Acciones en minúsculas: `facturas.crear`, `facturas.editar`, `facturas.anular`, `movimientos-herramientas.crear`…
 - SSE: `notificador.publicar('<recurso>')` **después** de la transacción, con los mismos nombres de
-  `CambiosNotificador.RECURSO_*` del Java.
+  `CambiosNotificador.RECURSO_*` del Java. Cada stream queda ligado a su sesión: antes de cada evento
+  y en cada latido (25 s) se comprueba `sesiones.vigentePorId`, y si la sesión se cerró, bloqueó o
+  venció, el stream se termina (el `EventSource` reintenta y recibe 401).
 - Archivos (C1): guardar `fotoUrl`/`firmaUrl` normalizadas con `firmador.normalizar(url)` y devolverlas
   con `firmador.firmar(url)` (puerto `FirmadorUrls` de `src/nucleo/puertos.js`; en `main.js` es `urls`).
 - Anulación (C4): facturas, pagos, compras, devoluciones, órdenes de compra, ajustes, movimientos,
