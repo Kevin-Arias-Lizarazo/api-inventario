@@ -68,7 +68,8 @@ test('expired access token is renewed silently and the request is retried', asyn
   assert.deepEqual(await get('/api/proveedores'), { ok: true });
   assert.equal(llamadas[1].url, '/api/auth/renovar');
   assert.equal(llamadas[2].opciones.headers.Authorization, 'Bearer nuevo');
-  assert.equal(eventos.length, 0);
+  // No logout; the live-update stream is told the session was renewed (fresh sse_token).
+  assert.deepEqual(eventos.map((e) => e.type), ['auth:renovada']);
 });
 
 test('refresh refused: emits auth:cerrada (motivo expirada) and throws the expired-session message', async () => {

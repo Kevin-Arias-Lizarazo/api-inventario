@@ -84,6 +84,8 @@ async function renovarSesion() {
     if (!res.ok) throw await errorDeRespuesta(res);
     const d = await res.json();
     setAccessToken(d.accessToken);
+    // The renewal also rotated the sse_token cookie: the live-update stream may reconnect now.
+    window.dispatchEvent(new CustomEvent('auth:renovada'));
     return d.accessToken;
   })().finally(() => {
     renovando = null;
