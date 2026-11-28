@@ -244,6 +244,7 @@ const iniciar = async () => {
       dirMigraciones: DIR_MIGRACIONES,
       dirUploads: config.dirUploads,
       dirTemporal: config.dirTemporal,
+      dirUploadsBackups: config.dirUploadsBackups,
       zip: deps.zip,
       escritorZip: deps.escritorZip,
       resumen: deps.resumen,

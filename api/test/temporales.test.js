@@ -1,7 +1,9 @@
 // @ts-check
-// C18: DATA_DIR/tmp is the temp folder (multer uploads and the uploads ZIP), on disk instead of the
+// C18: DATA_DIR/tmp is the temp folder (multer uploads and staging), on disk instead of the
 // /tmp tmpfs (RAM). It is private (0700), emptied at every start, and config keeps every
-// persistent path out of it. (multer's use of it is covered in instalacion-subida.test.js.)
+// persistent path out of it, including APP_UPLOADS_BACKUPS_DIR. (multer's use of it is covered
+// in instalacion-subida.test.js; the uploads ZIP now lives in uploads-backups, see
+// respaldo-uploads.test.js.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -74,13 +76,14 @@ test('config: no persistent path may live inside DATA_DIR/tmp (it is emptied at 
   assert.equal(c.dirBackups, path.join(path.resolve(DATOS), 'tmp-respaldos'));
 });
 
-test('the uploads ZIP export is built inside the configured temp folder', () => {
+test('the temporary path helper keeps building inside the configured temp folder', () => {
   const repo = crearRepositorioRespaldo(/** @type {any} */ ({
     sqlite: null,
     rutaBd: '/datos/inventario.db',
     dirBackups: '/datos/backups',
     dirUploads: '/datos/uploads',
     dirTemporal: '/datos/tmp',
+    dirUploadsBackups: '/datos/uploads-backups',
     zip: null,
     escritorZip: null,
     resumen: { sha256Archivo: async () => '' },

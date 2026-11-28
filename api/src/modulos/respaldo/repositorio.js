@@ -1,8 +1,10 @@
 // @ts-check
 // File-system/SQLite adapter for backups: hot copy, pending restore, uploads ZIP in/out.
 // A restore is inspected against the live schema and the migrations in dirMigraciones (C03).
-// The uploads ZIP is built in dirTemporal (C18: DATA_DIR/tmp on disk, not the /tmp tmpfs).
+// Uploads backups are kept in dirUploadsBackups (persistent, unlike dirTemporal) and carry
+// personal data, so they are created with mode 0600.
 import path from 'node:path';
+import { mkdir, chmod } from 'node:fs/promises';
 import {
   crearRespaldoBd, listarArchivosPlanos, tamanoArchivo, borrarArchivo,
 } from '#plataforma/db/respaldo.js';
@@ -18,6 +20,7 @@ const LIMITES_ZIP = Object.freeze({ maxEntradas: 20_000, maxBytes: 2 * 1024 * 10
  *   dirMigraciones: string,
  *   dirUploads: string,
  *   dirTemporal: string,
+ *   dirUploadsBackups: string,
  *   zip: import('#dependencias/contratos.js').LectorZip,
  *   escritorZip: import('#dependencias/contratos.js').EscritorZip,
  *   resumen: import('#dependencias/contratos.js').Resumen,
@@ -25,17 +28,26 @@ const LIMITES_ZIP = Object.freeze({ maxEntradas: 20_000, maxBytes: 2 * 1024 * 10
  * }} p
  * @returns {import('./casos-de-uso.js').RepositorioRespaldo}
  */
-export const crearRepositorioRespaldo = ({ sqlite, rutaBd, dirBackups, dirMigraciones, dirUploads, dirTemporal, zip, escritorZip, resumen, aleatorio }) => {
+export const crearRepositorioRespaldo = ({ sqlite, rutaBd, dirBackups, dirMigraciones, dirUploads, dirTemporal, dirUploadsBackups, zip, escritorZip, resumen, aleatorio }) => {
   const bd = crearRespaldoBd({ sqlite, rutaBd, dirBackups, dirMigraciones, sha256: resumen.sha256 });
   return {
     copiarBd: (nombre) => bd.copiarEnCaliente(nombre),
     dejarPendiente: (rutaSubida, validar) => bd.dejarPendiente(rutaSubida, validar),
     listarUploads: () => listarArchivosPlanos(path.resolve(dirUploads)),
-    comprimir: (entradas, destino) => escritorZip.comprimir(entradas, destino),
+    // 0600: uploads backups contain personal data (the writer creates them with the umask mode).
+    comprimir: async (entradas, destino) => {
+      await escritorZip.comprimir(entradas, destino);
+      await chmod(destino, 0o600);
+    },
     extraerUploads: async (rutaZip, renombrar) => {
       await zip.extraer(rutaZip, path.resolve(dirUploads), LIMITES_ZIP, renombrar);
     },
     rutaTemporal: (sufijo) => path.join(path.resolve(dirTemporal), `inventario-${aleatorio.uuid()}${sufijo}`),
+    rutaBackupUploads: async (nombre) => {
+      const dir = path.resolve(dirUploadsBackups);
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      return path.join(dir, nombre);
+    },
     tamano: tamanoArchivo,
     borrar: borrarArchivo,
     sha256: resumen.sha256Archivo,

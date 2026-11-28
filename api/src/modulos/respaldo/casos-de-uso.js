@@ -20,6 +20,7 @@ import {
  *   comprimir: (entradas: { nombre: string, ruta: string }[], destino: string) => Promise<void>,
  *   extraerUploads: (rutaZip: string, renombrar: (nombre: string) => string | null) => Promise<void>,
  *   rutaTemporal: (sufijo: string) => string,
+ *   rutaBackupUploads: (nombre: string) => Promise<string>,
  *   tamano: (ruta: string) => Promise<number>,
  *   borrar: (ruta: string) => Promise<void>,
  *   sha256: (ruta: string) => Promise<string>,
@@ -75,13 +76,14 @@ export const crearCasosRespaldo = ({ repo, ahoraLocal, transaccion, auditor }) =
     },
 
     /**
-     * POST /api/backup/exportar-uploads: ZIP of the regular files at the top of the uploads dir.
+     * POST /api/backup/exportar-uploads: ZIP of the regular files at the top of the uploads dir,
+     * kept in dirUploadsBackups (persistent, mode 0600) and streamed back.
      * @param {ContextoAuditoria} ctx
      * @returns {Promise<Descarga>}
      */
     async exportarUploads(ctx) {
       const nombreDescarga = nombreZipUploads(marcaArchivo(ahoraLocal()));
-      const destino = repo.rutaTemporal('.zip');
+      const destino = await repo.rutaBackupUploads(nombreDescarga);
       try {
         await repo.comprimir(await repo.listarUploads(), destino);
       } catch (e) {
@@ -90,7 +92,7 @@ export const crearCasosRespaldo = ({ repo, ahoraLocal, transaccion, auditor }) =
       }
       const [sha256, bytes] = await Promise.all([repo.sha256(destino), repo.tamano(destino)]);
       auditar(ctx, 'backup.exportar-uploads', { archivo: nombreDescarga, sha256, bytes });
-      return { ruta: destino, nombreDescarga, borrar: true };
+      return { ruta: destino, nombreDescarga, borrar: false };
     },
 
     /**
