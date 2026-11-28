@@ -108,3 +108,19 @@ test('login: the per-user delay still rejects and the correct password works aft
   const r = await p.casos.login({ username: 'admin', password: 'correcta' }, /** @type {any} */ (p.sol('192.0.2.50')));
   assert.equal(r.usuario.username, 'admin');
 });
+
+test('S4 × D15: a burst of concurrent blocked logins from one IP is still audited once', async () => {
+  const p = preparar();
+  // Fill the IP window with genuine failures (each audited), then block it.
+  for (let i = 0; i < 30; i++) await assert.rejects(intentar(p, `pre${i}`, '203.0.113.20'), /Credenciales inválidas/);
+  assert.equal(p.fallidos(), 30);
+
+  // The D15 queue serializes per username, so 200 different usernames from the same blocked IP
+  // run concurrently. The blocked path must still be audited once for the whole IP/window,
+  // never once per request (C06: the audit guard runs synchronously, before any await).
+  await Promise.allSettled(
+    Array.from({ length: 200 }, (_, i) => intentar(p, `c${i}`, '203.0.113.20')),
+  );
+  assert.equal(p.fallidos(), 31, '200 concurrent blocked requests add a single audit event');
+  assert.equal(p.bitacora.verificar().valida, true);
+});

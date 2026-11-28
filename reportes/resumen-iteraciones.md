@@ -34,6 +34,26 @@ de `iter/seguridad` + `iter/usabilidad` + las 5 de integración). Detalle de cad
 | Frontend `npm run build` | verificar al cierre (no ejecutado en la reconciliación) |
 | Frontend `npm test` | verificar al cierre (no ejecutado en la reconciliación) |
 
+## Cierre técnico de la integración (TAREA 7, `integracion-v2` @ `61bcdd8`)
+
+Pruebas cruzadas agregadas (4): `S4 × D15` (ráfaga concurrente de logins bloqueados → 1 evento), `C16 × S3`
+(commit llega al stream una vez por recurso; rollback no publica), backup cross-branch con `0010`
+(versión + 7 índices `lower(nombre)` consistentes), y upgrade de `sesiones.db` desde la base Java
+(sin `esquema_version`). S2/I2/I3/U4 ya tenían cobertura: no se duplicó.
+
+| Comprobación | Resultado (corrida real) |
+| --- | --- |
+| API `node --test "test/*.test.js"` | 250/250 PASS |
+| API `tsc --noEmit -p jsconfig.json` | 0 errores |
+| API `eslint .` | 0 problemas |
+| Frontend `npm run lint` (oxlint) | 0 problemas |
+| Frontend `npm run build` | OK (vite 8.2.4, 101 módulos) |
+| Frontend `npm test` | 19/19 PASS |
+| Docker `docker compose config --quiet` (dev/test/prod) | 3/3 OK (solo validación de sintaxis) |
+
+**Docker vivo queda pendiente**: por la regla del dueño no se levantó ningún contenedor; la prueba
+viva del despliegue (`up`, `build`, `run`, `statfs` bajo `--permission`) sigue sin ejecutarse.
+
 ## Pendientes que requieren decisión del dueño
 1. **Exigir `X-Install-Token` a todo cliente** de `POST /api/instalacion/completar`: hoy la SPA lo manda y se valida antes del cuerpo, pero un cliente que solo envía el campo del formulario (contrato C3 original) aún puede subir hasta 20 MB anónimos mientras la instalación está pendiente. Exigirlo cambia el contrato.
 2. **Restaurar respaldo con confirmación de la contraseña del admin** (diseño §Backup, S4): cambia contrato y frontend.

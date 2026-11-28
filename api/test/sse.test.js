@@ -3,7 +3,9 @@
 // restore or expiry close it, so a revoked user stops receiving change notifications.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
 import { crearCambios, registrarRutasCambios } from '../src/plataforma/cambios/sse.js';
+import { crearTransaccion } from '../src/plataforma/db/transaccion.js';
 import { iniciarAppPrueba } from './apoyo/app-prueba.js';
 
 /** @type {import('../src/dependencias/contratos.js').Registro} */
@@ -108,6 +110,41 @@ test('sse: the heartbeat closes a revoked stream even when nothing is published'
     p.vigentes.delete(1);
     assert.ok(await esperar(() => a.estado.cerrado));
   } finally {
+    await p.cerrar();
+  }
+});
+
+test('C16 × S3: a committed transaction reaches the stream once per resource; a rollback never does', async () => {
+  const p = await preparar();
+  const sqlite = new Database(':memory:');
+  try {
+    const a = await abrir(p.app.url, 't1');
+    assert.equal(a.status, 200);
+    assert.ok(await esperar(() => a.estado.texto.includes('conexion')));
+
+    // The transactional notifier (C16) feeds the real SSE channel (S3): modules never publish
+    // directly, so the stream must only see what an outermost commit actually produced.
+    const { transaccion, notificador } = crearTransaccion({ sqlite, publicar: p.cambios.publicar });
+
+    // A rolled-back operation never tells clients about changes that did not happen.
+    assert.throws(() => transaccion(() => {
+      notificador.publicar('materiales');
+      throw new Error('falla');
+    }), /falla/);
+    await esperar(() => false, 200);
+    assert.ok(!a.estado.texto.includes('materiales'), 'a rolled-back transaction publishes nothing');
+
+    // After the outermost commit each resource is published exactly once, not once per call.
+    transaccion(() => {
+      notificador.publicar('compras');
+      notificador.publicar('materiales');
+      notificador.publicar('compras');
+    });
+    assert.ok(await esperar(() => a.estado.texto.includes('compras') && a.estado.texto.includes('materiales')));
+    assert.equal((a.estado.texto.match(/compras/g) ?? []).length, 1, 'compras published once');
+    assert.equal((a.estado.texto.match(/materiales/g) ?? []).length, 1, 'materiales published once');
+  } finally {
+    sqlite.close();
     await p.cerrar();
   }
 });

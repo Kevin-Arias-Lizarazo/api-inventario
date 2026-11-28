@@ -97,6 +97,25 @@ test('C03: a genuine backup is left pending', async () => {
   });
 });
 
+test('cross-branch: a backup from this tree (with 0010) restores here and carries the 0010 version and indexes', async () => {
+  await escenario(async ({ staging, restaurar }) => {
+    await restaurar();
+    assert.ok(existsSync(staging));
+    const bd = new Database(staging, { readonly: true });
+    try {
+      assert.equal(bd.prepare("SELECT COUNT(*) FROM esquema_version WHERE version = '0010_indices_nombre'").pluck().get(), 1);
+      for (const tabla of ['herramientas', 'materiales', 'consumibles', 'epp', 'empleados', 'proyectos', 'categorias_gasto']) {
+        assert.ok(
+          bd.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get(`${tabla}_nombre_lower_idx`),
+          `${tabla}_nombre_lower_idx is present in the restored backup`,
+        );
+      }
+    } finally {
+      bd.close();
+    }
+  });
+});
+
 test('C03: a backup from an older schema version (fewer objects and versions) is accepted', async () => {
   await escenario(async ({ dir, staging, restaurar }) => {
     const viejas = path.join(dir, 'migraciones-viejas');
