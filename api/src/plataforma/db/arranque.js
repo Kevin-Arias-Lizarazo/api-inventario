@@ -121,6 +121,17 @@ export const prepararBaseDeDatos = async (o) => {
     cerrarSinFallar(bases);
     const copiaAnterior = swap?.copiaAnterior;
     if (!swap || !copiaAnterior) throw err;
+    if (swap.copiaAnteriorValida === false) {
+      o.registro.error(
+        { error: mensajeDe(err), copiaAnterior },
+        'La base de datos restaurada no se pudo preparar y la base anterior estaba dañada; no se puede volver atrás automáticamente',
+      );
+      throw new ErrorArranque(
+        'La base de datos restaurada no se pudo preparar y la base anterior estaba dañada, así que no se puede volver atrás automáticamente. '
+          + 'La base restaurada y la copia de la base dañada se conservan; intervenga a mano y vuelva a iniciar el servicio.',
+        err,
+      );
+    }
     o.registro.error(
       { error: mensajeDe(err), copiaAnterior },
       'La base de datos restaurada no se pudo preparar; se vuelve a la base de datos anterior a la restauración',
@@ -157,8 +168,10 @@ export const prepararBaseDeDatos = async (o) => {
 /**
  * Audit events of a startup restore, recorded by main.js on the database that stays:
  * backup.restaurar on the restored one, carrying the last seq/hash of the chain it replaced
- * (C04a; keys that do not end in "hash", so they are not redacted), or
- * backup.restauracion_fallida on the previous one after a rollback (C03).
+ * (C04a; keys that do not end in "hash", so they are not redacted),
+ * backup.restauracion_fallida on the previous one after a rollback (C03), or
+ * backup.restauracion_rechazada on the current one when the staging failed the C03 inspection
+ * and was renamed (kept as restaurar-pendiente.rechazado-*.db).
  * @param {import('./respaldo.js').ResultadoRestauracion | null} restauracion
  * @param {Reversion | null} reversion
  * @returns {{ accion: string, entidad: { tipo: string, id: null }, despues: Record<string, unknown>, motivo: string | null, resultado: string }[]}
@@ -173,6 +186,15 @@ export const eventosRestauracion = (restauracion, reversion) => {
       despues: { sha256: reversion.sha256, copiaAnterior: reversion.copiaAnterior, estado: 'revertida', error: reversion.error },
       motivo: 'La base restaurada no se pudo migrar al arrancar; se volvió a la base de datos anterior',
       resultado: 'FALLIDO',
+    }];
+  }
+  if (restauracion.rechazada) {
+    return [{
+      accion: 'backup.restauracion_rechazada',
+      entidad,
+      despues: { rechazado: restauracion.rechazado, estado: 'rechazada' },
+      motivo: restauracion.motivo,
+      resultado: 'RECHAZADO',
     }];
   }
   return [{

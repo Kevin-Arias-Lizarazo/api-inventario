@@ -11,13 +11,14 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, mkdirSync, readdirSync, copyFileSync, writeFileSync, existsSync, statSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, statSync, rmSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import * as esquema from '../src/plataforma/db/esquema/index.js';
 import { abrirSqlite, abrirBasesDeDatos } from '../src/plataforma/db/conexion.js';
 import { migrar } from '../src/plataforma/db/migrador.js';
 import { aplicarRestauracionPendiente, NOMBRE_STAGING } from '../src/plataforma/db/respaldo.js';
+import { validarInspeccion } from '../src/modulos/respaldo/dominio.js';
 import { prepararBaseDeDatos, eventosRestauracion, ErrorArranque } from '../src/plataforma/db/arranque.js';
 import { crearBitacora, CONTEXTO_SISTEMA } from '../src/plataforma/auditoria/bitacora.js';
 import { crearAleatorioNode, crearResumenNode } from '../src/dependencias/cripto-node.js';
@@ -25,6 +26,7 @@ import { crearRelojSistema } from '../src/dependencias/reloj-sistema.js';
 
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'drizzle', 'principal');
 const MARCA = '20261126120000';
+const MENSAJE_VERSION = /versión más nueva o distinta/;
 const reloj = crearRelojSistema('America/Bogota');
 const resumen = crearResumenNode();
 const aleatorio = crearAleatorioNode();
@@ -116,11 +118,18 @@ const dejarStaging = (r, marca, alterar) => {
   copyFileSync(ruta, path.join(r.dir, NOMBRE_STAGING));
 };
 
+/**
+ * Runs the startup restore step with the C03 validation wired like main.js.
+ * @param {Rutas} r
+ */
+const llamarRestauracion = (r) => aplicarRestauracionPendiente({
+  rutaBd: r.rutaBd, dirBackups: r.dirBackups, marcaTiempo: MARCA, sha256Archivo: resumen.sha256Archivo, registro: silencioso,
+  dirMigraciones: DIR, sha256: resumen.sha256, validar: validarInspeccion,
+});
+
 /** @param {Rutas} r */
 const aplicarSwap = async (r) => {
-  const restauracion = await aplicarRestauracionPendiente({
-    rutaBd: r.rutaBd, dirBackups: r.dirBackups, marcaTiempo: MARCA, sha256Archivo: resumen.sha256Archivo, registro: silencioso,
-  });
+  const restauracion = await llamarRestauracion(r);
   assert.ok(restauracion?.aplicada, 'the pending restore was swapped in');
   return restauracion;
 };
@@ -176,6 +185,7 @@ test('C04a: the swap reads the last seq/hash of the replaced chain and backup.re
     dejarStaging(r, 'RESTAURADA');
     const restauracion = await aplicarSwap(r);
     assert.deepEqual(restauracion.cadenaAnterior, anterior);
+    assert.equal(restauracion.copiaAnteriorValida, true, 'a copy of a readable previous database is a valid rollback target');
     assert.ok(restauracion.copiaAnterior && existsSync(restauracion.copiaAnterior));
     if (process.platform !== 'win32') assert.equal(statSync(restauracion.copiaAnterior).mode & 0o777, 0o600);
 
@@ -300,21 +310,152 @@ test('C03: a restored database that fails to migrate is rolled back; startup goe
   });
 });
 
-test('C03: a restored database from a newer version is rolled back at startup', async () => {
+test('C03: a staging from a newer or different version is rejected at startup and the current database stays', async () => {
   await escenario(async (r) => {
     crearBd(r.rutaBd, 'ANTERIOR');
     dejarStaging(r, 'RESTAURADA', (db) => db.prepare(
       "INSERT INTO esquema_version (version, aplicada_en, sha256) VALUES ('9999_futura', '2026-11-26T00:00:00Z', 'abc')",
     ).run());
-    const restauracion = await aplicarSwap(r);
+    const restauracion = await llamarRestauracion(r);
+    assert.ok(restauracion && restauracion.rechazada && !restauracion.aplicada);
+    assert.ok(restauracion.motivo);
+    assert.match(restauracion.motivo, MENSAJE_VERSION);
+    assert.ok(restauracion.rechazado && existsSync(restauracion.rechazado), 'the rejected staging is kept');
+    assert.ok(!existsSync(path.join(r.dir, NOMBRE_STAGING)), 'staging is no longer pending');
     const p = await prepararBaseDeDatos(opciones(r, { restauracion }));
     try {
-      assert.ok(p.reversion);
-      assert.match(p.reversion.error, /versión más nueva o distinta/);
+      assert.equal(p.reversion, null);
       assert.deepEqual(p.bases.sqlite.prepare('SELECT nombre FROM proveedores').pluck().all(), ['ANTERIOR']);
+      const evento = registrarEventos(p, restauracion);
+      assert.equal(evento.accion, 'backup.restauracion_rechazada');
+      assert.equal(evento.resultado, 'RECHAZADO');
+      assert.equal(evento.cambios[0].despues.estado, 'rechazada');
     } finally {
       p.bases.cerrar();
     }
+  });
+});
+
+test('C03: a manual staging that is not SQLite is rejected and renamed, never deleted', async () => {
+  await escenario(async (r) => {
+    crearBd(r.rutaBd, 'ACTUAL');
+    writeFileSync(path.join(r.dir, NOMBRE_STAGING), 'esto no es una base de datos SQLite');
+    const restauracion = await llamarRestauracion(r);
+    assert.ok(restauracion && restauracion.rechazada && !restauracion.aplicada);
+    assert.ok(restauracion.motivo);
+    assert.match(restauracion.motivo, /no es una base de datos SQLite/);
+    assert.ok(restauracion.rechazado && existsSync(restauracion.rechazado), 'the rejected staging is kept');
+    assert.ok(!existsSync(path.join(r.dir, NOMBRE_STAGING)));
+    const p = await prepararBaseDeDatos(opciones(r, { restauracion }));
+    try {
+      assert.deepEqual(p.bases.sqlite.prepare('SELECT nombre FROM proveedores').pluck().all(), ['ACTUAL']);
+    } finally {
+      p.bases.cerrar();
+    }
+  });
+});
+
+test('C03: a manual staging with a foreign table is rejected and renamed; the rejection is audited', async () => {
+  await escenario(async (r) => {
+    crearBd(r.rutaBd, 'ACTUAL');
+    dejarStaging(r, 'RESTAURADA', (db) => db.exec('CREATE TABLE intrusa (x TEXT)'));
+    const restauracion = await llamarRestauracion(r);
+    assert.ok(restauracion && restauracion.rechazada && !restauracion.aplicada);
+    assert.ok(restauracion.motivo);
+    assert.match(restauracion.motivo, /que la aplicación no crea/);
+    assert.ok(restauracion.rechazado && existsSync(restauracion.rechazado));
+    const p = await prepararBaseDeDatos(opciones(r, { restauracion }));
+    try {
+      assert.equal(p.reversion, null);
+      assert.deepEqual(p.bases.sqlite.prepare('SELECT nombre FROM proveedores').pluck().all(), ['ACTUAL']);
+      const evento = registrarEventos(p, restauracion);
+      assert.equal(evento.accion, 'backup.restauracion_rechazada');
+      assert.equal(evento.cambios[0].despues.rechazado, restauracion.rechazado);
+    } finally {
+      p.bases.cerrar();
+    }
+  });
+});
+
+test('a valid manual staging recovers a corrupt live database; the corrupt file is set aside', async () => {
+  await escenario(async (r) => {
+    crearBd(r.rutaBd, 'CORRUPTA');
+    writeFileSync(r.rutaBd, 'esto no es una base de datos SQLite');
+    rmSync(`${r.rutaBd}-wal`, { force: true });
+    rmSync(`${r.rutaBd}-shm`, { force: true });
+    dejarStaging(r, 'RESTAURADA');
+    const restauracion = await llamarRestauracion(r);
+    assert.ok(restauracion?.aplicada, 'the valid staging is applied even with a corrupt live database');
+    assert.equal(restauracion.copiaAnteriorValida, false, 'a corrupt-aside copy is not a valid rollback target');
+    assert.ok(restauracion.copiaAnterior && /\.corrupta-/.test(restauracion.copiaAnterior), 'the corrupt database is set aside with an identifiable name');
+    assert.ok(existsSync(restauracion.copiaAnterior), 'the corrupt database is kept for inspection');
+    const p = await prepararBaseDeDatos(opciones(r, { restauracion }));
+    try {
+      assert.equal(p.reversion, null);
+      assert.deepEqual(p.bases.sqlite.prepare('SELECT nombre FROM proveedores').pluck().all(), ['RESTAURADA']);
+    } finally {
+      p.bases.cerrar();
+    }
+  });
+});
+
+test('a restored database that fails to migrate over a corrupt previous database is not rolled back; startup aborts and both files are kept', async () => {
+  await escenario(async (r) => {
+    crearBd(r.rutaBd, 'CORRUPTA');
+    writeFileSync(r.rutaBd, 'esto no es una base de datos SQLite');
+    rmSync(`${r.rutaBd}-wal`, { force: true });
+    rmSync(`${r.rutaBd}-shm`, { force: true });
+    dejarStaging(r, 'RESTAURADA');
+    const restauracion = await llamarRestauracion(r);
+    assert.ok(restauracion?.aplicada);
+    assert.equal(restauracion.copiaAnteriorValida, false);
+    assert.ok(restauracion.copiaAnterior && existsSync(restauracion.copiaAnterior));
+    /** @type {NonNullable<import('../src/plataforma/db/arranque.js').OpcionesArranque['migrar']>} */
+    const migrarQueFalla = (sqlite, dir, rl) => {
+      if (sqlite.prepare("SELECT 1 FROM proveedores WHERE nombre = 'RESTAURADA'").get()) throw new Error('fallo simulado de migración');
+      return migrar(sqlite, dir, rl);
+    };
+    await assert.rejects(prepararBaseDeDatos(opciones(r, { restauracion, migrar: migrarQueFalla })), (err) => {
+      assert.ok(err instanceof ErrorArranque);
+      assert.match(err.message, /no se puede volver atrás/);
+      assert.match(err.message, /intervenga a mano/);
+      return true;
+    });
+    // Neither the restored database nor the corrupt-aside copy is replaced or deleted.
+    assert.ok(existsSync(restauracion.copiaAnterior), 'the corrupt-aside copy is kept');
+    const bd = abrirSqlite(r.rutaBd);
+    try {
+      assert.deepEqual(
+        bd.prepare('SELECT nombre FROM proveedores').pluck().all(),
+        ['RESTAURADA'],
+        'the restored database was not replaced by the corrupt one',
+      );
+    } finally {
+      bd.close();
+    }
+  });
+});
+
+test('a corrupt live database and an invalid staging leave everything in place and startup still fails on the corrupt database', async () => {
+  await escenario(async (r) => {
+    crearBd(r.rutaBd, 'CORRUPTA');
+    const corrupto = Buffer.from('esto no es una base de datos SQLite', 'utf8');
+    writeFileSync(r.rutaBd, corrupto);
+    rmSync(`${r.rutaBd}-wal`, { force: true });
+    rmSync(`${r.rutaBd}-shm`, { force: true });
+    // A version mismatch is still rejected without a live schema (recovery validation).
+    dejarStaging(r, 'RESTAURADA', (db) => db.prepare(
+      "INSERT INTO esquema_version (version, aplicada_en, sha256) VALUES ('9999_futura', '2026-11-26T00:00:00Z', 'abc')",
+    ).run());
+    const restauracion = await llamarRestauracion(r);
+    assert.ok(restauracion && restauracion.rechazada && !restauracion.aplicada);
+    assert.ok(restauracion.motivo);
+    assert.match(restauracion.motivo, MENSAJE_VERSION);
+    assert.ok(restauracion.rechazado && existsSync(restauracion.rechazado), 'the rejected staging is kept');
+    assert.ok(existsSync(r.rutaBd), 'the corrupt database is left in place');
+    assert.deepEqual(readFileSync(r.rutaBd), corrupto, 'the corrupt database was not touched');
+    // The corrupt database is still there and cannot be opened: startup fails (as today).
+    await assert.rejects(prepararBaseDeDatos(opciones(r, { restauracion })));
   });
 });
 

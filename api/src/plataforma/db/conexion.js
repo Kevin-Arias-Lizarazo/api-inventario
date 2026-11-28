@@ -22,10 +22,16 @@ import * as esquemaSesiones from './esquema-sesiones.js';
 export const abrirSqlite = (ruta) => {
   mkdirSync(path.dirname(ruta), { recursive: true });
   const sqlite = new Database(ruta);
-  sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
-  sqlite.pragma('busy_timeout = 5000');
-  sqlite.pragma('synchronous = NORMAL');
+  try {
+    sqlite.pragma('journal_mode = WAL');
+    sqlite.pragma('foreign_keys = ON');
+    sqlite.pragma('busy_timeout = 5000');
+    sqlite.pragma('synchronous = NORMAL');
+  } catch (err) {
+    // A corrupt file fails on the first statement (the open itself is lazy): do not leak the handle.
+    sqlite.close();
+    throw err;
+  }
   return sqlite;
 };
 

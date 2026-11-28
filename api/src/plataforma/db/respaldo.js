@@ -53,10 +53,12 @@ const FIRMA_SQLITE = Buffer.from('SQLite format 3\u0000', 'latin1');
 /**
  * What a backup is compared against.
  * @typedef {{
- *   vivo: import('./integridad.js').ObjetoEsquema[],
+ *   vivo: import('./integridad.js').ObjetoEsquema[] | null,
  *   migraciones: import('./migrador.js').Migracion[],
  *   sha256: (texto: string) => string,
  * }} ReferenciaInspeccion
+ * vivo: live schema objects; null when the live database cannot be opened (recovery mode: the
+ * foreign-object check is skipped and the inspection is less strict, migrations only).
  */
 
 /**
@@ -122,7 +124,8 @@ const inspeccionar = async (ruta, ref) => {
     r.integridad = String(bd.prepare('PRAGMA integrity_check(1)').pluck().get() ?? '');
     const objetos = leerObjetos(bd);
     r.tablas = objetos.filter((o) => o.tipo === 'table').map((o) => o.nombre);
-    r.objetosAjenos = objetosAjenos(objetos, ref.vivo);
+    // Recovery (no live schema): the foreign-object check is skipped; the inspection is less strict.
+    r.objetosAjenos = ref.vivo ? objetosAjenos(objetos, ref.vivo) : [];
     r.triggersAuditoria = estadoTriggersAuditoria(objetos);
     r.legible = true;
     // A damaged file is rejected for that reason; it is not read any further.
@@ -220,12 +223,18 @@ export const borrarArchivo = (ruta) => rm(ruta, { force: true }).catch(() => {})
 /**
  * @typedef {{
  *   aplicada: boolean,
+ *   rechazada: boolean,
+ *   rechazado: string | null,
  *   sha256: string | null,
  *   copiaAnterior: string | null,
+ *   copiaAnteriorValida: boolean,
  *   motivo: string | null,
  *   cadenaAnterior: FinalCadena | null,
  * }} ResultadoRestauracion
- * cadenaAnterior (C04a): last event of the audit chain of the replaced database (null: none or unreadable).
+ * rechazada: the staging failed the C03 inspection and was renamed to `rechazado` (kept, never
+ * deleted). copiaAnteriorValida: whether copiaAnterior is a sound database that can be rolled
+ * back to (false when the live database was corrupt and was only moved aside). cadenaAnterior
+ * (C04a): last event of the audit chain of the replaced database (null: none or unreadable).
  */
 
 /**
@@ -255,11 +264,42 @@ const leerFinalCadena = (ruta, registro) => {
 };
 
 /**
+ * Renames a rejected staging file next to the database so the operator can see it, without ever
+ * overwriting an earlier rejection (a `-<n>` suffix is added on a name clash).
+ * @param {string} staging
+ * @param {string} marca
+ * @returns {Promise<string>} the new path
+ */
+const renombrarRechazado = async (staging, marca) => {
+  const dir = path.dirname(staging);
+  for (let n = 0; ; n++) {
+    const nombre = n === 0
+      ? `restaurar-pendiente.rechazado-${marca}.db`
+      : `restaurar-pendiente.rechazado-${marca}-${n}.db`;
+    const ruta = path.join(dir, nombre);
+    if (existsSync(ruta)) {
+      if (n >= 100) throw new Error('too many rejected restores');
+      continue;
+    }
+    await rename(staging, ruta);
+    return ruta;
+  }
+};
+
+/**
  * Startup step (Java RestauracionPendiente.aplicarSiExiste), BEFORE the database is opened.
+ * The staging is first inspected with the full C03 rules (signature, integrity_check, required
+ * tables, migrations, foreign objects, auditoria triggers, audit chain, ROOT): `inspeccionar` +
+ * `validar` (the same `validarInspeccion` of the upload path). When the live database cannot be
+ * opened the inspection runs against the migrations only (no `vivo`), a less strict recovery
+ * check that still rejects an unreadable, damaged, version-mismatched or tampered file.
+ * Invalid staging: never applied, never deleted; it is renamed to
+ * `restaurar-pendiente.rechazado-<marca>.db` and the current database is left untouched
+ * (main.js audits backup.restauracion_rechazada once the database is open).
  * Valid staging: the current database is checkpointed, the end of its audit chain is read
  * (C04a), it is copied to the backups directory (0600), its -wal/-shm files are removed and the
- * staging file replaces it.
- * Invalid staging (no SQLite signature): discarded so it is not retried on every start.
+ * staging file replaces it. A corrupt live database does not block the recovery: it is moved
+ * aside as `<base>.corrupta-<marca>.db` and the staging is applied.
  * I/O error: staging is kept for the next start.
  * @param {{
  *   rutaBd: string,
@@ -267,52 +307,86 @@ const leerFinalCadena = (ruta, registro) => {
  *   marcaTiempo: string,
  *   sha256Archivo: (ruta: string) => Promise<string>,
  *   registro: import('#dependencias/contratos.js').Registro,
+ *   dirMigraciones: string,
+ *   sha256: (texto: string) => string,
+ *   validar: (i: InspeccionBackup) => void,
  * }} p
  * @returns {Promise<ResultadoRestauracion | null>} null when there is nothing pending
  */
-export const aplicarRestauracionPendiente = async ({ rutaBd, dirBackups, marcaTiempo, sha256Archivo, registro }) => {
+export const aplicarRestauracionPendiente = async ({ rutaBd, dirBackups, marcaTiempo, sha256Archivo, registro, dirMigraciones, sha256, validar }) => {
   const destino = path.resolve(rutaBd);
   const staging = path.join(path.dirname(destino), NOMBRE_STAGING);
   if (!existsSync(staging)) return null;
   try {
-    if (!(await tieneFirmaSqlite(staging))) {
-      await rm(staging, { force: true });
-      const motivo = 'El archivo no es una base de datos SQLite válida';
-      registro.warn({ staging }, `pending restore discarded: ${motivo}`);
-      return { aplicada: false, sha256: null, copiaAnterior: null, motivo, cadenaAnterior: null };
+    // Live schema the staging is compared against; null when the live database cannot be opened.
+    /** @type {import('./integridad.js').ObjetoEsquema[] | null} */
+    let vivo = null;
+    if (existsSync(destino)) {
+      try {
+        const bd = new Database(destino, { readonly: true, fileMustExist: true });
+        try {
+          vivo = leerObjetos(bd);
+        } finally {
+          bd.close();
+        }
+      } catch (err) {
+        registro.warn({ err }, 'live database could not be opened; pending restore validated against migrations only');
+      }
     }
-    const sha256 = await sha256Archivo(staging);
+    // C03: the same inspection as the upload path, against the live schema (when openable) and
+    // this app's migrations.
+    const inspeccion = await inspeccionar(staging, { vivo, migraciones: leerMigraciones(dirMigraciones), sha256 });
+    try {
+      validar(inspeccion);
+    } catch (err) {
+      const motivo = err instanceof Error ? err.message : String(err);
+      const rechazado = await renombrarRechazado(staging, marcaTiempo);
+      registro.warn({ staging, rechazado }, `pending restore rejected: ${motivo}`);
+      return { aplicada: false, rechazada: true, rechazado, sha256: null, copiaAnterior: null, copiaAnteriorValida: false, motivo, cadenaAnterior: null };
+    }
+    const sha256Staging = await sha256Archivo(staging);
     /** @type {string | null} */
     let copiaAnterior = null;
+    /** @type {boolean} */
+    let copiaAnteriorValida = false;
     /** @type {FinalCadena | null} */
     let cadenaAnterior = null;
     if (existsSync(destino)) {
-      // Fold the WAL into the main file so the safety copy is complete.
-      const actual = new Database(destino);
-      try {
-        actual.pragma('wal_checkpoint(TRUNCATE)');
-      } finally {
-        actual.close();
+      if (vivo != null) {
+        // Fold the WAL into the main file so the safety copy is complete.
+        const actual = new Database(destino);
+        try {
+          actual.pragma('wal_checkpoint(TRUNCATE)');
+        } finally {
+          actual.close();
+        }
+        // C04a: where the replaced history ends, before anything is moved.
+        cadenaAnterior = leerFinalCadena(destino, registro);
+        await mkdir(dirBackups, { recursive: true });
+        copiaAnterior = path.resolve(dirBackups, `antes-de-restaurar-${marcaTiempo}.db`);
+        await copyFile(destino, copiaAnterior);
+        await chmod(copiaAnterior, 0o600);
+        copiaAnteriorValida = true;
+      } else {
+        // A corrupt live database must not block the recovery: move it aside so the restored
+        // file can take its place.
+        copiaAnterior = path.join(path.dirname(destino), `${path.basename(destino).replace(/\.db$/, '')}.corrupta-${marcaTiempo}.db`);
+        await rename(destino, copiaAnterior);
+        registro.warn({ copiaAnterior }, 'corrupt live database set aside before applying the pending restore');
       }
-      // C04a: where the replaced history ends, before anything is moved.
-      cadenaAnterior = leerFinalCadena(destino, registro);
-      await mkdir(dirBackups, { recursive: true });
-      copiaAnterior = path.resolve(dirBackups, `antes-de-restaurar-${marcaTiempo}.db`);
-      await copyFile(destino, copiaAnterior);
-      await chmod(copiaAnterior, 0o600);
     }
     // A stale WAL of the old database must never be replayed over the restored one.
     await rm(`${destino}-wal`, { force: true });
     await rm(`${destino}-shm`, { force: true });
     await rename(staging, destino);
     registro.info({
-      sha256, copiaAnterior,
+      sha256: sha256Staging, copiaAnterior,
       ultimoSeqAnterior: cadenaAnterior?.seq ?? null, ultimoHashAnterior: cadenaAnterior?.hash ?? null,
     }, 'pending restore applied');
-    return { aplicada: true, sha256, copiaAnterior, motivo: null, cadenaAnterior };
+    return { aplicada: true, rechazada: false, rechazado: null, sha256: sha256Staging, copiaAnterior, copiaAnteriorValida, motivo: null, cadenaAnterior };
   } catch (err) {
     registro.error({ err }, 'pending restore could not be applied; kept for next start');
-    return { aplicada: false, sha256: null, copiaAnterior: null, motivo: err instanceof Error ? err.message : String(err), cadenaAnterior: null };
+    return { aplicada: false, rechazada: false, rechazado: null, sha256: null, copiaAnterior: null, copiaAnteriorValida: false, motivo: err instanceof Error ? err.message : String(err), cadenaAnterior: null };
   }
 };
 

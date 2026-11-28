@@ -140,10 +140,13 @@ No hay endpoints para subir un respaldo: `POST /api/backup/restaurar` y `POST /a
 ya no existen. La restauración es manual, con el servicio detenido:
 
 1. **Base de datos**: copiar el `.db` como `restaurar-pendiente.db` en `DATA_DIR`, junto a
-   `inventario.db`. Al arrancar se comprueba la firma SQLite y el archivo se intercambia antes de abrir la
-   base; si no se puede preparar (versión desconocida o migración fallida), se vuelve a la base anterior
+   `inventario.db`. Al arrancar, antes de abrir la base, el staging se inspecciona con la validación C03
+   completa; si es inválido se renombra a `restaurar-pendiente.rechazado-<marca>.db` (no se borra), se
+   registra `backup.restauracion_rechazada` y la base actual queda intacta. Si es válido se intercambia y,
+   si no se puede preparar (migración fallida) y la base anterior era legible, se vuelve a la anterior
    `antes-de-restaurar-<marca>.db` de `APP_BACKUPS_DIR`, se registra `backup.restauracion_fallida` y el
-   servicio arranca igual.
+   servicio arranca igual; si la anterior estaba corrupta (apartada como `<base>.corrupta-<marca>.db`), el
+   arranque se detiene y se conservan la restaurada y la copia dañada.
 2. **Imágenes y archivos**: extraer el ZIP sobre `APP_UPLOADS_DIR` (por defecto `/data/uploads`),
    reemplazando los archivos. No hay reemplazo en caliente.
 

@@ -74,6 +74,7 @@ import { crearRepositorioEntregas } from '#modulos/entregas/repositorio.js';
 import { crearCasosEntregas } from '#modulos/entregas/casos-de-uso.js';
 import { registrarRutasEntregas } from '#modulos/entregas/rutas.js';
 import { aplicarRestauracionPendiente } from '#plataforma/db/respaldo.js';
+import { validarInspeccion } from '#modulos/respaldo/dominio.js';
 import { crearRepositorioRespaldo } from '#modulos/respaldo/repositorio.js';
 import { crearCasosRespaldo } from '#modulos/respaldo/casos-de-uso.js';
 import { registrarRutasRespaldo } from '#modulos/respaldo/rutas.js';
@@ -126,8 +127,11 @@ const iniciar = async () => {
   const restos = await prepararDirTemporal(config.dirTemporal);
   if (restos) log.info({ dir: config.dirTemporal, restos }, 'temp folder emptied');
 
-  // ---- Pending restore (Java RestauracionPendiente): swap the file BEFORE opening the database.
-  // C04a: the last seq/hash of the replaced audit chain is read before the swap. ----
+  // ---- Pending restore (Java RestauracionPendiente): inspect and swap the file BEFORE opening
+  // the database. C03: the same inspection as the upload path, against the live schema (or the
+  // migrations only when the live database cannot be opened); an invalid staging is renamed to
+  // restaurar-pendiente.rechazado-*.db and rejected after the database is open. C04a: the last
+  // seq/hash of the replaced audit chain is read before the swap. ----
   const marcaTiempo = deps.reloj.ahoraLocalIso().replace(/\D/g, '').slice(0, 14);
   const restauracion = await aplicarRestauracionPendiente({
     rutaBd: config.rutaBd,
@@ -135,6 +139,9 @@ const iniciar = async () => {
     marcaTiempo,
     sha256Archivo: deps.resumen.sha256Archivo,
     registro: log,
+    dirMigraciones: DIR_MIGRACIONES,
+    sha256: deps.resumen.sha256,
+    validar: validarInspeccion,
   });
 
   // ---- Databases and migrations: checked copy before pending migrations (C30); a restored
@@ -180,7 +187,8 @@ const iniciar = async () => {
   const { transaccion, notificador } = crearTransaccion({ sqlite: bases.sqlite, publicar: cambios.publicar });
 
   // Recorded on the database that stays: the restored one (backup.restaurar, with the last
-  // seq/hash of the replaced chain, C04a) or, after a rollback, the previous one
+  // seq/hash of the replaced chain, C04a), the current one after a rejected staging
+  // (backup.restauracion_rechazada), or, after a rollback, the previous one
   // (backup.restauracion_fallida, C03). Every session is revoked only after a swap that stays.
   for (const evento of eventosRestauracion(restauracion, reversion)) {
     transaccion(() => bitacora.registrar(CONTEXTO_SISTEMA, evento));
