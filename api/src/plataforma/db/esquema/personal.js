@@ -7,6 +7,7 @@
 // Hibernate types: Integer/Long -> INTEGER, boolean/Boolean -> INTEGER (0/1),
 // BigDecimal -> NUMERIC (read as JS number; calculations use the Decimal port).
 // Money is INTEGER cents (*_centavos, migration 0009); percentages stay NUMERIC.
+import { sql } from 'drizzle-orm';
 import { sqliteTable, integer, text, real, index } from 'drizzle-orm/sqlite-core';
 
 /** C4 void columns; a fresh builder set per table. */
@@ -33,6 +34,8 @@ export const empleados = sqliteTable(
   },
   (t) => [
     index('empleados_nombre_idx').on(t.nombre),
+    // Case-insensitive name check (migration 0010).
+    index('empleados_nombre_lower_idx').on(sql`lower(${t.nombre})`),
     index('empleados_cargo_idx').on(t.cargo),
     index('empleados_codigo_idx').on(t.codigo),
   ],

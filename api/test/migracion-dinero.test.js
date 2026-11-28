@@ -16,16 +16,25 @@ import { crearRelojSistema } from '../src/dependencias/reloj-sistema.js';
 const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'drizzle', 'principal');
 const reloj = crearRelojSistema('America/Bogota');
 
-/** Database migrated up to 0008 (inclusive). */
-const hasta0008 = () => {
-  const sqlite = new Database(':memory:');
+/**
+ * Applies only the migration files whose name matches `filtro` (from a temporary copy of DIR),
+ * so later migrations (0010+) do not change what these tests compare.
+ * @param {import('better-sqlite3').Database} sqlite @param {RegExp} filtro
+ */
+const migrarFiltradas = (sqlite, filtro) => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'migracion-dinero-'));
   try {
-    for (const f of readdirSync(DIR).filter((x) => /^000[0-8]_.*\.sql$/.test(x))) copyFileSync(path.join(DIR, f), path.join(tmp, f));
-    migrar(sqlite, tmp, reloj);
+    for (const f of readdirSync(DIR).filter((x) => filtro.test(x))) copyFileSync(path.join(DIR, f), path.join(tmp, f));
+    return migrar(sqlite, tmp, reloj);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+};
+
+/** Database migrated up to 0008 (inclusive). */
+const hasta0008 = () => {
+  const sqlite = new Database(':memory:');
+  migrarFiltradas(sqlite, /^000[0-8]_.*\.sql$/);
   return sqlite;
 };
 
@@ -77,7 +86,7 @@ test('0009: pesos -> integer cents, old columns dropped, indexes/triggers/FKs pr
   const costosAntes = filas(db, 'SELECT * FROM costos_materiales ORDER BY material_id');
   const objetosAntes = objetos(db);
 
-  assert.deepEqual(migrar(db, DIR, reloj), ['0009_dinero_centavos']);
+  assert.deepEqual(migrarFiltradas(db, /^000\d_.*\.sql$/), ['0009_dinero_centavos']);
 
   for (const [tabla, viejas, nuevas] of CONVERTIDAS) {
     const cols = columnas(db, tabla);
@@ -108,10 +117,10 @@ test('0009: pesos -> integer cents, old columns dropped, indexes/triggers/FKs pr
   assert.equal(filas(db, 'PRAGMA integrity_check')[0].integrity_check, 'ok');
 });
 
-test('0009 on a fresh database: full replay 0000-0009 leaves only cent columns', () => {
+test('0009 on a fresh database: full replay leaves only cent columns', () => {
   const db = new Database(':memory:');
   const aplicadas = migrar(db, DIR, reloj);
-  assert.equal(aplicadas.at(-1), '0009_dinero_centavos');
+  assert.ok(aplicadas.includes('0009_dinero_centavos'));
   for (const [tabla, viejas, nuevas] of CONVERTIDAS) {
     const cols = columnas(db, tabla).map((c) => c.name);
     for (const v of viejas) assert.ok(!cols.includes(v), `${tabla}.${v}`);

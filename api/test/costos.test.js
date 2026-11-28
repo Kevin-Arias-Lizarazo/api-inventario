@@ -158,7 +158,7 @@ test('migration seed: one cost row per existing product from ultimo_costo', () =
     rmSync(tmp, { recursive: true, force: true });
   }
   sqlite.exec("INSERT INTO materiales (id, nombre, ultimo_costo) VALUES (1, 'Cemento', 1234.5), (2, 'Arena', NULL);");
-  assert.deepEqual(migrar(sqlite, DIR, reloj), ['0008_costos_y_gastos', '0009_dinero_centavos']);
+  assert.deepEqual(migrar(sqlite, DIR, reloj).slice(0, 2), ['0008_costos_y_gastos', '0009_dinero_centavos']);
   const filas = /** @type {any[]} */ (sqlite.prepare('SELECT material_id, costo_promedio_centavos, costo_base_centavos FROM costos_materiales ORDER BY material_id').all());
   assert.deepEqual(filas.map((f) => [f.material_id, f.costo_promedio_centavos, f.costo_base_centavos]), [[1, 123450, 123450], [2, null, null]]);
   // 0009: the seeded base and the last cost agree, both in cents.

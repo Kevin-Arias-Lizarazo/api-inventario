@@ -1,13 +1,19 @@
 // @ts-check
 // Project expenses (0008): expense categories (catalog, deactivated instead of deleted) and the
 // expenses of a project (C4: voided, never deleted). Money in INTEGER cents.
+import { sql } from 'drizzle-orm';
 import { sqliteTable, integer, text, index } from 'drizzle-orm/sqlite-core';
 
-export const categoriasGasto = sqliteTable('categorias_gasto', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  nombre: text('nombre').notNull().unique(),
-  activo: integer('activo', { mode: 'boolean' }).notNull().default(true),
-});
+export const categoriasGasto = sqliteTable(
+  'categorias_gasto',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    nombre: text('nombre').notNull().unique(),
+    activo: integer('activo', { mode: 'boolean' }).notNull().default(true),
+  },
+  // Case-insensitive name check (migration 0010).
+  (t) => [index('categorias_gasto_nombre_lower_idx').on(sql`lower(${t.nombre})`)],
+);
 
 export const gastosProyecto = sqliteTable(
   'gastos_proyecto',

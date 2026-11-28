@@ -4,6 +4,8 @@
 // carry the C4 void columns (anulado_en, anulado_por, motivo_anulacion).
 // Hibernate types: Integer/Long -> INTEGER, Double -> REAL, BigDecimal -> NUMERIC (read as JS number).
 // Money is INTEGER cents (ultimo_costo_centavos, migration 0009).
+// *_nombre_lower_idx: expression indexes for the case-insensitive name checks (migration 0010).
+import { sql } from 'drizzle-orm';
 import { sqliteTable, integer, text, real, index } from 'drizzle-orm/sqlite-core';
 
 /** C4 void columns; a fresh builder set per table. */
@@ -30,6 +32,7 @@ export const herramientas = sqliteTable(
   },
   (t) => [
     index('herramientas_nombre_idx').on(t.nombre),
+    index('herramientas_nombre_lower_idx').on(sql`lower(${t.nombre})`),
     index('herramientas_marca_idx').on(t.marca),
     index('herramientas_codigo_idx').on(t.codigo),
   ],
@@ -50,6 +53,7 @@ export const materiales = sqliteTable(
   },
   (t) => [
     index('materiales_nombre_idx').on(t.nombre),
+    index('materiales_nombre_lower_idx').on(sql`lower(${t.nombre})`),
     index('materiales_marca_idx').on(t.marca),
     index('materiales_unidad_idx').on(t.unidad),
   ],
@@ -72,6 +76,7 @@ export const consumibles = sqliteTable(
   },
   (t) => [
     index('consumibles_nombre_idx').on(t.nombre),
+    index('consumibles_nombre_lower_idx').on(sql`lower(${t.nombre})`),
     index('consumibles_marca_idx').on(t.marca),
     index('consumibles_unidad_idx').on(t.unidad),
     index('consumibles_codigo_idx').on(t.codigo),
@@ -93,6 +98,7 @@ export const epp = sqliteTable(
   },
   (t) => [
     index('epp_nombre_idx').on(t.nombre),
+    index('epp_nombre_lower_idx').on(sql`lower(${t.nombre})`),
     index('epp_marca_idx').on(t.marca),
   ],
 );
