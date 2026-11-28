@@ -21,6 +21,9 @@ DATA_DIR=/data
 # APP_UPLOADS_DIR=uploads
 # APP_LOGS_DIR=logs
 # APP_BACKUPS_DIR=backups
+# Copies of the uploaded files (images). Default: uploads-backups under DATA_DIR.
+# It cannot point inside DATA_DIR/tmp: that folder is emptied on every start.
+# APP_UPLOADS_BACKUPS_DIR=uploads-backups
 # AUTH_SECRET_FILE=.env.auth
 # Temporales: DATA_DIR/tmp (fija, permisos 0700). Ahí quedan las subidas en curso y el ZIP de
 # archivos mientras se descarga; se vacía en cada arranque, así que ninguna de las rutas

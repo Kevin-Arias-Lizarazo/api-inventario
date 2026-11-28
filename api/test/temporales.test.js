@@ -59,6 +59,7 @@ test('config: no persistent path may live inside DATA_DIR/tmp (it is emptied at 
   /** @type {[string, string][]} */
   const casos = [
     ['APP_UPLOADS_DIR', 'tmp'], ['APP_BACKUPS_DIR', 'tmp/backups'], ['APP_LOGS_DIR', 'tmp'],
+    ['APP_UPLOADS_BACKUPS_DIR', 'tmp/uploads-backups'],
     ['INVENTARIO_DB', 'tmp/inventario.db'], ['SESIONES_DB', 'tmp/sesiones.db'], ['AUTH_SECRET_FILE', 'tmp/.env.auth'],
   ];
   for (const [variable, valor] of casos) {

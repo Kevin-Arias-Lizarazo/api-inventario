@@ -81,7 +81,25 @@ test('APP_UPLOADS_DIR cannot be the folder that holds the secrets (the uploads Z
 test('persistent paths cannot live in DATA_DIR/tmp', () => {
   rechaza({ INVENTARIO_DB: 'tmp/inventario.db' }, 'INVENTARIO_DB', /temporal/);
   rechaza({ APP_LOGS_DIR: 'tmp/logs' }, 'APP_LOGS_DIR', /temporal/);
+  rechaza({ APP_UPLOADS_BACKUPS_DIR: 'tmp/uploads-backups' }, 'APP_UPLOADS_BACKUPS_DIR', /temporal/);
   assert.equal(config({}).dirTemporal, path.join(path.resolve('/tmp/datos-prueba'), 'tmp'));
+});
+
+// ---- APP_UPLOADS_BACKUPS_DIR (second destination for the uploaded-file backups) ----
+
+test('APP_UPLOADS_BACKUPS_DIR: defaults to uploads-backups and accepts relative or absolute paths', () => {
+  const datos = path.resolve('/tmp/datos-prueba');
+  assert.equal(config({}).dirUploadsBackups, path.join(datos, 'uploads-backups'));
+  assert.equal(config({ APP_UPLOADS_BACKUPS_DIR: 'copias/imagenes' }).dirUploadsBackups, path.join(datos, 'copias/imagenes'));
+  const absoluta = path.resolve(os.tmpdir(), 'respaldos-uploads');
+  assert.equal(config({ APP_UPLOADS_BACKUPS_DIR: absoluta }).dirUploadsBackups, absoluta);
+  // The default does not disturb the other destinations.
+  assert.equal(config({}).dirUploads, path.join(datos, 'uploads'));
+  assert.equal(config({}).dirBackups, path.join(datos, 'backups'));
+});
+
+test('APP_UPLOADS_BACKUPS_DIR inside DATA_DIR/tmp is rejected without echoing the value', () => {
+  rechaza({ APP_UPLOADS_BACKUPS_DIR: 'tmp/copias-de-imagenes' }, 'APP_UPLOADS_BACKUPS_DIR', /temporal/);
 });
 
 // ---- AUTH_RECOVERY_SECRET (SEG-3) ----

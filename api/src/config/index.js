@@ -79,6 +79,7 @@ const Entorno = z.object({
   APP_UPLOADS_DIR: z.string().optional(),
   APP_LOGS_DIR: z.string().optional(),
   APP_BACKUPS_DIR: z.string().optional(),
+  APP_UPLOADS_BACKUPS_DIR: z.string().optional(),
   AUTH_SECRET_FILE: z.string().optional(),
   // It allows resetting the ADMIN password without a session: empty (generated at install time) or long.
   AUTH_RECOVERY_SECRET: z.string().default('').transform((s) => s.trim())
@@ -143,6 +144,7 @@ const AYUDA = {
   SECRETO_FIRMA_FILE: 'ruta del archivo de la clave de firma, relativa a DATA_DIR; normalmente se deja vacía',
   AUTH_RECOVERY_SECRET: 'déjela vacía para que se genere en la instalación; si la define, use 24 o más caracteres aleatorios',
   APP_UPLOADS_DIR: 'use una subcarpeta de DATA_DIR (por ejemplo uploads); nunca la carpeta que guarda secretos, porque el ZIP de archivos subidos los incluiría',
+  APP_UPLOADS_BACKUPS_DIR: 'ruta de las copias de los archivos subidos, relativa a DATA_DIR (por ejemplo uploads-backups); no puede quedar dentro de DATA_DIR/tmp, que se borra en cada arranque',
   TRUST_PROXY: 'solo perfil servidor: la IP o rango CIDR del proxy inverso (ej. 172.18.0.1 o 172.18.0.0/16) o loopback; nunca true, * ni un número. Vacía en on-premise',
   CORS_ORIGENES: 'orígenes exactos separados por coma (ej. https://inventario.empresa.com), sin *, ruta ni barra final. Vacía si la aplicación se abre desde la misma dirección que la API',
   INSTALL_TOKEN: 'solo para pruebas automatizadas: bórrela de api/.env en producción',
@@ -186,6 +188,7 @@ const dentroDe = (hijo, padre) => {
  *   dirUploads: string,
  *   dirLogs: string,
  *   dirBackups: string,
+ *   dirUploadsBackups: string,
  *   archivoSecreto: string,
  *   archivoTokenInstalacion: string,
  *   archivoSecretoFirma: string,
@@ -247,6 +250,7 @@ export const cargarConfig = (env) => {
   const rutaBdSesiones = ruta(e.SESIONES_DB, 'sesiones/sesiones.db');
   const dirLogs = ruta(e.APP_LOGS_DIR, 'logs');
   const dirBackups = ruta(e.APP_BACKUPS_DIR, 'backups');
+  const dirUploadsBackups = ruta(e.APP_UPLOADS_BACKUPS_DIR, 'uploads-backups');
 
   // DATA_DIR/tmp is transient (staging/restores): persistent data must never live there.
   /** @type {Array<[string, string]>} */
@@ -256,6 +260,7 @@ export const cargarConfig = (env) => {
     ['APP_UPLOADS_DIR', dirUploads],
     ['APP_LOGS_DIR', dirLogs],
     ['APP_BACKUPS_DIR', dirBackups],
+    ['APP_UPLOADS_BACKUPS_DIR', dirUploadsBackups],
     ['AUTH_SECRET_FILE', archivoSecreto],
     ['SECRETO_FIRMA_FILE', archivoSecretoFirma],
   ];
@@ -278,6 +283,7 @@ export const cargarConfig = (env) => {
     dirUploads,
     dirLogs,
     dirBackups,
+    dirUploadsBackups,
     archivoSecreto,
     archivoTokenInstalacion,
     archivoSecretoFirma,
