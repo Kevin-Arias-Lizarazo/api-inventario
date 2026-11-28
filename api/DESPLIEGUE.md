@@ -36,6 +36,8 @@ docker compose -f docker-compose.prod.yml up -d --build
 | `HOST` | `127.0.0.1` | ambos | Interfaz donde escucha. Fuera de Docker solo este equipo; la imagen y los `docker-compose*.yml` fijan `0.0.0.0` **dentro** del contenedor y publican el puerto en `127.0.0.1:8080`. Vacío equivale a `127.0.0.1` |
 | `TRUST_PROXY` | vacío (no confía en ningún proxy) | servidor | IP, CIDR o `loopback` del proxy; se valida al arrancar |
 | `CORS_ORIGENES` | vacío | servidor | Orígenes exactos; se valida al arrancar; vacío si la SPA sale de esta API |
+| `APP_BACKUPS_DIR` | `backups` (relativo a `DATA_DIR`) | ambos | Carpeta de las copias `.db` y de las copias `antes-de-restaurar-*`/`antes-de-migrar-*`. Por defecto `/data/backups` en Docker |
+| `APP_UPLOADS_BACKUPS_DIR` | `uploads-backups` (relativo a `DATA_DIR`) | ambos | Carpeta del ZIP de uploads exportado; el archivo se conserva. No puede quedar dentro de `DATA_DIR/tmp`, que se vacía en cada arranque |
 
 Ejemplo de `api/.env` para el perfil servidor:
 
@@ -123,3 +125,28 @@ server {
   las sesiones siguen; las URL de fotos y el token CSRF se renuevan al recargar la página.
 - Los respaldos de BD (`/api/backup`) no incluyen estos archivos. Una copia del volumen `/data` sí:
   guárdela como dato sensible.
+
+## Backup y restauración
+
+Dos descargas, ambas ADMIN/ROOT y auditadas:
+
+- `GET /api/backup`: copia en caliente del SQLite en `APP_BACKUPS_DIR` (por defecto `/data/backups`) y
+  la descarga. La copia queda en disco.
+- `POST /api/backup/exportar-uploads`: ZIP de los archivos regulares de `APP_UPLOADS_DIR`; se guarda en
+  `APP_UPLOADS_BACKUPS_DIR` (por defecto `/data/uploads-backups`) y se descarga. El ZIP no se borra al
+  terminar la descarga.
+
+No hay endpoints para subir un respaldo: `POST /api/backup/restaurar` y `POST /api/backup/restaurar-uploads`
+ya no existen. La restauración es manual, con el servicio detenido:
+
+1. **Base de datos**: copiar el `.db` como `restaurar-pendiente.db` en `DATA_DIR`, junto a
+   `inventario.db`. Al arrancar se comprueba la firma SQLite y el archivo se intercambia antes de abrir la
+   base; si no se puede preparar (versión desconocida o migración fallida), se vuelve a la base anterior
+   `antes-de-restaurar-<marca>.db` de `APP_BACKUPS_DIR`, se registra `backup.restauracion_fallida` y el
+   servicio arranca igual.
+2. **Imágenes y archivos**: extraer el ZIP sobre `APP_UPLOADS_DIR` (por defecto `/data/uploads`),
+   reemplazando los archivos. No hay reemplazo en caliente.
+
+En ambos casos, detener y volver a iniciar el contenedor con el método habitual (`docker compose stop` /
+`start` o los botones de Docker Desktop) y conservar el backup descargado hasta comprobar que los datos
+quedaron bien.

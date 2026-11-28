@@ -54,7 +54,7 @@ dominio (POJO) → puerto/entrada (CasoDeUso) → aplicacion (@Service)
 1. **GET** → query params (NUNCA body)
 2. **Escritura** (POST/PUT/PATCH/DELETE) → body JSON (`application/json`)
 3. **Excepciones técnicas legítimas** (no endpoints):
-   - `multipart/form-data`: subida de archivos (`/api/archivos`, `/api/instalacion/completar`, `/api/backup/restaurar`, `/api/backup/restaurar-uploads`)
+   - `multipart/form-data`: subida de archivos (`/api/archivos`, `/api/instalacion/completar`)
    - `application/octet-stream`: descargas (`.db`, `.zip`, PDFs)
    - `text/event-stream`: SSE (`/api/cambios/suscripcion`)
 4. **Pendiente de decisión**: `POST /api/importar/{recurso}` envía CSV como String crudo; el estándar pide envolver en `{csv: "..."}` con DTO. Funciona actualmente pero es "rareza de diseño".
@@ -79,7 +79,7 @@ dominio (POJO) → puerto/entrada (CasoDeUso) → aplicacion (@Service)
 - Filtros server-side en `/api/{facturas,compras,ordenes-compra}/paginado` (filtros SQL con Spring Data JPA)
 - Filtros compartidos: hook `useListaPaginada` + componente `FilterBar`
 - Navegación compacta sin doble tab de códigos
-- Backup exportar-completo ZIP (DB + uploads) y restaurar ZIP
+- Backup: exportar `.db` y ZIP de uploads; restauración manual (ver §3.4)
 - Fix de `estadoPago` en 3 capas (controlador + caso de uso + aplicación)
 
 ### 3.2 SDD 'escaneo-lotes' (4 commits, completado)
@@ -100,12 +100,16 @@ dominio (POJO) → puerto/entrada (CasoDeUso) → aplicacion (@Service)
 - Accesos directos: "Inventario - Iniciar" (.bat) + "Inventario - Detener" (.exe) + Docker Desktop en auto-inicio
 - `DEPLOY-WINDOWS.md`: guía completa de configuración
 
-### 3.4 Backup
-- GET `/api/backup` → descarga `.db`
-- POST `/api/backup/exportar-uploads` → ZIP de imágenes (sin prefijo)
-- POST `/api/backup/restaurar` → restaura `.db`
-- POST `/api/backup/restaurar-uploads` → extrae ZIP a uploads/, protege zip-slip
-- Todos requieren ADMIN o ROOT
+### 3.4 Backup y restauración
+
+> Actualizado tras T3/T4: se quitaron los endpoints de subida y la pantalla pasó a restauración manual.
+
+- GET `/api/backup` → descarga de una copia en caliente del `.db`, guardada en `APP_BACKUPS_DIR` (`backups/`).
+- POST `/api/backup/exportar-uploads` → ZIP de imágenes; en la API nueva (`api/`) queda persistido en `APP_UPLOADS_BACKUPS_DIR` (`uploads-backups/`, no se borra).
+- Restaurar DB: con el servicio detenido, copiar el `.db` como `restaurar-pendiente.db` junto a la base actual; se valida la firma SQLite y se aplica al arrancar (en `api/`, si no migra se revierte a `antes-de-restaurar-<marca>.db`).
+- Restaurar uploads: con el servicio detenido, extraer el ZIP sobre `uploads/`.
+- Ya no existen endpoints HTTP de restauración (`POST /api/backup/restaurar` y `/restaurar-uploads` se eliminaron de `api/`; el Java legado aún los declara).
+- Todos los endpoints de descarga requieren ADMIN o ROOT.
 
 ### 3.5 Otros
 - Runner autónomo de regresión (`run-tests.ps1`): auth 21 OK, api 210 OK, react OK, sse OK

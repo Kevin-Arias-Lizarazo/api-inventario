@@ -22,7 +22,7 @@ Marcar cada punto como OK / Hallazgo / No aplica, por perfil (OP = on-premise, S
 - [ ] Toda ruta declara `acceso`, `entrada`, `salida`; LECTOR no escribe.
 - [ ] Filtros/orden con lista blanca; LIKE escapado.
 - [ ] Subidas: magic bytes, tamaño, nombres generados, URLs firmadas que expiran.
-- [ ] Importación CSV/ZIP y restauración de respaldo: límites de tamaño, zip-slip, validación de esquema antes de reemplazar la BD.
+- [ ] Importación CSV/ZIP del asistente de instalación: límites de tamaño, zip-slip, validación de esquema antes de reemplazar la BD. La restauración manual (`restaurar-pendiente.db`) valida la firma al arrancar y revierte si no migra.
 - [ ] CSV exportado sin inyección de fórmulas (`=`, `+`, `-`, `@`).
 
 ### Datos y auditoría
@@ -40,7 +40,7 @@ Marcar cada punto como OK / Hallazgo / No aplica, por perfil (OP = on-premise, S
 ### Operador (quien instala y mantiene)
 - [ ] OP: instalación en Windows con pasos verificables y sin terminal más allá de lo imprescindible.
 - [ ] Primer arranque: el token de instalación se encuentra fácil (log y `/data/install-token`) y la guía dice dónde.
-- [ ] Respaldo y restauración en un clic desde Mantenimiento; la guía explica cómo copiar el respaldo fuera del equipo.
+- [ ] Respaldo descargable desde Mantenimiento y restauración manual verificable (copiar `restaurar-pendiente.db` y extraer el ZIP con el servicio detenido); la guía explica cómo copiar el respaldo fuera del equipo.
 - [ ] Actualizar versión sin perder datos: pasos documentados, migraciones automáticas al arrancar, aviso de respaldo previo.
 - [ ] Diagnóstico: endpoint o página de estado (versión, espacio en disco, último respaldo) sin exponer secretos.
 - [ ] SV: ejemplo de proxy inverso y `.env` de servidor documentados.

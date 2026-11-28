@@ -122,7 +122,7 @@ No ejecutar `docker compose down -v` si se deben conservar la base de datos, ses
 - Los archivos subidos van a `/data/uploads` (montado como volumen).
 - `application.yaml` usa `ddl-auto: update`: las tablas nuevas se crean automáticamente al arrancar.
 - El puerto está atado a `127.0.0.1:8080`: **solo accesible desde el mismo equipo**.
-- Datos en `/data`: `inventario.db`, `uploads/`, `sesiones/sesiones.db`, `logs/`, `.env.auth` (secreto raíz).
+- Datos en `/data`: `inventario.db`, `uploads/`, `sesiones/sesiones.db`, `logs/`, `.env.auth` (secreto raíz). La API nueva (`api/`) agrega `backups/` (`APP_BACKUPS_DIR`) y `uploads-backups/` (`APP_UPLOADS_BACKUPS_DIR`); el backend Java deja sus copias en `backups/` relativo a `/app`, fuera del volumen (solo importa la descarga).
 
 ## Verificación / build local
 
@@ -168,9 +168,19 @@ Reglas:
 - Ajustes de inventario: las líneas nuevas pueden enviar `cantidadDisponible` como objetivo; el backend calcula el ingreso/egreso necesario sin alterar unidades asignadas, dañadas o perdidas de herramientas. El formato anterior (`tipoMovimiento` + `cantidad`) sigue siendo válido.
 - Herramientas: `POST /api/herramientas/{id}/reparar` devuelve una unidad dañada a disponible; `POST /api/herramientas/{id}/desechar-danada` la pasa de dañada a perdida y no vuelve a estar disponible; `POST /api/herramientas/{id}/perdida` marca una unidad disponible como perdida.
 - Asignaciones de materiales a proyectos: `CRUD /api/asignaciones-materiales` (cantidad Integer > 0; `material`/`proyecto` embebidos; filtros en `/paginado`: `materialId`, `q`). Cada asignación crea un EGRESO `"Asignación #<id>"` vinculado por `movimientoId`; **todo cambio de stock se delega en los métodos de movimiento de `Material` (único escritor)**, nunca se toca `Material.stock` directamente. Editar con el mismo material ajusta el delta del movimiento; cambiar de material revierte el EGRESO viejo y crea el nuevo; eliminar restaura el stock una sola vez (auto-reparación si el movimiento fue borrado a mano; SOAP: la pila de cambios de `/api/materiales/{id}/movimientos` ya publica `materiales` + `movimientos-materiales`, la asignación publica solo `asignaciones-materiales`). Borrar un material con movimientos queda bloqueado por `tieneMovimientos`. Página: `frontend/src/pages/AsignacionesMateriales.jsx` (tab Proyectos → "Asignaciones de materiales"; select de material con stock > 0 y proyectos no FINALIZADOS).
-- Otros: `GET /api/dashboard?desde&hasta`, `GET /api/empleados/{id}/equipamiento`, `GET /api/backup` + `POST /api/backup/restaurar` (multipart, copia el SQLite en `backups/`), `POST /api/importar/{recurso}` (CSV: proveedores, materiales, consumibles, epp), reportes PDF `GET /api/reportes/{inventario,facturas,valor-inventario,alertas-reposicion}.pdf` (OpenPDF), y `GET /api/buscar?q=...` (búsqueda global: proyectos, proveedores, materiales, consumibles, epp, herramientas, contratos y minutas → `[{recurso,id,etiqueta}]`).
+- Otros: `GET /api/dashboard?desde&hasta`, `GET /api/empleados/{id}/equipamiento`, `GET /api/backup` + `POST /api/backup/exportar-uploads` (descargas; ver "Backup y restauración"), `POST /api/importar/{recurso}` (CSV: proveedores, materiales, consumibles, epp), reportes PDF `GET /api/reportes/{inventario,facturas,valor-inventario,alertas-reposicion}.pdf` (OpenPDF), y `GET /api/buscar?q=...` (búsqueda global: proyectos, proveedores, materiales, consumibles, epp, herramientas, contratos y minutas → `[{recurso,id,etiqueta}]`).
 - La mayoría de recursos tienen CRUD completo por id (`GET/POST /api/{recurso}`, `PUT/DELETE /api/{recurso}/{id}`) restringido por nivel (LECTOR solo lee; `USUARIO`/`ADMIN` editan). Los usuarios **no** tienen edición genérica ni borrado: se gestionan solo desde `/api/usuarios` (admin).
 - El frontend del backup/restauración e importación vive en `frontend/src/pages/Mantenimiento.jsx`; la búsqueda global en `frontend/src/pages/Busqueda.jsx`.
+
+### Backup y restauración (flujo vigente)
+
+La pantalla **Administración → Mantenimiento** ya no sube archivos: solo descarga respaldos y muestra las instrucciones de restauración manual.
+
+- **Crear backup DB**: `GET /api/backup` copia en caliente el SQLite a `APP_BACKUPS_DIR` (por defecto `backups/`; `/data/backups` en Docker) y lo descarga.
+- **Crear backup imágenes**: `POST /api/backup/exportar-uploads` arma un ZIP con los archivos de `APP_UPLOADS_DIR` y lo descarga. En la API nueva (`api/`) el ZIP queda además guardado en `APP_UPLOADS_BACKUPS_DIR` (por defecto `uploads-backups/`; `/data/uploads-backups` en Docker) y no se borra al terminar la descarga; el backend Java lo arma en memoria.
+- **Restaurar DB**: con el servicio detenido, copiar el `.db` descargado como `restaurar-pendiente.db` en la carpeta que contiene la base actual (`/data`). Al arrancar se valida la firma SQLite y se intercambia antes de abrir la base; un archivo inválido se descarta y la base actual queda intacta. En la API nueva, si la base restaurada no migra, se vuelve a la anterior (`backup.restauracion_fallida`) y ésta queda copiada como `antes-de-restaurar-<marca>.db` en `APP_BACKUPS_DIR`; el backend Java no crea esa copia, así que conviene descargar un backup actual antes de restaurar.
+- **Restaurar imágenes**: con el servicio detenido, extraer el ZIP sobre `APP_UPLOADS_DIR` (`/data/uploads`), reemplazando los archivos. No hay endpoint HTTP ni reemplazo en caliente.
+- **Endpoints de subida**: en la API nueva `POST /api/backup/restaurar` y `POST /api/backup/restaurar-uploads` ya no existen. El controlador Java legado todavía los declara, pero el frontend no los usa.
 
 ## Autenticación, roles y trazabilidad
 

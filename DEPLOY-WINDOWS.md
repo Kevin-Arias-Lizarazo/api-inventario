@@ -69,21 +69,28 @@ Los datos viven en el volumen `inventario-data` (`/data` dentro del contenedor):
 volumen exista, los datos sobreviven a detener/recrear el contenedor.
 **No ejecutar `docker compose down -v`** (borra el volumen con los datos).
 
-## Backup / migración (desde la UI, rol ADMIN)
+## Backup / migración (rol ADMIN)
 
 Administración → Mantenimiento:
-- **Descargar backup (.db)** — la base de datos.
+- **Descargar backup (.db)** — copia en caliente de la base de datos.
 - **Descargar uploads (.zip)** — imágenes y archivos subidos.
-- **Restaurar backup (.db)** — se valida al subirlo y se aplica al reiniciar el servicio
-  (Detener + Iniciar, o *Restart* del contenedor en Docker Desktop). La base anterior queda en la
-  carpeta de backups como `antes-de-restaurar-<fecha>.db`.
-- **Restaurar uploads (.zip)** — imágenes, sin reiniciar.
+
+Restaurar es **manual**, con el contenedor detenido: la pantalla ya no sube archivos y no hay endpoints
+HTTP de restauración.
+- **Base de datos**: copiar el `.db` como `restaurar-pendiente.db` en `/data` (junto a `inventario.db`)
+  y arrancar el contenedor. Se valida la firma SQLite y se aplica antes de abrir la base; un archivo
+  inválido se descarta y la base actual queda intacta.
+- **Imágenes**: extraer el ZIP sobre `/data/uploads/`, reemplazando los archivos.
+
+Para detener e iniciar use Detener + Iniciar o *Stop* / *Start* del contenedor en Docker Desktop.
+Descargue un backup actual antes de restaurar: este backend no guarda una copia automática de la base
+reemplazada.
 
 Cada backup descargado lleva fecha y hora en el nombre. Cópielos fuera del equipo (USB o nube):
 contienen todos los datos, incluidos los usuarios.
 
 Para migrar a otra máquina: exportar `.db` + `.zip` de uploads, desplegar la
-imagen en el destino y restaurar ambos desde Mantenimiento.
+imagen en el destino y restaurar ambos a mano con el procedimiento anterior.
 
 ## Actualizar a una versión nueva
 

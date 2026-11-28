@@ -367,7 +367,7 @@ Cada control de esta sección cierra un hallazgo concreto (entre paréntesis). L
 ### Instalación (S2)
 
 - Mientras la instalación está pendiente, el servidor genera un token de un solo uso y lo escribe en `/data/install-token` y en el log de arranque. `POST /api/instalacion/completar` lo exige y lo invalida al usarse.
-- Cualquier BD restaurada debe traer la referencia ROOT. Si no la trae, se rechaza. Así una restauración no puede reabrir el modo instalación.
+- La inspección C03 exige la referencia ROOT y rechaza la BD si falta, para que una restauración por el asistente de instalación no pueda reabrir el modo instalación. La restauración manual (`restaurar-pendiente.db`) no repite esa comprobación: solo valida la firma y la versión, así que restaurar a mano una BD sin referencia ROOT reabre el modo instalación. Es una brecha conocida del flujo manual.
 
 ### Archivos subidos (S1)
 
@@ -378,7 +378,7 @@ Cada control de esta sección cierra un hallazgo concreto (entre paréntesis). L
 ### Backup, restauración e importación (S7, A4)
 
 - Las subidas se procesan en streaming a un archivo temporal, no en memoria. Hay límites de número de entradas, tamaño descomprimido total y razón de compresión.
-- Antes de dejar la restauración pendiente se valida el archivo, abierto en solo lectura y con `trusted_schema=OFF` (no corre ninguna función ni tabla virtual que traiga el archivo): firma SQLite, `PRAGMA integrity_check`, tablas requeridas, versión de esquema, objetos del esquema, triggers de `auditoria`, cadena de auditoría y referencia ROOT (C03). En detalle:
+- La restauración de la BD es manual y no tiene endpoint HTTP: el operador copia el archivo como `restaurar-pendiente.db` en la carpeta de la base con el servicio detenido. Al arrancar se comprueba la firma SQLite antes del intercambio y la versión de esquema al abrir (si no migra, se revierte). La inspección completa C03, abierta en solo lectura y con `trusted_schema=OFF` (no corre ninguna función ni tabla virtual que traiga el archivo), queda para la restauración que llega por el asistente de instalación: firma SQLite, `PRAGMA integrity_check`, tablas requeridas, versión de esquema, objetos del esquema, triggers de `auditoria`, cadena de auditoría y referencia ROOT. En detalle:
   - Cada fila de `esquema_version` debe ser una migración de esta versión de la aplicación con el mismo SHA-256, sin importar los fines de línea (la misma regla del migrador). Si el backup trae versiones que la app no tiene o un SHA distinto, se rechaza: "El backup proviene de una versión más nueva o distinta de la aplicación".
   - Lista blanca de `sqlite_master`: cada tabla, índice, trigger o vista del backup debe existir en el esquema vivo con el mismo tipo y la misma tabla; los triggers y las vistas, además, con el mismo SQL, y una tabla no puede ser virtual si la viva no lo es. Se admiten `sqlite_sequence`, `sqlite_autoindex_*` y las tablas heredadas `facturas`, `lineas_facturas` y `pagos_factura`. Un backup de una versión anterior puede tener menos objetos: se migra al arrancar.
   - Los triggers `auditoria_sin_update` y `auditoria_sin_delete` deben estar, con su SQL canónico (sin contar espacios ni fines de línea).
@@ -389,7 +389,7 @@ Cada control de esta sección cierra un hallazgo concreto (entre paréntesis). L
 - Si la BD restaurada no se puede preparar (falla su copia previa o una migración, o trae versiones que esta app no tiene), se vuelve a poner `antes-de-restaurar-<marca>.db`, el log lo explica en español, se registra `backup.restauracion_fallida` en la BD que queda y el servicio arranca con la BD anterior. Una restauración nunca deja el servicio sin poder arrancar. No hay reinicio automático (`restart: "no"`) ni reinicio desde la web.
 - Antes de aplicar migraciones pendientes (por ejemplo, tras actualizar la imagen; la 0009 a centavos no tiene vuelta atrás) se crea `antes-de-migrar-<versión destino>.db` en la carpeta de backups con la API de backup de SQLite, permisos 0600 y `PRAGMA integrity_check` (C30). Si la copia falla, el servicio no arranca y no se migra nada. No se copia si no hay migraciones pendientes ni sobre el archivo vacío del primer arranque, y nunca se sobrescribe una copia anterior (la segunda lleva `-<marca>`).
 - Después de migrar, el arranque revisa los triggers de solo inserción de `auditoria`: si faltan se crean y si su SQL difiere se recrean, en una transacción junto con el evento `sistema.triggers_auditoria`.
-- Restaurar o importar exige confirmar la contraseña del admin en la misma petición. Siempre genera un evento de auditoría con el SHA-256 del archivo.
+- Importar exige confirmar la contraseña del admin en la misma petición. Restaurar no tiene petición HTTP: es manual, con el servicio detenido, y el arranque registra el evento con el SHA-256 del archivo.
 
 ### Entrada, salida y errores (S6)
 
@@ -480,7 +480,7 @@ Un ayudante `conAuditoria(ctx, tx, entidad, id, fn)` lee el estado anterior, eje
 
 ### Restauraciones y continuidad
 
-Restaurar un backup trae la bitácora de ese backup, ya verificada al subirlo (C03). Al arrancar se inserta en ella el evento `backup.restaurar` con el SHA-256 del archivo, la copia de la BD reemplazada y el último `seq` y `hash` de la cadena anterior, leídos de esa BD en solo lectura justo antes del cambio (C04a). El usuario que pidió la restauración queda en el evento `backup.restaurar` "pendiente" de la BD anterior, guardado en su copia `antes-de-restaurar-*`. Así queda registrado dónde se bifurcó la historia. Cuando exista el anclaje externo (C04b), ese último `hash` se podrá comparar con él.
+Restaurar un backup trae la bitácora de ese backup. Como la restauración es manual (no hay subida HTTP), el archivo solo se comprueba con la firma SQLite antes del intercambio y con la versión de esquema al abrir. Al arrancar se inserta en ella el evento `backup.restaurar` con el SHA-256 del archivo, la copia de la BD reemplazada y el último `seq` y `hash` de la cadena anterior, leídos de esa BD en solo lectura justo antes del cambio (C04a). El evento lo escribe el contexto de sistema (`sistema`), no un usuario: no hay petición que lo identifique. Así queda registrado dónde se bifurcó la historia. Cuando exista el anclaje externo (C04b), ese último `hash` se podrá comparar con él.
 
 ### Consulta
 
