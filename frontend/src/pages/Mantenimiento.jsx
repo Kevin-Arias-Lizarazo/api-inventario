@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { descargar, get, hoy, post } from '../api';
 import { Cargando, Microsofto } from '../components/ui';
 import { fmtFechaHora } from '../formato';
-import { confirmar } from '../components/dialogos-api';
 
 /** Local "yyyy-mm-dd_hhmm" stamp so every downloaded backup keeps its own file name. */
 function marcaLocal() {
@@ -81,25 +80,27 @@ function EstadoSistema({ estado, error, onActualizar }) {
   );
 }
 
-/** Restart steps shown after a database restore (it is applied when the service starts). */
-function PasosReinicio() {
+/** Restore status reported by GET /api/sistema/estado, when the server includes it. */
+function EstadoRestauracion({ estado }) {
+  if (!estado) return null;
+  const ultima = estado.ultimaRestauracion;
   return (
-    <div className="texto-aviso" role="status">
-      <p><strong>Falta un paso: reinicie el servicio para aplicar la restauración.</strong></p>
-      <ol>
-        <li>Pida a los demás usuarios que guarden su trabajo y cierren la aplicación.</li>
-        <li>
-          En este equipo: doble clic en <strong>Inventario - Detener</strong> y luego en{' '}
-          <strong>Inventario - Iniciar</strong>. O en Docker Desktop: <em>Containers</em> → contenedor de la
-          aplicación → botón <em>Restart</em>.
-        </li>
-        <li>
-          En un servidor: <code>docker compose -f docker-compose.prod.yml restart api</code> (en la carpeta{' '}
-          <code>api</code>).
-        </li>
-        <li>Vuelva a iniciar sesión. Antes de reemplazarla, la base actual se guarda como copia en la carpeta de backups del servidor.</li>
-      </ol>
-    </div>
+    <>
+      {estado.restauracionPendiente === true && (
+        <p className="texto-aviso" role="status">
+          Hay una restauración validada esperando: reinicie el servicio para aplicarla.
+        </p>
+      )}
+      {ultima?.aplicada && (
+        <p className="texto-aviso" role="status">La última restauración se aplicó correctamente.</p>
+      )}
+      {ultima && !ultima.aplicada && (
+        <p className="texto-error" role="alert">
+          La última restauración no se aplicó: {ultima.motivo || 'motivo desconocido'}. Revise el archivo y
+          vuelva a intentarlo.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -108,10 +109,9 @@ export default function Mantenimiento() {
   const [csv, setCsv] = useState('nombre,telefono,correo,direccion\n');
   const [resultado, setResultado] = useState(null);
   const [errores, setErrores] = useState(null);
-  // Backup section feedback: { tipo: 'ok' | 'error', texto } plus restart steps after a DB restore.
+  // Backup section feedback: { tipo: 'ok' | 'error', texto }.
   const [msg, setMsg] = useState(null);
-  const [reinicioPendiente, setReinicioPendiente] = useState(false);
-  // Action in progress ('backup', 'uploads', 'restaurar', 'restaurar-uploads', 'importar') or null.
+  // Action in progress ('backup', 'uploads', 'importar') or null.
   const [ocupado, setOcupado] = useState(null);
   const [estado, setEstado] = useState(null);
   const [errorEstado, setErrorEstado] = useState(null);
@@ -156,42 +156,6 @@ export default function Mantenimiento() {
     });
   }
 
-  async function restaurar(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-    const ok = await confirmar(
-      `¿Restaurar la base de datos con "${file.name}"? Todos los datos actuales se reemplazarán por los del archivo `
-      + 'cuando reinicie el servicio (la base actual queda guardada como copia).',
-      { titulo: 'Restaurar backup', aceptar: 'Restaurar', peligro: true },
-    );
-    if (!ok) return;
-    await ejecutar('restaurar', async () => {
-      const fd = new FormData();
-      fd.append('archivo', file);
-      const r = await post('/api/backup/restaurar', fd);
-      setMsg({ tipo: 'ok', texto: r?.mensaje || 'Backup validado.' });
-      setReinicioPendiente(true);
-    });
-  }
-
-  async function restaurarUploads(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
-    const ok = await confirmar(
-      `¿Restaurar las imágenes y archivos subidos con "${file.name}"?`,
-      { titulo: 'Restaurar uploads', aceptar: 'Restaurar', peligro: true },
-    );
-    if (!ok) return;
-    await ejecutar('restaurar-uploads', async () => {
-      const fd = new FormData();
-      fd.append('archivo', file);
-      const r = await post('/api/backup/restaurar-uploads', fd);
-      setMsg({ tipo: 'ok', texto: r?.mensaje || 'Uploads restaurados.' });
-    });
-  }
-
   async function importar(e) {
     e.preventDefault();
     setErrores(null); setResultado(null);
@@ -227,16 +191,6 @@ export default function Mantenimiento() {
         <button type="button" className="btn btn-primario" onClick={descargarUploads} disabled={hayAccion}>
           {ocupado === 'uploads' ? 'Comprimiendo archivos…' : 'Descargar uploads (.zip)'}
         </button>
-        <label className={`btn btn-borde${hayAccion ? ' btn-deshabilitado' : ''}`} aria-disabled={hayAccion}>
-          {ocupado === 'restaurar' ? 'Validando backup…' : 'Restaurar backup'}
-          <input type="file" accept=".db,application/octet-stream" className="oculto-accesible"
-            onChange={restaurar} disabled={hayAccion} />
-        </label>
-        <label className={`btn btn-borde${hayAccion ? ' btn-deshabilitado' : ''}`} aria-disabled={hayAccion}>
-          {ocupado === 'restaurar-uploads' ? 'Restaurando archivos…' : 'Restaurar uploads (.zip)'}
-          <input type="file" accept=".zip,application/zip" className="oculto-accesible"
-            onChange={restaurarUploads} disabled={hayAccion} />
-        </label>
       </div>
       <div aria-live="polite">
         {msg && (
@@ -244,8 +198,43 @@ export default function Mantenimiento() {
             {msg.texto}
           </p>
         )}
-        {reinicioPendiente && <PasosReinicio />}
       </div>
+
+      <h3>Restaurar un backup</h3>
+      <p className="texto-aviso">
+        La restauración se hace con la aplicación detenida, copiando los archivos a mano; esta pantalla no
+        sube archivos. Antes de restaurar, descargue un backup actual: la base que se reemplace queda
+        guardada como copia en la carpeta de backups configurada.
+      </p>
+      <div aria-live="polite">
+        <EstadoRestauracion estado={estado} />
+      </div>
+      <h4>Base de datos (.db)</h4>
+      <ol>
+        <li>Pida a los demás usuarios que guarden su trabajo y detenga el servicio.</li>
+        <li>
+          Copie el archivo descargado con el nombre <code>restaurar-pendiente.db</code> en la carpeta de
+          datos configurada (la misma donde vive la base de datos actual).
+        </li>
+        <li>
+          Vuelva a iniciar el servicio. La aplicación valida el archivo y lo aplica al arrancar; si no es
+          una base de datos válida lo descarta y deja la actual intacta.
+        </li>
+      </ol>
+      <h4>Imágenes y archivos (.zip)</h4>
+      <ol>
+        <li>Detenga el servicio.</li>
+        <li>
+          Extraiga el contenido del ZIP sobre la carpeta de uploads configurada, reemplazando los archivos
+          existentes.
+        </li>
+        <li>Vuelva a iniciar el servicio.</li>
+      </ol>
+      <p className="texto-aviso">
+        Para detener e iniciar use el mismo método con el que administra la aplicación: los accesos
+        directos del equipo, Docker Desktop (contenedor → <em>Stop</em> / <em>Start</em>) o los comandos de
+        Docker Compose del servidor.
+      </p>
 
       <h3>Importar CSV</h3>
       <p className="texto-aviso">Recursos: proveedores, materiales, consumibles, epp. Primera fila = encabezados.</p>
