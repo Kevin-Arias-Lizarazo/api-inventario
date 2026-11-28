@@ -1225,11 +1225,6 @@ async function main() {
   const bkZip = await request("/api/backup/exportar-uploads", { method: "POST", bin: true });
   ok("POST backup exportar-uploads", bkZip.status === 200 && bkZip.bytes > 20,
     `status=${bkZip.status} bytes=${bkZip.bytes}`);
-  const fdZip = new FormData();
-  fdZip.append("archivo", new Blob([bkZip.data], { type: "application/zip" }), "uploads.zip");
-  const restUp = await request("/api/backup/restaurar-uploads", { method: "POST", blob: fdZip });
-  ok("POST backup restaurar-uploads", restUp.status === 200 && typeof restUp.data?.mensaje === "string",
-    `status=${restUp.status}`);
 
   // ===== Escaneo de lotes (escaneo-lotes) =====
   // Fixtures propios del bloque (por runId); el bloque legacy no se toca.

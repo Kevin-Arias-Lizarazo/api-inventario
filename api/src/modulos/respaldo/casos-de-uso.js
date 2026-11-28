@@ -1,11 +1,11 @@
 // @ts-check
 // Port of Java BackupAplicacion. Every operation is audited with the SHA-256 of the file
-// involved (download, uploads export, restore, uploads restore), including rejected restores.
+// involved (download, uploads export, restore), including rejected restores.
 // Files are always handled on disk (streamed), never whole in memory.
 import { ErrorDominio, invalido } from '#nucleo/errores.js';
 import {
-  NOMBRE_DESCARGA_BD, RUTA_ZIP_INVALIDA, marcaArchivo, nombreCopiaBd, nombreZipUploads,
-  validarInspeccion, nombreEnUploads, mensajeDe,
+  NOMBRE_DESCARGA_BD, marcaArchivo, nombreCopiaBd, nombreZipUploads,
+  validarInspeccion, mensajeDe,
 } from './dominio.js';
 
 /** @typedef {import('./dominio.js').InspeccionBackup} InspeccionBackup */
@@ -113,25 +113,6 @@ export const crearCasosRespaldo = ({ repo, ahoraLocal, transaccion, auditor }) =
         throw e instanceof ErrorDominio ? e : invalido(motivo);
       }
       auditar(ctx, 'backup.restaurar', { sha256, bytes, estado: 'pendiente' }, { motivo: 'Se aplicará al reiniciar el servicio' });
-    },
-
-    /**
-     * POST /api/backup/restaurar-uploads: extracts the ZIP over the uploads directory.
-     * @param {string | null} ruta temp file of the upload
-     * @param {ContextoAuditoria} ctx
-     */
-    async restaurarUploads(ruta, ctx) {
-      const bytes = await tamanoSubida(ruta);
-      if (!ruta || bytes === 0) throw invalido('Archivo ZIP vacío');
-      const sha256 = await repo.sha256(ruta);
-      try {
-        await repo.extraerUploads(ruta, nombreEnUploads);
-      } catch (e) {
-        const motivo = mensajeDe(e) === RUTA_ZIP_INVALIDA ? RUTA_ZIP_INVALIDA : `No se pudo restaurar uploads: ${mensajeDe(e)}`;
-        auditar(ctx, 'backup.restaurar-uploads', { sha256, bytes }, { motivo, resultado: 'RECHAZADO' });
-        throw invalido(motivo);
-      }
-      auditar(ctx, 'backup.restaurar-uploads', { sha256, bytes });
     },
   };
 };
