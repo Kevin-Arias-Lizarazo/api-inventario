@@ -270,6 +270,27 @@ export const cargarConfig = (env) => {
       `${variable}: no puede apuntar a DATA_DIR/tmp (${dirTemporal}); esa carpeta es temporal y puede borrarse`));
   }
 
+  // The uploads ZIP packs everything inside dirUploads and restores it over that same folder:
+  // it must not overlap the folders that hold backups, logs, sessions or the uploaded-file backups,
+  // or the ZIP would include and overwrite them. Overlap in either direction is rejected.
+  /** @type {Array<[string, string]>} */
+  const ajenasAArchivosSubidos = [
+    ['APP_BACKUPS_DIR', dirBackups],
+    ['APP_LOGS_DIR', dirLogs],
+    ['SESIONES_DB', path.dirname(rutaBdSesiones)],
+    ['APP_UPLOADS_BACKUPS_DIR', dirUploadsBackups],
+  ];
+  const solapadas = ajenasAArchivosSubidos
+    .filter(([, p]) => dentroDe(dirUploads, p) || dentroDe(p, dirUploads));
+  if (solapadas.length) {
+    throw errorConfiguracion([
+      `APP_UPLOADS_DIR: no puede ser la misma carpeta ni contener o estar contenida en ${
+        solapadas.map(([variable]) => variable).join(', ')
+      }, porque el ZIP de archivos subidos las incluiría o sobrescribiría. `
+      + 'Use una subcarpeta propia de DATA_DIR para los archivos subidos',
+    ]);
+  }
+
   const secretoFirmaEntorno = e.SECRETO_FIRMA.trim() === '' ? null : e.SECRETO_FIRMA;
   return {
     entorno: e.NODE_ENV,

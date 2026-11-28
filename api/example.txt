@@ -21,6 +21,9 @@ DATA_DIR=/data
 # APP_UPLOADS_DIR=uploads
 # APP_LOGS_DIR=logs
 # APP_BACKUPS_DIR=backups
+# APP_UPLOADS_DIR must not be, contain or sit inside APP_BACKUPS_DIR, APP_LOGS_DIR, the sessions
+# folder (the folder of SESIONES_DB) or APP_UPLOADS_BACKUPS_DIR: the uploads ZIP would include or
+# overwrite them. The server does not start if it does.
 # Copies of the uploaded files (images). Default: uploads-backups under DATA_DIR.
 # It cannot point inside DATA_DIR/tmp: that folder is emptied on every start.
 # APP_UPLOADS_BACKUPS_DIR=uploads-backups

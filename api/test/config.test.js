@@ -85,6 +85,61 @@ test('persistent paths cannot live in DATA_DIR/tmp', () => {
   assert.equal(config({}).dirTemporal, path.join(path.resolve('/tmp/datos-prueba'), 'tmp'));
 });
 
+// ---- APP_UPLOADS_DIR must not overlap the other data folders ----
+
+test('APP_UPLOADS_DIR cannot be or sit inside APP_BACKUPS_DIR, nor contain it', () => {
+  rechaza({ APP_UPLOADS_DIR: 'backups', APP_BACKUPS_DIR: 'backups' }, 'APP_UPLOADS_DIR', /APP_BACKUPS_DIR/);
+  rechaza({ APP_UPLOADS_DIR: 'backups/imagenes' }, 'APP_UPLOADS_DIR', /APP_BACKUPS_DIR/);
+  rechaza({ APP_UPLOADS_DIR: 'datos-x', APP_BACKUPS_DIR: 'datos-x/backups' }, 'APP_UPLOADS_DIR', /APP_BACKUPS_DIR/);
+});
+
+test('APP_UPLOADS_DIR cannot be or sit inside APP_LOGS_DIR, nor contain it', () => {
+  rechaza({ APP_UPLOADS_DIR: 'logs', APP_LOGS_DIR: 'logs' }, 'APP_UPLOADS_DIR', /APP_LOGS_DIR/);
+  rechaza({ APP_UPLOADS_DIR: 'logs/imagenes' }, 'APP_UPLOADS_DIR', /APP_LOGS_DIR/);
+  rechaza({ APP_UPLOADS_DIR: 'datos-x', APP_LOGS_DIR: 'datos-x/logs' }, 'APP_UPLOADS_DIR', /APP_LOGS_DIR/);
+});
+
+test('APP_UPLOADS_DIR cannot be or sit inside the sessions folder, nor contain it', () => {
+  // The sessions folder is the directory of SESIONES_DB (default DATA_DIR/sesiones).
+  rechaza({ APP_UPLOADS_DIR: 'sesiones' }, 'APP_UPLOADS_DIR', /SESIONES_DB/);
+  rechaza({ APP_UPLOADS_DIR: 'sesiones/copias' }, 'APP_UPLOADS_DIR', /SESIONES_DB/);
+  rechaza({ APP_UPLOADS_DIR: 'datos-x', SESIONES_DB: 'datos-x/sesiones/otra.db' }, 'APP_UPLOADS_DIR', /SESIONES_DB/);
+});
+
+test('APP_UPLOADS_DIR cannot be or sit inside APP_UPLOADS_BACKUPS_DIR, nor contain it', () => {
+  rechaza({ APP_UPLOADS_DIR: 'uploads-backups' }, 'APP_UPLOADS_DIR', /APP_UPLOADS_BACKUPS_DIR/);
+  rechaza({ APP_UPLOADS_DIR: 'uploads-backups/imagenes' }, 'APP_UPLOADS_DIR', /APP_UPLOADS_BACKUPS_DIR/);
+  rechaza({ APP_UPLOADS_DIR: 'datos-x', APP_UPLOADS_BACKUPS_DIR: 'datos-x/copias' }, 'APP_UPLOADS_DIR', /APP_UPLOADS_BACKUPS_DIR/);
+});
+
+test('the overlap error names the variable and never echoes the configured paths', () => {
+  assert.throws(
+    () => config({ APP_UPLOADS_DIR: 'carpeta-del-cliente-7', APP_BACKUPS_DIR: 'carpeta-del-cliente-7' }),
+    (/** @type {unknown} */ err) => {
+      assert.ok(err instanceof ErrorConfiguracion);
+      assert.match(err.message, /^Configuración inválida/);
+      assert.match(err.message, /- APP_UPLOADS_DIR: /);
+      assert.match(err.message, /APP_BACKUPS_DIR/);
+      assert.ok(!err.message.includes('carpeta-del-cliente-7'), 'path echoed');
+      return true;
+    },
+  );
+});
+
+test('the default folders and non-overlapping siblings still start', () => {
+  const datos = path.resolve('/tmp/datos-prueba');
+  const c = config({});
+  assert.equal(c.dirUploads, path.join(datos, 'uploads'));
+  assert.equal(c.dirBackups, path.join(datos, 'backups'));
+  assert.equal(c.dirLogs, path.join(datos, 'logs'));
+  assert.equal(c.dirUploadsBackups, path.join(datos, 'uploads-backups'));
+  assert.equal(path.dirname(c.rutaBdSesiones), path.join(datos, 'sesiones'));
+  // Prefix-sharing names are different folders, not nesting.
+  const otro = config({ APP_LOGS_DIR: 'uploads2', APP_BACKUPS_DIR: 'backups-viejos', APP_UPLOADS_DIR: 'subidas' });
+  assert.equal(otro.dirUploads, path.join(datos, 'subidas'));
+  assert.equal(otro.dirLogs, path.join(datos, 'uploads2'));
+});
+
 // ---- APP_UPLOADS_BACKUPS_DIR (second destination for the uploaded-file backups) ----
 
 test('APP_UPLOADS_BACKUPS_DIR: defaults to uploads-backups and accepts relative or absolute paths', () => {
