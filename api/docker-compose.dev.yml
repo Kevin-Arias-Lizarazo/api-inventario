@@ -22,6 +22,13 @@ services:
       - api-data:/data
     ports:
       - "127.0.0.1:8080:8080"
+    # Same as production: json-file (docker compose logs and Docker Desktop work) with 5 files of
+    # 20 MB, so the operational log cannot grow without limit.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
   web:
     image: node:26.13.0-alpine

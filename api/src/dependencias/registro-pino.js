@@ -1,10 +1,14 @@
 // @ts-check
 // Operational logger over pino. Separate from the audit trail.
+// Secret request headers are redacted (C15a); signed-URL parameters are removed from the logged
+// URL by the HTTP request serializer (plataforma/http/registro-peticiones.js).
 import pino from 'pino';
 
 const REDACTAR = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-install-token"]',
+  'req.headers["x-xsrf-token"]',
   'res.headers["set-cookie"]',
   '*.password',
   '*.contrasena',
@@ -28,8 +32,12 @@ const envolver = (base) => ({
 });
 
 /**
- * @param {{ nivel: string }} opciones
+ * @param {{ nivel: string, destino?: { write: (linea: string) => void } }} opciones
+ * destino: where JSON lines are written; stdout when omitted (tests inject a collector).
  * @returns {import('./contratos.js').Registro}
  */
-export const crearRegistroPino = ({ nivel }) =>
-  envolver(pino({ level: nivel, redact: { paths: REDACTAR, censor: '[REDACTADO]' } }));
+export const crearRegistroPino = ({ nivel, destino }) => {
+  /** @type {pino.LoggerOptions} */
+  const opciones = { level: nivel, redact: { paths: REDACTAR, censor: '[REDACTADO]' } };
+  return envolver(destino ? pino(opciones, destino) : pino(opciones));
+};

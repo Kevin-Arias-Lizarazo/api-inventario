@@ -25,6 +25,15 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     restart: "no"
+    # Application log (stdout) capped on disk: Docker rotates at 20 MB and keeps 5 (~100 MB max).
+    # json-file keeps `docker compose logs` and the Docker Desktop Logs view working, where the
+    # install token can be read (it is also in /data/install-token). Uploads in progress and the
+    # uploads ZIP use /data/tmp (on disk, mode 0700, emptied at every start), not the /tmp tmpfs.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
 volumes:
   inventario-data:

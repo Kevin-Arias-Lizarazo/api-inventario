@@ -1,7 +1,7 @@
 // @ts-check
 // File-system/SQLite adapter for backups: hot copy, pending restore, uploads ZIP in/out.
 // A restore is inspected against the live schema and the migrations in dirMigraciones (C03).
-import os from 'node:os';
+// The uploads ZIP is built in dirTemporal (C18: DATA_DIR/tmp on disk, not the /tmp tmpfs).
 import path from 'node:path';
 import {
   crearRespaldoBd, listarArchivosPlanos, tamanoArchivo, borrarArchivo,
@@ -17,6 +17,7 @@ const LIMITES_ZIP = Object.freeze({ maxEntradas: 20_000, maxBytes: 2 * 1024 * 10
  *   dirBackups: string,
  *   dirMigraciones: string,
  *   dirUploads: string,
+ *   dirTemporal: string,
  *   zip: import('#dependencias/contratos.js').LectorZip,
  *   escritorZip: import('#dependencias/contratos.js').EscritorZip,
  *   resumen: import('#dependencias/contratos.js').Resumen,
@@ -24,7 +25,7 @@ const LIMITES_ZIP = Object.freeze({ maxEntradas: 20_000, maxBytes: 2 * 1024 * 10
  * }} p
  * @returns {import('./casos-de-uso.js').RepositorioRespaldo}
  */
-export const crearRepositorioRespaldo = ({ sqlite, rutaBd, dirBackups, dirMigraciones, dirUploads, zip, escritorZip, resumen, aleatorio }) => {
+export const crearRepositorioRespaldo = ({ sqlite, rutaBd, dirBackups, dirMigraciones, dirUploads, dirTemporal, zip, escritorZip, resumen, aleatorio }) => {
   const bd = crearRespaldoBd({ sqlite, rutaBd, dirBackups, dirMigraciones, sha256: resumen.sha256 });
   return {
     copiarBd: (nombre) => bd.copiarEnCaliente(nombre),
@@ -34,7 +35,7 @@ export const crearRepositorioRespaldo = ({ sqlite, rutaBd, dirBackups, dirMigrac
     extraerUploads: async (rutaZip, renombrar) => {
       await zip.extraer(rutaZip, path.resolve(dirUploads), LIMITES_ZIP, renombrar);
     },
-    rutaTemporal: (sufijo) => path.join(os.tmpdir(), `inventario-${aleatorio.uuid()}${sufijo}`),
+    rutaTemporal: (sufijo) => path.join(path.resolve(dirTemporal), `inventario-${aleatorio.uuid()}${sufijo}`),
     tamano: tamanoArchivo,
     borrar: borrarArchivo,
     sha256: resumen.sha256Archivo,

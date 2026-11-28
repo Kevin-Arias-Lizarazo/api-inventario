@@ -8,6 +8,9 @@ import { crearCsrf } from '../../src/plataforma/seguridad/csrf.js';
 import { crearRegistroPino } from '../../src/dependencias/registro-pino.js';
 import { crearAleatorioNode, crearResumenNode } from '../../src/dependencias/cripto-node.js';
 import { crearRelojSistema } from '../../src/dependencias/reloj-sistema.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 export const SECRETO_PRUEBA = 'k9TqW2mZr7Lx4Pv8Hc3Nb6Yd1Fs5Gj0Ae';
 
@@ -37,7 +40,9 @@ export const iniciarAppPrueba = async ({ env = {}, registrar = () => {}, sesione
     registro, resumen, aleatorio, reloj: crearRelojSistema(config.zonaHoraria),
   }));
   const csrf = crearCsrf({ secreto: SECRETO_PRUEBA, resumen, aleatorio });
-  const rutas = crearRegistroRutas({ csrf, registro });
+  // Multipart uploads go to the configured temp folder (C18); an isolated one keeps tests apart.
+  const dirTemporal = mkdtempSync(path.join(os.tmpdir(), 'api-prueba-'));
+  const rutas = crearRegistroRutas({ csrf, registro, dirTemporal });
   registrar(rutas.ruta, { csrf });
   /** @type {import('express').RequestHandler} */
   const pasar = (_req, _res, next) => next();
@@ -60,6 +65,6 @@ export const iniciarAppPrueba = async ({ env = {}, registrar = () => {}, sesione
     avisos,
     csrf,
     /** @returns {Promise<void>} */
-    cerrar: () => new Promise((r) => { servidor.close(() => r()); }),
+    cerrar: () => new Promise((r) => { servidor.close(() => { rmSync(dirTemporal, { recursive: true, force: true }); r(); }); }),
   };
 };

@@ -17,9 +17,9 @@ export const registrarRutasInstalacion = (ruta, casos) => {
     metodo: 'POST', path: '/api/instalacion/completar', acceso: 'publico', csrf: false,
     entrada: { body: CompletarEntrada }, salida: InstalacionSalida,
     multipart: { archivos: ['db', 'uploads'], maxBytes: 10 * 1024 * 1024 },
-    // Reject before reading up to 20 MB of anonymous upload: once installed the endpoint is closed,
-    // and while pending a wrong X-Install-Token is refused without touching the body.
-    antesDelCuerpo: (req) => casos.verificarAntesDelCuerpo(req.get('x-install-token') ?? null),
+    // SEG-1: reject before reading up to 20 MB of anonymous upload: once installed the endpoint is
+    // closed, and while pending a wrong X-Install-Token is refused without touching the body.
+    precondicion: (req) => casos.admitir(req.get('x-install-token')),
     handler: ({ body, archivos }, ctx) =>
       casos.completar(
         {

@@ -21,6 +21,7 @@ import { crearTokenInstalacion } from '#plataforma/seguridad/token-instalacion.j
 import { resolverSecretoFirma } from '#plataforma/seguridad/secreto-firma.js';
 import { crearUrlsFirmadas } from '#plataforma/archivos/urls-firmadas.js';
 import { crearArchivos, registrarRutasArchivos } from '#plataforma/archivos/subidas.js';
+import { prepararDirTemporal } from '#plataforma/archivos/temporales.js';
 import { crearCambios, registrarRutasCambios } from '#plataforma/cambios/sse.js';
 import { crearRegistroRutas } from '#plataforma/http/ruta.js';
 import { crearApp } from '#plataforma/http/app.js';
@@ -119,6 +120,10 @@ const iniciar = async () => {
     aleatorio: deps.aleatorio,
     registro: log,
   });
+
+  // ---- Temp folder (C18): DATA_DIR/tmp, 0700, emptied before any request can use it ----
+  const restos = await prepararDirTemporal(config.dirTemporal);
+  if (restos) log.info({ dir: config.dirTemporal, restos }, 'temp folder emptied');
 
   // ---- Pending restore (Java RestauracionPendiente): swap the file BEFORE opening the database.
   // C04a: the last seq/hash of the replaced audit chain is read before the swap. ----
@@ -235,6 +240,7 @@ const iniciar = async () => {
       dirBackups: config.dirBackups,
       dirMigraciones: DIR_MIGRACIONES,
       dirUploads: config.dirUploads,
+      dirTemporal: config.dirTemporal,
       zip: deps.zip,
       escritorZip: deps.escritorZip,
       resumen: deps.resumen,
@@ -558,7 +564,7 @@ const iniciar = async () => {
   });
 
   // ---- Routes ----
-  const rutas = crearRegistroRutas({ csrf, registro: log });
+  const rutas = crearRegistroRutas({ csrf, registro: log, dirTemporal: config.dirTemporal });
   registrarRutasArchivos(rutas.ruta, archivos);
   registrarRutasCambios(rutas.ruta, cambios, sesiones);
   registrarRutasAuth(rutas.ruta, casosAuth, csrf);

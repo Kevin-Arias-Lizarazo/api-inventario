@@ -1,10 +1,10 @@
 // @ts-check
 // The ONLY place allowed to call app.get/post/... Every route declares access policy,
 // input schemas and output schema; the server refuses to start if any is missing.
-// Per request: policy -> LECTOR rule -> CSRF on writes -> Zod validation -> handler -> output filter.
+// Per request: policy -> LECTOR rule -> CSRF on writes -> precondition (optional, before any
+// upload is read) -> multipart upload -> Zod validation -> handler -> output filter.
 import { createReadStream } from 'node:fs';
 import { rm, stat } from 'node:fs/promises';
-import os from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import multer from 'multer';
 import { z } from 'zod';
@@ -58,13 +58,13 @@ import { MONTO_ENTERO, MONTO_MAXIMO_CENTAVOS, MONTO_DEMASIADO_GRANDE } from '#nu
  *   permiteLector?: boolean,
  *   csrf?: boolean,
  *   multipart?: { archivos: string[], maxBytes?: number },
- *   antesDelCuerpo?: (req: import('express').Request) => void,
+ *   precondicion?: (req: import('express').Request) => void | Promise<void>,
  * }} DefinicionRuta
  * salida: Zod schema (response is built with parse, undeclared keys are dropped),
  * null for 204 No Content, or 'crudo' when the handler writes the response itself (PDF, SSE, files).
- * antesDelCuerpo: cheap check run after the policy and BEFORE the body is read; throw to reject
- * (e.g. a public upload endpoint that is closed, or a header credential that is wrong), so nobody
- * can push a large body for nothing. It may read headers, never the body.
+ * precondicion: cheap check run after the access policy and BEFORE the multipart body is read;
+ * throwing (ErrorDominio / ErrorHttp) rejects the request without writing any temp file (SEG-1).
+ * It must not trust the body: only the method, path, headers and session are available.
  */
 
 const LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -87,6 +87,7 @@ const validarDefinicion = (d) => {
   if (!('salida' in d) || d.salida === undefined) throw new Error(`Route ${id}: missing "salida"`);
   if (typeof d.handler !== 'function') throw new Error(`Route ${id}: missing "handler"`);
   if (d.path.includes(':') && !d.entrada.params) throw new Error(`Route ${id}: path params require entrada.params`);
+  if (d.precondicion !== undefined && typeof d.precondicion !== 'function') throw new Error(`Route ${id}: invalid "precondicion"`);
 };
 
 /**
@@ -108,9 +109,11 @@ const compararRutas = (a, b) => {
  * @param {{
  *   csrf: import('../seguridad/csrf.js').Csrf,
  *   registro: import('#dependencias/contratos.js').Registro,
+ *   dirTemporal: string,
  * }} deps
+ * dirTemporal: folder for multipart uploads (C18: DATA_DIR/tmp on disk, never the /tmp tmpfs).
  */
-export const crearRegistroRutas = ({ csrf, registro }) => {
+export const crearRegistroRutas = ({ csrf, registro, dirTemporal }) => {
   /** @type {DefinicionRuta[]} */
   const definiciones = [];
 
@@ -134,14 +137,25 @@ export const crearRegistroRutas = ({ csrf, registro }) => {
       const cookie = req.cookies?.[COOKIE_CSRF];
       if (!csrf.valido(cabecera, cookie)) return next(ACCESO_DENEGADO());
     }
-    if (def.antesDelCuerpo) {
-      try {
-        def.antesDelCuerpo(req);
-      } catch (err) {
-        return next(err);
-      }
-    }
     next();
+  };
+
+  /**
+   * Runs the route's precondition before any body is read (SEG-1).
+   * @param {DefinicionRuta} def @returns {import('express').RequestHandler | null}
+   */
+  const precondicion = (def) => {
+    const verificar = def.precondicion;
+    if (!verificar) return null;
+    return async (req, _res, next) => {
+      try {
+        await verificar(req);
+      } catch (err) {
+        next(err ?? new Error(`Precondition of ${def.metodo} ${def.path} failed`));
+        return;
+      }
+      next();
+    };
   };
 
   /** @param {DefinicionRuta} def @returns {import('express').RequestHandler | null} */
@@ -149,7 +163,7 @@ export const crearRegistroRutas = ({ csrf, registro }) => {
     if (!def.multipart) return null;
     const max = def.multipart.maxBytes ?? MAX_MULTIPART;
     return multer({
-      dest: os.tmpdir(),
+      dest: dirTemporal,
       limits: { fileSize: max, files: def.multipart.archivos.length, fields: 20, parts: 30, fieldSize: 64 * 1024 },
     }).fields(def.multipart.archivos.map((name) => ({ name, maxCount: 1 })));
   };
@@ -221,6 +235,9 @@ export const crearRegistroRutas = ({ csrf, registro }) => {
     for (const def of ordenadas) {
       /** @type {import('express').RequestHandler[]} */
       const cadena = [politica(def)];
+      // The precondition goes before multer so a rejected request never writes a temp file.
+      const pre = precondicion(def);
+      if (pre) cadena.push(pre);
       const sub = subidas(def);
       if (sub) cadena.push(sub);
       cadena.push(ejecutar(def));

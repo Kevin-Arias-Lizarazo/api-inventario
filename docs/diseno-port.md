@@ -411,6 +411,8 @@ Cada control de esta sección cierra un hallazgo concreto (entre paréntesis). L
 
 - La imagen corre como usuario no root, con el sistema de archivos raíz en solo lectura. Solo `/data` y `/tmp` se pueden escribir.
 - El modelo de permisos de Node (`--permission`) restringe la escritura a `/data` y `/tmp` y la lectura a la app y a `/data`. `--allow-addons` es necesario por `better-sqlite3`.
+- Los temporales de la API (subidas en curso y el ZIP de archivos) van a `/data/tmp`, en disco, no al `tmpfs` de `/tmp` (que ocupa RAM). La carpeta tiene permisos 0700 y se vacía en cada arranque.
+- El registro de la aplicación (stdout) usa el driver `json-file` de Docker con rotación (`max-size: 20m`, `max-file: 5`), así que sigue visible con `docker compose logs` y en Docker Desktop. No guarda cabeceras secretas ni los parámetros `exp`/`sig` de las URL firmadas, ni los archivos estáticos de la SPA.
 - La configuración se valida al arrancar; si falta un secreto o una ruta, el servidor no inicia.
 - El puerto sigue atado a `127.0.0.1:8080`.
 

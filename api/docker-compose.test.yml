@@ -23,6 +23,11 @@ services:
       - api-node-modules:/app/node_modules
     tmpfs:
       - /data
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
 
   pruebas:
     build:

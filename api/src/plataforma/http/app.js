@@ -5,9 +5,9 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import { pinoHttp } from 'pino-http';
 import { manejadorErrores, ACCESO_DENEGADO } from './errores.js';
 import { montarSpa } from './spa.js';
+import { crearRegistroHttp, limpiarUrl } from './registro-peticiones.js';
 
 const LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -48,17 +48,8 @@ export const crearApp = ({ config, deps, sesiones, limites, logAccesos, rutas, a
     });
   }
 
-  app.use(
-    pinoHttp({
-      logger: /** @type {any} */ (deps.registro.nativo),
-      genReqId: (req, res) => {
-        const id = deps.aleatorio.uuid();
-        res.setHeader('X-Request-Id', id);
-        return id;
-      },
-      autoLogging: { ignore: (req) => req.url === '/api/cambios/suscripcion' },
-    }),
-  );
+  // Operational log (C15a): no exp/sig nor secret headers, no SPA static files.
+  app.use(crearRegistroHttp({ registro: deps.registro, aleatorio: deps.aleatorio }));
 
   app.use(
     helmet({
@@ -136,7 +127,8 @@ export const crearApp = ({ config, deps, sesiones, limites, logAccesos, rutas, a
         rol: u?.nivel ?? null,
         ip: req.ip ?? 'desconocida',
         metodo: req.method,
-        ruta: req.originalUrl,
+        // Same "path?query" as Java, minus signed-URL credentials (C15a).
+        ruta: limpiarUrl(req.originalUrl),
         recurso: null,
         accion: 'PETICION',
         resultado: String(res.statusCode),

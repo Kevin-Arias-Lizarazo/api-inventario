@@ -41,25 +41,29 @@ export const crearCasosInstalacion = (p) => {
   const pendiente = () => p.usuarios.usuarioRaizId() == null;
   let enCurso = false;
 
-  const verificarPendiente = () => {
+  // Shared by the pre-upload gate and completar: same order, codes and messages.
+  const exigirPendiente = () => {
     if (!pendiente()) throw invalido('La instalación ya fue completada');
   };
-
-  /**
-   * Header check run before the upload is read: the install must be pending and, when the client
-   * sends the token in X-Install-Token (the SPA always does), it must be the current one.
-   * Clients that only send the form field keep working (the token is then checked after the body).
-   * @param {string | null} tokenCabecera
-   */
-  const verificarAntesDelCuerpo = (tokenCabecera) => {
-    verificarPendiente();
-    if (tokenCabecera !== null && !p.token.valido(tokenCabecera)) throw prohibido('Token de instalación inválido');
+  /** @param {string | null | undefined} token */
+  const exigirToken = (token) => {
+    if (!p.token.valido(token)) throw prohibido('Token de instalación inválido');
   };
 
   return {
     pendiente,
-    verificarPendiente,
-    verificarAntesDelCuerpo,
+
+    /**
+     * Pre-upload gate (SEG-1), run before the multipart body is read: once installed (the
+     * permanent state) nobody can make the server store uploads. A token header, when sent, must
+     * be valid; without it the request goes on because the token may come as a form field
+     * (Instalacion.jsx sends `tokenInstalacion`), which completar checks after the upload.
+     * @param {string | null | undefined} tokenCabecera X-Install-Token header
+     */
+    admitir(tokenCabecera) {
+      exigirPendiente();
+      if (tokenCabecera) exigirToken(tokenCabecera);
+    },
 
     /**
      * @param {{
@@ -72,8 +76,9 @@ export const crearCasosInstalacion = (p) => {
      * @param {import('../../nucleo/puertos.js').ContextoAuditoria} ctx
      */
     async completar(cmd, ctx) {
-      verificarPendiente();
-      if (!p.token.valido(cmd.tokenInstalacion)) throw prohibido('Token de instalación inválido');
+      // Checked again here (defense in depth): the gate above runs before the upload.
+      exigirPendiente();
+      exigirToken(cmd.tokenInstalacion);
       if (enCurso) throw invalido('La instalación ya está en curso');
       enCurso = true;
       try {
