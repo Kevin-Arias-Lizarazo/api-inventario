@@ -70,6 +70,34 @@ const aEvento = (f) => ({
 const calcularHash = (e, sha256) => sha256(jsonCanonico(e) + e.hashPrevio);
 
 /**
+ * Recomputes the whole chain of any database with the `auditoria` table (the live one or a
+ * backup being inspected, C03), in batches of 1000 by `seq`, and reports the first broken event.
+ * @param {import('../db/conexion.js').Bd} bd
+ * @param {(s: string) => string} sha256
+ * @returns {{ valida: boolean, total: number, primerRoto: number | null, ultimoHash: string }}
+ */
+export const verificarCadena = (bd, sha256) => {
+  let previo = HASH_GENESIS;
+  let total = 0;
+  const lote = 1000;
+  let desde = 0;
+  for (;;) {
+    const filas = bd.select().from(auditoria).where(sql`${auditoria.seq} > ${desde}`).orderBy(asc(auditoria.seq)).limit(lote).all();
+    if (filas.length === 0) break;
+    for (const f of filas) {
+      const { hash, ...resto } = aEvento(f);
+      if (resto.hashPrevio !== previo || calcularHash(resto, sha256) !== hash) {
+        return { valida: false, total, primerRoto: f.seq, ultimoHash: previo };
+      }
+      previo = hash;
+      total++;
+      desde = f.seq;
+    }
+  }
+  return { valida: true, total, primerRoto: null, ultimoHash: previo };
+};
+
+/**
  * @param {{
  *   bd: import('../db/conexion.js').Bd,
  *   resumen: import('#dependencias/contratos.js').Resumen,
@@ -135,26 +163,7 @@ export const crearBitacora = ({ bd, resumen, reloj, aleatorio }) => {
    * Recomputes the whole chain and reports the first broken event.
    * @returns {{ valida: boolean, total: number, primerRoto: number | null, ultimoHash: string }}
    */
-  const verificar = () => {
-    let previo = HASH_GENESIS;
-    let total = 0;
-    const lote = 1000;
-    let desde = 0;
-    for (;;) {
-      const filas = bd.select().from(auditoria).where(sql`${auditoria.seq} > ${desde}`).orderBy(asc(auditoria.seq)).limit(lote).all();
-      if (filas.length === 0) break;
-      for (const f of filas) {
-        const { hash, ...resto } = aEvento(f);
-        if (resto.hashPrevio !== previo || calcularHash(resto, resumen.sha256) !== hash) {
-          return { valida: false, total, primerRoto: f.seq, ultimoHash: previo };
-        }
-        previo = hash;
-        total++;
-        desde = f.seq;
-      }
-    }
-    return { valida: true, total, primerRoto: null, ultimoHash: previo };
-  };
+  const verificar = () => verificarCadena(bd, resumen.sha256);
 
   /** @param {number} seq */
   const porSeq = (seq) => {

@@ -3,18 +3,35 @@
 // The live database is never overwritten while open: a validated copy is left as
 // `restaurar-pendiente.db` next to the database and swapped in at startup, BEFORE the
 // connection is opened (aplicarRestauracionPendiente, called from main.js).
+// C03: the uploaded file is inspected read-only with trusted_schema=OFF against the live schema,
+// the canonical auditoria triggers, its own audit chain and this app's migrations.
+// C04a: the swap captures the last seq/hash of the audit chain it replaces.
+// C30: copiarAntesDeMigrar keeps a checked copy before pending migrations run.
 import Database from 'better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
+import * as esquema from './esquema/index.js';
+import { compararVersiones, leerMigraciones, leerVersiones } from './migrador.js';
+import { estadoTriggersAuditoria, leerObjetos, objetosAjenos } from './integridad.js';
+import { verificarCadena } from '../auditoria/bitacora.js';
 
 /** Fixed staging name in the database directory (Java RestauracionPendiente.NOMBRE_STAGING). */
 export const NOMBRE_STAGING = 'restaurar-pendiente.db';
 
+/**
+ * Safety copies made by the app before replacing or migrating the database share the
+ * `antes-de-` prefix (antes-de-restaurar-*, antes-de-migrar-*) so a retention policy can tell
+ * them from regular backups.
+ */
+const PREFIJO_ANTES_DE_MIGRAR = 'antes-de-migrar-';
+
 const FIRMA_SQLITE = Buffer.from('SQLite format 3\u0000', 'latin1');
 
 /**
- * Result of inspecting a candidate backup file.
+ * Result of inspecting a candidate backup file. Every field defaults to a failing value, so a
+ * read error never lets a check pass.
  * @typedef {{
  *   firmaValida: boolean,
  *   legible: boolean,
@@ -22,9 +39,24 @@ const FIRMA_SQLITE = Buffer.from('SQLite format 3\u0000', 'latin1');
  *   tablas: string[],
  *   rootId: number | null,
  *   rootExiste: boolean,
+ *   versiones: { desconocidas: string[], alteradas: string[] } | null,
+ *   objetosAjenos: string[],
+ *   triggersAuditoria: import('./integridad.js').EstadoTriggers,
+ *   cadenaValida: boolean | null,
  * }} InspeccionBackup
  * legible: SQLite could open and query it. integridad: first line of PRAGMA integrity_check.
  * rootId: niveles_acceso.usuario_raiz_id of the ROOT row; rootExiste: that user id is in usuarios.
+ * versiones: esquema_version rows this app does not have / whose digest differs (null: unreadable).
+ * objetosAjenos: schema objects the live schema does not have. cadenaValida: null = not verified.
+ */
+
+/**
+ * What a backup is compared against.
+ * @typedef {{
+ *   vivo: import('./integridad.js').ObjetoEsquema[],
+ *   migraciones: import('./migrador.js').Migracion[],
+ *   sha256: (texto: string) => string,
+ * }} ReferenciaInspeccion
  */
 
 /**
@@ -60,22 +92,46 @@ const quitarModoWal = async (ruta) => {
 };
 
 /**
- * Opens the file read-only and collects what the domain needs to accept or reject it.
+ * Opens the file read-only, without trusting its schema (no functions or virtual tables it brings
+ * along run), and collects what the domain needs to accept or reject it.
  * @param {string} ruta
+ * @param {ReferenciaInspeccion} ref
  * @returns {Promise<InspeccionBackup>}
  */
-const inspeccionar = async (ruta) => {
+const inspeccionar = async (ruta, ref) => {
   /** @type {InspeccionBackup} */
-  const r = { firmaValida: await tieneFirmaSqlite(ruta), legible: false, integridad: null, tablas: [], rootId: null, rootExiste: false };
+  const r = {
+    firmaValida: await tieneFirmaSqlite(ruta),
+    legible: false,
+    integridad: null,
+    tablas: [],
+    rootId: null,
+    rootExiste: false,
+    versiones: null,
+    objetosAjenos: [],
+    triggersAuditoria: 'faltantes',
+    cadenaValida: null,
+  };
   if (!r.firmaValida) return r;
   await quitarModoWal(ruta);
   /** @type {import('better-sqlite3').Database | null} */
   let bd = null;
   try {
     bd = new Database(ruta, { readonly: true, fileMustExist: true });
+    bd.pragma('trusted_schema = OFF');
     r.integridad = String(bd.prepare('PRAGMA integrity_check(1)').pluck().get() ?? '');
-    r.tablas = /** @type {string[]} */ (bd.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").pluck().all());
+    const objetos = leerObjetos(bd);
+    r.tablas = objetos.filter((o) => o.tipo === 'table').map((o) => o.nombre);
+    r.objetosAjenos = objetosAjenos(objetos, ref.vivo);
+    r.triggersAuditoria = estadoTriggersAuditoria(objetos);
     r.legible = true;
+    // A damaged file is rejected for that reason; it is not read any further.
+    if (r.integridad !== 'ok') return r;
+    r.versiones = compararVersiones(leerVersiones(bd), ref.migraciones);
+    if (r.tablas.includes('auditoria')) {
+      // Same verification as GET /api/auditoria/verificar, over the backup (batches by seq).
+      r.cadenaValida = verificarCadena(drizzle({ client: bd, schema: esquema }), ref.sha256).valida;
+    }
     if (r.tablas.includes('niveles_acceso')) {
       const id = bd.prepare("SELECT usuario_raiz_id FROM niveles_acceso WHERE codigo = 'ROOT'").pluck().get();
       r.rootId = typeof id === 'number' || typeof id === 'bigint' ? Number(id) : null;
@@ -84,7 +140,8 @@ const inspeccionar = async (ruta) => {
       }
     }
   } catch {
-    // Not a readable database (corrupt header, encrypted, wrong page size...): legible stays false.
+    // Not a readable database (corrupt header, encrypted, wrong page size...) or a crafted schema
+    // the reads above choke on: the fields not filled yet keep their failing defaults.
   } finally {
     bd?.close();
   }
@@ -96,9 +153,11 @@ const inspeccionar = async (ruta) => {
  *   sqlite: import('better-sqlite3').Database,
  *   rutaBd: string,
  *   dirBackups: string,
+ *   dirMigraciones: string,
+ *   sha256: (texto: string) => string,
  * }} p
  */
-export const crearRespaldoBd = ({ sqlite, rutaBd, dirBackups }) => ({
+export const crearRespaldoBd = ({ sqlite, rutaBd, dirBackups, dirMigraciones, sha256 }) => ({
   /**
    * Consistent hot copy of the live database (SQLite online backup API, safe with WAL).
    * @param {string} nombre file name inside the backups directory
@@ -112,8 +171,9 @@ export const crearRespaldoBd = ({ sqlite, rutaBd, dirBackups }) => ({
   },
 
   /**
-   * Copies an uploaded file next to the database, inspects the copy and, if `validar` does not
-   * throw, atomically leaves it as the pending restore. On any failure the copy is removed.
+   * Copies an uploaded file next to the database, inspects the copy against the live schema and
+   * this app's migrations and, if `validar` does not throw, atomically leaves it as the pending
+   * restore. On any failure the copy is removed.
    * @param {string} rutaSubida
    * @param {(i: InspeccionBackup) => void} validar
    */
@@ -124,7 +184,8 @@ export const crearRespaldoBd = ({ sqlite, rutaBd, dirBackups }) => ({
     await mkdir(dir, { recursive: true });
     try {
       await copyFile(rutaSubida, tmp);
-      validar(await inspeccionar(tmp));
+      const ref = { vivo: leerObjetos(sqlite), migraciones: leerMigraciones(dirMigraciones), sha256 };
+      validar(await inspeccionar(tmp, ref));
       await rename(tmp, staging);
     } finally {
       await rm(tmp, { force: true }).catch(() => {});
@@ -154,19 +215,50 @@ export const tamanoArchivo = async (ruta) => (await stat(ruta)).size;
 /** @param {string} ruta */
 export const borrarArchivo = (ruta) => rm(ruta, { force: true }).catch(() => {});
 
+/** @typedef {{ seq: number, hash: string }} FinalCadena */
+
 /**
  * @typedef {{
  *   aplicada: boolean,
  *   sha256: string | null,
  *   copiaAnterior: string | null,
  *   motivo: string | null,
+ *   cadenaAnterior: FinalCadena | null,
  * }} ResultadoRestauracion
+ * cadenaAnterior (C04a): last event of the audit chain of the replaced database (null: none or unreadable).
  */
 
 /**
+ * C04a: last seq/hash of the audit chain of the database about to be replaced, through a
+ * read-only connection. Best effort: a damaged database must still be replaceable by a restore,
+ * so a read error only logs a warning.
+ * @param {string} ruta
+ * @param {import('#dependencias/contratos.js').Registro} registro
+ * @returns {FinalCadena | null}
+ */
+const leerFinalCadena = (ruta, registro) => {
+  /** @type {import('better-sqlite3').Database | null} */
+  let bd = null;
+  try {
+    bd = new Database(ruta, { readonly: true, fileMustExist: true });
+    if (!bd.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'auditoria'").get()) return null;
+    const f = /** @type {{ seq: unknown, hash: unknown } | undefined} */ (
+      bd.prepare('SELECT seq, hash FROM auditoria ORDER BY seq DESC LIMIT 1').get()
+    );
+    return f ? { seq: Number(f.seq), hash: String(f.hash) } : null;
+  } catch (err) {
+    registro.warn({ err }, 'last audit event of the replaced database could not be read');
+    return null;
+  } finally {
+    bd?.close();
+  }
+};
+
+/**
  * Startup step (Java RestauracionPendiente.aplicarSiExiste), BEFORE the database is opened.
- * Valid staging: the current database is checkpointed and copied to the backups directory,
- * its -wal/-shm files are removed and the staging file replaces it.
+ * Valid staging: the current database is checkpointed, the end of its audit chain is read
+ * (C04a), it is copied to the backups directory (0600), its -wal/-shm files are removed and the
+ * staging file replaces it.
  * Invalid staging (no SQLite signature): discarded so it is not retried on every start.
  * I/O error: staging is kept for the next start.
  * @param {{
@@ -187,11 +279,13 @@ export const aplicarRestauracionPendiente = async ({ rutaBd, dirBackups, marcaTi
       await rm(staging, { force: true });
       const motivo = 'El archivo no es una base de datos SQLite válida';
       registro.warn({ staging }, `pending restore discarded: ${motivo}`);
-      return { aplicada: false, sha256: null, copiaAnterior: null, motivo };
+      return { aplicada: false, sha256: null, copiaAnterior: null, motivo, cadenaAnterior: null };
     }
     const sha256 = await sha256Archivo(staging);
     /** @type {string | null} */
     let copiaAnterior = null;
+    /** @type {FinalCadena | null} */
+    let cadenaAnterior = null;
     if (existsSync(destino)) {
       // Fold the WAL into the main file so the safety copy is complete.
       const actual = new Database(destino);
@@ -200,18 +294,104 @@ export const aplicarRestauracionPendiente = async ({ rutaBd, dirBackups, marcaTi
       } finally {
         actual.close();
       }
+      // C04a: where the replaced history ends, before anything is moved.
+      cadenaAnterior = leerFinalCadena(destino, registro);
       await mkdir(dirBackups, { recursive: true });
       copiaAnterior = path.resolve(dirBackups, `antes-de-restaurar-${marcaTiempo}.db`);
       await copyFile(destino, copiaAnterior);
+      await chmod(copiaAnterior, 0o600);
     }
     // A stale WAL of the old database must never be replayed over the restored one.
     await rm(`${destino}-wal`, { force: true });
     await rm(`${destino}-shm`, { force: true });
     await rename(staging, destino);
-    registro.info({ sha256, copiaAnterior }, 'pending restore applied');
-    return { aplicada: true, sha256, copiaAnterior, motivo: null };
+    registro.info({
+      sha256, copiaAnterior,
+      ultimoSeqAnterior: cadenaAnterior?.seq ?? null, ultimoHashAnterior: cadenaAnterior?.hash ?? null,
+    }, 'pending restore applied');
+    return { aplicada: true, sha256, copiaAnterior, motivo: null, cadenaAnterior };
   } catch (err) {
     registro.error({ err }, 'pending restore could not be applied; kept for next start');
-    return { aplicada: false, sha256: null, copiaAnterior: null, motivo: err instanceof Error ? err.message : String(err) };
+    return { aplicada: false, sha256: null, copiaAnterior: null, motivo: err instanceof Error ? err.message : String(err), cadenaAnterior: null };
+  }
+};
+
+/**
+ * C03: puts the pre-restore copy back as the database after the restored one could not be
+ * migrated. The connection must be closed. The copy stays in the backups directory; the failed
+ * restored file is replaced atomically (the uploaded original is still with the admin).
+ * @param {string} rutaBd
+ * @param {string} copiaAnterior
+ */
+export const volverABaseAnterior = async (rutaBd, copiaAnterior) => {
+  const destino = path.resolve(rutaBd);
+  const tmp = `${destino}.reversion.tmp`;
+  try {
+    await copyFile(copiaAnterior, tmp);
+    await rm(`${destino}-wal`, { force: true });
+    await rm(`${destino}-shm`, { force: true });
+    await rename(tmp, destino);
+  } finally {
+    await rm(tmp, { force: true }).catch(() => {});
+  }
+};
+
+/**
+ * Creates an empty file with mode 0600 that did not exist before ('wx'): `<base>.db`, or
+ * `<base>-<marca>.db` (then `<base>-<marca>-<n>.db`) when taken. An earlier copy is never overwritten.
+ * @param {string} dir
+ * @param {string} base
+ * @param {string} marca
+ * @returns {Promise<string>}
+ */
+const crearArchivoNuevo = async (dir, base, marca) => {
+  for (let n = 0; ; n++) {
+    const nombre = n === 0 ? `${base}.db` : n === 1 ? `${base}-${marca}.db` : `${base}-${marca}-${n}.db`;
+    const ruta = path.join(dir, nombre);
+    try {
+      const fh = await open(ruta, 'wx', 0o600);
+      await fh.close();
+      return ruta;
+    } catch (err) {
+      if (/** @type {NodeJS.ErrnoException} */ (err).code !== 'EEXIST' || n >= 100) throw err;
+    }
+  }
+};
+
+/**
+ * C30: before pending migrations run, a consistent copy of the database (SQLite online backup
+ * API) is written to `<backups>/antes-de-migrar-<target version>.db`: mode 0600 from the moment it
+ * exists, standalone (rollback-journal header) and checked with PRAGMA integrity_check.
+ * Throws when the copy cannot be made or is not sound (it is removed then); the caller must not
+ * migrate in that case.
+ * @param {{
+ *   sqlite: import('better-sqlite3').Database,
+ *   dirBackups: string,
+ *   version: string,
+ *   marcaTiempo: string,
+ * }} p
+ * @returns {Promise<string>} path of the copy
+ */
+export const copiarAntesDeMigrar = async ({ sqlite, dirBackups, version, marcaTiempo }) => {
+  await mkdir(dirBackups, { recursive: true });
+  const destino = await crearArchivoNuevo(path.resolve(dirBackups), `${PREFIJO_ANTES_DE_MIGRAR}${version}`, marcaTiempo);
+  try {
+    await sqlite.backup(destino);
+    await chmod(destino, 0o600);
+    await quitarModoWal(destino);
+    const copia = new Database(destino, { readonly: true, fileMustExist: true });
+    /** @type {string} */
+    let integridad;
+    try {
+      integridad = String(copia.prepare('PRAGMA integrity_check(1)').pluck().get() ?? '');
+    } finally {
+      copia.close();
+    }
+    if (integridad !== 'ok') throw new Error(`integrity_check of the copy: ${integridad}`);
+    return destino;
+  } catch (err) {
+    await rm(destino, { force: true }).catch(() => {});
+    await rm(`${destino}-journal`, { force: true }).catch(() => {});
+    throw err;
   }
 };

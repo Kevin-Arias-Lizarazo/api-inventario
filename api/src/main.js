@@ -8,6 +8,8 @@ import { cargarConfig, posturaSeguridad } from '#config/index.js';
 import { crearDependencias } from '#dependencias/index.js';
 import { abrirBasesDeDatos } from '#plataforma/db/conexion.js';
 import { migrar } from '#plataforma/db/migrador.js';
+import { prepararBaseDeDatos, eventosRestauracion, ErrorArranque } from '#plataforma/db/arranque.js';
+import { asegurarTriggersAuditoria } from '#plataforma/db/integridad.js';
 import { crearBitacora, CONTEXTO_SISTEMA } from '#plataforma/auditoria/bitacora.js';
 import { crearLogAccesos } from '#plataforma/auditoria/log-accesos.js';
 import { crearSesiones } from '#plataforma/seguridad/sesiones.js';
@@ -100,6 +102,7 @@ import { readFileSync } from 'node:fs';
 import { explicarErrorArranque } from '#plataforma/arranque.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIR_MIGRACIONES = path.join(RAIZ, 'drizzle', 'principal');
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
 
 const iniciar = async () => {
@@ -107,19 +110,32 @@ const iniciar = async () => {
   const deps = crearDependencias(config);
   const log = deps.registro;
 
-  // ---- Pending restore (Java RestauracionPendiente): swap the file BEFORE opening the database ----
+  // ---- Pending restore (Java RestauracionPendiente): swap the file BEFORE opening the database.
+  // C04a: the last seq/hash of the replaced audit chain is read before the swap. ----
+  const marcaTiempo = deps.reloj.ahoraLocalIso().replace(/\D/g, '').slice(0, 14);
   const restauracion = await aplicarRestauracionPendiente({
     rutaBd: config.rutaBd,
     dirBackups: config.dirBackups,
-    marcaTiempo: deps.reloj.ahoraLocalIso().replace(/\D/g, '').slice(0, 14),
+    marcaTiempo,
     sha256Archivo: deps.resumen.sha256Archivo,
     registro: log,
   });
 
-  // ---- Databases and migrations ----
-  const bases = abrirBasesDeDatos(config);
+  // ---- Databases and migrations: checked copy before pending migrations (C30); a restored
+  // database that cannot be migrated is replaced by the previous one and startup goes on (C03) ----
+  const principal = await prepararBaseDeDatos({
+    restauracion,
+    rutaBd: config.rutaBd,
+    dirBackups: config.dirBackups,
+    dirMigraciones: DIR_MIGRACIONES,
+    marcaTiempo,
+    abrir: () => abrirBasesDeDatos(config),
+    reloj: deps.reloj,
+    registro: log,
+  });
+  const { bases, reversion } = principal;
   const aplicadas = [
-    ...migrar(bases.sqlite, path.join(RAIZ, 'drizzle', 'principal'), deps.reloj),
+    ...principal.aplicadas,
     ...migrar(bases.sqliteSesiones, path.join(RAIZ, 'drizzle', 'sesiones'), deps.reloj),
   ];
   if (aplicadas.length) log.info({ aplicadas }, 'migrations applied');
@@ -131,20 +147,33 @@ const iniciar = async () => {
   const bitacora = crearBitacora({ bd: bases.bd, resumen: deps.resumen, reloj: deps.reloj, aleatorio: deps.aleatorio });
   /** @type {import('#nucleo/puertos.js').Auditor} */
   const auditor = { registrar: bitacora.registrar };
-  if (aplicadas.length) transaccion(() => bitacora.registrar(CONTEXTO_SISTEMA, { accion: 'sistema.migracion', motivo: aplicadas.join(', ') }));
+
+  // C03: the append-only triggers of auditoria always carry their canonical SQL (also after a
+  // restore); a repair and its audit event share one transaction.
+  const reparados = asegurarTriggersAuditoria(bases.sqlite, (r) => bitacora.registrar(CONTEXTO_SISTEMA, {
+    accion: 'sistema.triggers_auditoria',
+    entidad: { tipo: 'auditoria', id: null },
+    despues: { triggers: r },
+    motivo: 'Triggers de solo inserción de auditoria recreados al arrancar',
+  }));
+  if (reparados.length) log.warn({ reparados }, 'Se recrearon los triggers de solo inserción de auditoria');
 
   const sesiones = crearSesiones({ bdSesiones: bases.bdSesiones, resumen: deps.resumen, aleatorio: deps.aleatorio, reloj: deps.reloj });
   const cambios = crearCambios({ registro: log, sesionVigente: (id) => sesiones.vigentePorId(id) });
-  if (restauracion) {
-    // Recorded in the restored database; every session is revoked after a successful swap.
+
+  // Recorded on the database that stays: the restored one (backup.restaurar, with the last
+  // seq/hash of the replaced chain, C04a) or, after a rollback, the previous one
+  // (backup.restauracion_fallida, C03). Every session is revoked only after a swap that stays.
+  for (const evento of eventosRestauracion(restauracion, reversion)) {
+    transaccion(() => bitacora.registrar(CONTEXTO_SISTEMA, evento));
+  }
+  if (restauracion?.aplicada && !reversion) sesiones.bloquearTodas();
+  if (aplicadas.length) {
     transaccion(() => bitacora.registrar(CONTEXTO_SISTEMA, {
-      accion: 'backup.restaurar',
-      entidad: { tipo: 'backup', id: null },
-      despues: { sha256: restauracion.sha256, copiaAnterior: restauracion.copiaAnterior, estado: restauracion.aplicada ? 'aplicada' : 'no-aplicada' },
-      motivo: restauracion.aplicada ? 'Restauración aplicada al arranque' : restauracion.motivo,
-      resultado: restauracion.aplicada ? 'OK' : 'RECHAZADO',
+      accion: 'sistema.migracion',
+      despues: principal.copiaMigracion ? { copiaPrevia: principal.copiaMigracion } : undefined,
+      motivo: aplicadas.join(', '),
     }));
-    if (restauracion.aplicada) sesiones.bloquearTodas();
   }
   const intentos = crearIntentosLogin({ bd: bases.bd, reloj: deps.reloj });
   const secretoFirma = await resolverSecretoFirma({
@@ -197,6 +226,7 @@ const iniciar = async () => {
       sqlite: bases.sqlite,
       rutaBd: config.rutaBd,
       dirBackups: config.dirBackups,
+      dirMigraciones: DIR_MIGRACIONES,
       dirUploads: config.dirUploads,
       zip: deps.zip,
       escritorZip: deps.escritorZip,
@@ -557,7 +587,10 @@ const iniciar = async () => {
     iniciadoEn: deps.reloj.ahora(),
     ahora: deps.reloj.ahora,
     instalacionPendiente: () => casosInstalacion.pendiente(),
-    ultimaRestauracion: restauracion ? { aplicada: restauracion.aplicada, motivo: restauracion.motivo } : null,
+    // After a rollback (C03) the swap did not stay: report the failure, not "aplicada".
+    ultimaRestauracion: reversion
+      ? { aplicada: false, motivo: reversion.error }
+      : restauracion ? { aplicada: restauracion.aplicada, motivo: restauracion.motivo } : null,
     // Posture only: never the key, the proxy addresses or the origins themselves.
     seguridad: () => ({ ...posturaSeguridad(config), proxySinConfigurar }),
   });
@@ -615,7 +648,12 @@ const iniciar = async () => {
 };
 
 iniciar().catch((err) => {
-  // Config errors and migration failures abort startup.
+  // Config errors and migration failures abort startup. Startup problems (e.g. no safety copy
+  // before migrating, C30) are for the operator: only their Spanish message, no stack trace.
+  if (err instanceof ErrorArranque) {
+    console.error(err.message);
+    process.exit(1);
+  }
   console.error(explicarErrorArranque(err));
   console.error(err);
   process.exit(1);

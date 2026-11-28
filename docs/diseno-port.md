@@ -378,7 +378,17 @@ Cada control de esta sección cierra un hallazgo concreto (entre paréntesis). L
 ### Backup, restauración e importación (S7, A4)
 
 - Las subidas se procesan en streaming a un archivo temporal, no en memoria. Hay límites de número de entradas, tamaño descomprimido total y razón de compresión.
-- Antes de dejar la restauración pendiente se valida el archivo: firma SQLite, `PRAGMA integrity_check`, tablas requeridas, versión de esquema conocida y referencia ROOT.
+- Antes de dejar la restauración pendiente se valida el archivo, abierto en solo lectura y con `trusted_schema=OFF` (no corre ninguna función ni tabla virtual que traiga el archivo): firma SQLite, `PRAGMA integrity_check`, tablas requeridas, versión de esquema, objetos del esquema, triggers de `auditoria`, cadena de auditoría y referencia ROOT (C03). En detalle:
+  - Cada fila de `esquema_version` debe ser una migración de esta versión de la aplicación con el mismo SHA-256, sin importar los fines de línea (la misma regla del migrador). Si el backup trae versiones que la app no tiene o un SHA distinto, se rechaza: "El backup proviene de una versión más nueva o distinta de la aplicación".
+  - Lista blanca de `sqlite_master`: cada tabla, índice, trigger o vista del backup debe existir en el esquema vivo con el mismo tipo y la misma tabla; los triggers y las vistas, además, con el mismo SQL, y una tabla no puede ser virtual si la viva no lo es. Se admiten `sqlite_sequence`, `sqlite_autoindex_*` y las tablas heredadas `facturas`, `lineas_facturas` y `pagos_factura`. Un backup de una versión anterior puede tener menos objetos: se migra al arrancar.
+  - Los triggers `auditoria_sin_update` y `auditoria_sin_delete` deben estar, con su SQL canónico (sin contar espacios ni fines de línea).
+  - La cadena de hashes de la `auditoria` del backup se recalcula por lotes de `seq`, con la misma verificación de `GET /api/auditoria/verificar`.
+  - La BD del Java (sin `esquema_version` ni `auditoria`) sigue rechazada; entra solo por migración al arrancar sobre el mismo volumen.
+  - Los mensajes de rechazo son cortos, en español, dicen qué hacer y no nombran objetos del archivo.
+- Al arrancar, antes del cambio, se guarda la BD actual en `antes-de-restaurar-<marca>.db` (0600) y se lee, en solo lectura, el último `seq` y `hash` de su bitácora. El evento `backup.restaurar` escrito en la BD restaurada los lleva en `ultimoSeqAnterior` y `ultimoHashAnterior`, y también salen en el log de arranque (C04a).
+- Si la BD restaurada no se puede preparar (falla su copia previa o una migración, o trae versiones que esta app no tiene), se vuelve a poner `antes-de-restaurar-<marca>.db`, el log lo explica en español, se registra `backup.restauracion_fallida` en la BD que queda y el servicio arranca con la BD anterior. Una restauración nunca deja el servicio sin poder arrancar. No hay reinicio automático (`restart: "no"`) ni reinicio desde la web.
+- Antes de aplicar migraciones pendientes (por ejemplo, tras actualizar la imagen; la 0009 a centavos no tiene vuelta atrás) se crea `antes-de-migrar-<versión destino>.db` en la carpeta de backups con la API de backup de SQLite, permisos 0600 y `PRAGMA integrity_check` (C30). Si la copia falla, el servicio no arranca y no se migra nada. No se copia si no hay migraciones pendientes ni sobre el archivo vacío del primer arranque, y nunca se sobrescribe una copia anterior (la segunda lleva `-<marca>`).
+- Después de migrar, el arranque revisa los triggers de solo inserción de `auditoria`: si faltan se crean y si su SQL difiere se recrean, en una transacción junto con el evento `sistema.triggers_auditoria`.
 - Restaurar o importar exige confirmar la contraseña del admin en la misma petición. Siempre genera un evento de auditoría con el SHA-256 del archivo.
 
 ### Entrada, salida y errores (S6)
@@ -466,7 +476,7 @@ Un ayudante `conAuditoria(ctx, tx, entidad, id, fn)` lee el estado anterior, eje
 
 ### Restauraciones y continuidad
 
-Restaurar un backup trae la bitácora de ese backup. Al arrancar, la primera acción es insertar un evento `RESTAURAR` con el SHA-256 del archivo, el usuario que lo pidió y el último hash de la cadena anterior, que se toma del anclaje. Así queda registrado dónde se bifurcó la historia.
+Restaurar un backup trae la bitácora de ese backup, ya verificada al subirlo (C03). Al arrancar se inserta en ella el evento `backup.restaurar` con el SHA-256 del archivo, la copia de la BD reemplazada y el último `seq` y `hash` de la cadena anterior, leídos de esa BD en solo lectura justo antes del cambio (C04a). El usuario que pidió la restauración queda en el evento `backup.restaurar` "pendiente" de la BD anterior, guardado en su copia `antes-de-restaurar-*`. Así queda registrado dónde se bifurcó la historia. Cuando exista el anclaje externo (C04b), ese último `hash` se podrá comparar con él.
 
 ### Consulta
 
@@ -483,6 +493,7 @@ Las 37 tablas actuales se conservan con los mismos nombres. Un script de migraci
 - **Migración 0002 (seguridad y auditoría):** tablas `auditoria`, `intentos_login` y `esquema_version`; columnas `anulado_*` en las tablas de documentos; índices para los filtros de `/paginado`; triggers de solo inserción (SQL escrito a mano dentro de la migración, porque `drizzle-kit` no genera triggers).
 - **Migración 0003 (tipos):** dinero y cantidades a enteros escalados; fechas a UTC ISO-8601. Es un script de datos, no solo DDL.
 - Desde aquí, cada cambio de esquema se genera con `drizzle-kit generate`, se revisa el SQL en el PR y se aplica al arrancar con el migrador de Drizzle. **Nunca `drizzle-kit push` en producción**, que es el equivalente a `ddl-auto: update`.
+- Si al arrancar hay migraciones pendientes, antes de aplicarlas se guarda `antes-de-migrar-<versión destino>.db` (0600, verificada con `integrity_check`); sin esa copia no se migra (C30, detalle en "Backup, restauración e importación").
 
 ### Conversión de tipos
 

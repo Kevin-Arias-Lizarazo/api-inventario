@@ -1,7 +1,8 @@
 // @ts-check
 // Backup and restore rules (Java BackupAplicacion, RestauracionPendiente). Pure functions with
-// the exact Java messages; the extra restore checks (integrity, tables, schema version, ROOT)
-// are new in the port and reject the file before it is left pending.
+// the exact Java messages; the extra restore checks (integrity, tables, schema version, foreign
+// schema objects, auditoria triggers, audit chain, ROOT; C03) are new in the port and reject the
+// file before it is left pending. The legacy Java database (no esquema_version) stays rejected.
 import { invalido } from '#nucleo/errores.js';
 
 /**
@@ -12,7 +13,15 @@ import { invalido } from '#nucleo/errores.js';
  *   tablas: string[],
  *   rootId: number | null,
  *   rootExiste: boolean,
+ *   versiones: { desconocidas: string[], alteradas: string[] } | null,
+ *   objetosAjenos: string[],
+ *   triggersAuditoria: 'ok' | 'faltantes' | 'alterados',
+ *   cadenaValida: boolean | null,
  * }} InspeccionBackup
+ * versiones: esquema_version rows this app does not have / whose digest differs from its
+ * migration file (null: unreadable). objetosAjenos: tables, indexes, triggers or views the live
+ * schema does not have. triggersAuditoria: append-only triggers vs their canonical SQL.
+ * cadenaValida: hash chain of the backup's auditoria (null: not verified).
  */
 
 /** @typedef {{ ruta: string, nombreDescarga: string, borrar: boolean }} Descarga */
@@ -22,6 +31,9 @@ export const RUTA_ZIP_INVALIDA = 'El archivo comprimido contiene rutas no válid
 
 /** Tables any restorable backup of this API must contain. */
 const TABLAS_REQUERIDAS = ['usuarios', 'niveles_acceso', 'auditoria', 'esquema_version'];
+
+/** Ending of the C03 rejections: the fix is always a genuine backup of this application. */
+const USAR_BACKUP_GENUINO = 'use un backup descargado desde la aplicación, sin modificar';
 
 /**
  * Java DateTimeFormatter "yyyyMMdd-HHmmss" from an ISO local date-time ("2026-11-01T09:05:03.120").
@@ -39,7 +51,9 @@ export const nombreCopiaBd = (marca) => `inventario-${marca}.db`;
 export const nombreZipUploads = (marca) => `inventario-uploads-${marca}.zip`;
 
 /**
- * Accepts or rejects an inspected backup. The signature message is Java's.
+ * Accepts or rejects an inspected backup. The signature message is Java's. The schema version is
+ * checked before the objects so a backup from a newer version gets the actionable message. The
+ * messages name no object of the file.
  * @param {InspeccionBackup} i
  */
 export const validarInspeccion = (i) => {
@@ -48,6 +62,12 @@ export const validarInspeccion = (i) => {
   const faltantes = TABLAS_REQUERIDAS.filter((t) => !i.tablas.includes(t));
   if (faltantes.includes('esquema_version')) throw invalido('El backup no tiene versión de esquema (esquema_version)');
   if (faltantes.length) throw invalido(`El backup no contiene las tablas requeridas: ${faltantes.join(', ')}`);
+  if (i.versiones == null || i.versiones.desconocidas.length || i.versiones.alteradas.length) {
+    throw invalido('El backup proviene de una versión más nueva o distinta de la aplicación; actualice la aplicación o use un backup de esta versión');
+  }
+  if (i.objetosAjenos.length) throw invalido(`El backup contiene tablas, índices, triggers o vistas que la aplicación no crea; ${USAR_BACKUP_GENUINO}`);
+  if (i.triggersAuditoria !== 'ok') throw invalido(`El backup no conserva la protección de solo inserción de la auditoría; ${USAR_BACKUP_GENUINO}`);
+  if (i.cadenaValida !== true) throw invalido(`La bitácora de auditoría del backup fue alterada; ${USAR_BACKUP_GENUINO}`);
   if (i.rootId == null || !i.rootExiste) throw invalido('El backup no tiene la referencia al usuario root');
 };
 
