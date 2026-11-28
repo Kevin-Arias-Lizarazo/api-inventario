@@ -154,6 +154,7 @@ export const crearRepositorioCompras = (bd) => {
       lineas: lineas.filter((l) => l.compraId === c.id).map((l) => l.linea),
       pagos: pagos.filter((x) => x.compraId === c.id).map(aPago),
       notasMigracion: notas.filter((n) => n.compraId === c.id).map((n) => n.nota),
+      migradaDeFacturaId: c.migradaDeFacturaId,
     }));
   };
 

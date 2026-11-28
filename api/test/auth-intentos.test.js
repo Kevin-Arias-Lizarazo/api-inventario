@@ -39,8 +39,8 @@ const preparar = () => {
   const casos = crearCasosAuth({
     usuarios: /** @type {any} */ ({
       porUsername: (/** @type {string} */ u) => (u === 'admin' ? admin : null),
-      porId: () => null,
-      actualizar: (/** @type {any} */ u) => u,
+      porId: (/** @type {number} */ id) => (id === admin.id ? admin : null),
+      actualizarCredenciales: (/** @type {number} */ id, /** @type {any} */ cambios) => (id === admin.id ? { ...admin, ...cambios } : null),
       usuarioRaizId: () => 1,
       primeroConNivel: () => null,
     }),

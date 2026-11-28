@@ -12,7 +12,7 @@
 import { conflicto, noEncontrado, invalido } from '#nucleo/errores.js';
 import {
   validarCompra, validarPago, resumenPagos, sumaPagos, mismasCantidades, esTipoProducto, etiquetaCompra,
-  productosDistintos, COSTO_OBLIGATORIO, TOTAL_MENOR_QUE_PAGADO, ANULE_PAGOS,
+  productosDistintos, COSTO_OBLIGATORIO, TOTAL_MENOR_QUE_PAGADO, ANULE_PAGOS, COMPRA_MIGRADA,
 } from './dominio.js';
 
 /** @typedef {import('./dominio.js').Compra} Compra */
@@ -241,6 +241,8 @@ export const crearCasosCompras = (p) => {
     /**
      * Re-applies the whole purchase: old movements voided with compensation, new ones written,
      * last costs recomputed. With returns registered only prices and header data may change.
+     * C05: a purchase migrated from an invoice never moved stock, so its movements are neither
+     * voided nor written, and its products and quantities cannot change (409).
      * @param {number} id @param {ComandoCompra} cmd @param {ContextoAuditoria} ctx
      */
     actualizar(id, cmd, ctx) {
@@ -252,12 +254,15 @@ export const crearCasosCompras = (p) => {
         if (conDevoluciones && !mismasCantidades(actual.lineas, datos.lineas)) {
           throw conflicto('No se puede modificar una compra con devoluciones');
         }
+        const migrada = actual.migradaDeFacturaId != null;
+        if (migrada && !mismasCantidades(actual.lineas, datos.lineas)) throw conflicto(COMPRA_MIGRADA);
         if ((datos.totalCentavos ?? 0) < sumaPagos(actual.pagos)) throw conflicto(TOTAL_MENOR_QUE_PAGADO);
         validarProductos(datos);
         resolverProveedor(datos.proveedorId);
-        if (!conDevoluciones) revertirMovimientos(actual, `Edición de la compra #${id}`, ctx);
+        const mueveStock = !conDevoluciones && !migrada;
+        if (mueveStock) revertirMovimientos(actual, `Edición de la compra #${id}`, ctx);
         const c = repo.compras.actualizar(id, datos);
-        if (!conDevoluciones) aplicarMovimientos(c, ctx);
+        if (mueveStock) aplicarMovimientos(c, ctx);
         recalcularCostos([...actual.lineas, ...c.lineas], ctx);
         recalcularPromedios([...actual.lineas, ...c.lineas], ctx);
         auditor.registrar(ctx, { accion: 'compras.editar', entidad: { tipo: 'compras', id }, antes: actual, despues: c });
@@ -269,6 +274,8 @@ export const crearCasosCompras = (p) => {
 
     /**
      * C4: voids its movements with compensation, then the purchase; recomputes last costs.
+     * C05: a migrated purchase has no "Compra #id" movements (0007 wrote none and editing writes
+     * none), so nothing is voided nor compensated for it.
      * @param {number} id
      * @param {ContextoAuditoria} ctx
      */

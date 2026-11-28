@@ -15,7 +15,7 @@ import { ErrorDominio } from '../src/nucleo/errores.js';
 import { crearDecimal } from '../src/dependencias/decimal-decimaljs.js';
 import {
   validarCompra, subtotalCentavos, resumenPagos, validarPago, mismasCantidades, productosDistintos, etiquetaCompra,
-  COSTO_OBLIGATORIO, PAGO_EXCEDE_SALDO, PAGO_SIN_PRECIO, ANULE_PAGOS, TOTAL_MENOR_QUE_PAGADO,
+  COSTO_OBLIGATORIO, PAGO_EXCEDE_SALDO, PAGO_SIN_PRECIO, ANULE_PAGOS, TOTAL_MENOR_QUE_PAGADO, COMPRA_MIGRADA,
 } from '../src/modulos/compras/dominio.js';
 import { aComandoCompra, CompraEntrada, PagoEntrada } from '../src/modulos/compras/esquemas.js';
 import { MONTO_ENTERO } from '../src/nucleo/dinero.js';
@@ -121,7 +121,7 @@ test('resumenPagos: PENDIENTE, PARCIAL, PAGADA and SIN_PRECIO (exact cents)', ()
 test('validarPago: order and messages', () => {
   const compra = /** @type {import('../src/modulos/compras/dominio.js').Compra} */ ({
     id: 1, fecha: '2026-08-15', observacion: null, proveedor: null, numeroFactura: null, sinPrecio: false,
-    totalCentavos: c(5000000), lineas: [], notasMigracion: [],
+    totalCentavos: c(5000000), lineas: [], notasMigracion: [], migradaDeFacturaId: null,
     pagos: [{ id: 1, compraId: 1, fecha: '2026-08-15', montoCentavos: c(2000000), observacion: null }],
   });
   lanza(() => validarPago({ fecha: ' ', montoCentavos: 1 }, compra), 'La fecha es obligatoria');
@@ -199,7 +199,23 @@ const preparar = () => {
     auditor: { registrar: () => {} },
     notificador: { publicar: () => {} },
   });
-  return { casos, stock, costos, movimientos, conDevoluciones };
+  return { casos, stock, costos, movimientos, conDevoluciones, sqlite };
+};
+
+/**
+ * A purchase as migration 0007 creates it from an invoice without purchase: priced lines, one
+ * payment and NO stock movements.
+ * @param {import('better-sqlite3').Database} sqlite
+ */
+const insertarMigrada = (sqlite) => {
+  sqlite.exec(`
+    INSERT INTO compras (id, fecha, proveedor_id, numero_factura, total_centavos, sin_precio, migrada_de_factura_id)
+      VALUES (50, '2026-02-01', 1, 'F-2', 150075, 0, 2);
+    INSERT INTO lineas_compras (compra_id, tipo, producto_id, cantidad, costo_unitario_centavos, subtotal_centavos)
+      VALUES (50, 'MATERIAL', 1, 3, 50025, 150075);
+    INSERT INTO pagos_compra (compra_id, fecha, monto_centavos) VALUES (50, '2026-02-02', 50000);
+  `);
+  return 50;
 };
 
 test('create: stock goes in, last cost = line price, total in cents, product name joined', () => {
@@ -284,6 +300,42 @@ test('with returns only prices may change (stock untouched); voiding stays block
   assert.equal(e.totalCentavos, 1000);
   assert.equal(stock.get('MATERIAL:1'), 5);
   lanza(() => casos.compras.anular(v.id, CTX), 'No se puede eliminar una compra con devoluciones', 'conflicto');
+});
+
+test('C05: editing only the prices of a migrated purchase leaves the stock untouched', () => {
+  const { casos, sqlite, stock, movimientos, costos } = preparar();
+  const id = insertarMigrada(sqlite);
+  const e = casos.compras.actualizar(id, {
+    fecha: '2026-02-01', proveedorId: 1, numeroFactura: 'F-2',
+    lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 3, costoUnitarioCentavos: 60000 }],
+  }, CTX);
+  assert.equal(e.totalCentavos, 180000);
+  assert.equal(e.estadoPago, 'PARCIAL');
+  assert.equal(e.migradaDeFacturaId, 2);
+  assert.equal(movimientos.length, 0, 'no INGRESO and no compensation');
+  assert.equal(stock.get('MATERIAL:1'), undefined);
+  assert.equal(costos.get('MATERIAL:1'), 60000, 'the last cost still follows the invoice price');
+});
+
+test('C05: changing products or quantities of a migrated purchase is a 409; voiding it moves no stock', () => {
+  const { casos, sqlite, stock, movimientos } = preparar();
+  const id = insertarMigrada(sqlite);
+  /** @param {import('../src/modulos/compras/dominio.js').ComandoLineaCompra[]} lineas */
+  const editar = (lineas) => () => casos.compras.actualizar(id, { fecha: '2026-02-01', lineas }, CTX);
+  lanza(editar([{ tipo: 'MATERIAL', productoId: 1, cantidad: 4, costoUnitarioCentavos: 50025 }]), COMPRA_MIGRADA, 'conflicto');
+  lanza(editar([{ tipo: 'MATERIAL', productoId: 2, cantidad: 3, costoUnitarioCentavos: 50025 }]), COMPRA_MIGRADA, 'conflicto');
+  lanza(editar([
+    { tipo: 'MATERIAL', productoId: 1, cantidad: 3, costoUnitarioCentavos: 50025 },
+    { tipo: 'MATERIAL', productoId: 2, cantidad: 1, costoUnitarioCentavos: 100 },
+  ]), COMPRA_MIGRADA, 'conflicto');
+  assert.equal(movimientos.length, 0);
+
+  // Payments first (C6), then the purchase: no compensating movement is written.
+  casos.pagos.anular(casos.compras.obtener(id).pagos[0].id, CTX);
+  casos.compras.anular(id, CTX);
+  assert.equal(movimientos.length, 0);
+  assert.equal(stock.get('MATERIAL:1'), undefined);
+  lanza(() => casos.compras.obtener(id), 'Compra no encontrada', 'no-encontrado');
 });
 
 test('paged listing: estadoPago, conSaldo and numeroFactura filters', () => {

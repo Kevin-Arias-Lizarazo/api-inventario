@@ -57,6 +57,25 @@ export const crearRepositorioUsuarios = (bd) => ({
   /** @param {Usuario} u @returns {Usuario} */
   actualizar: (u) => aDominio(bd.update(usuarios).set(aFila(u)).where(eq(usuarios.id, u.id)).returning().get()),
 
+  /**
+   * C06: writes only the credential columns (password_hash, ultimo_acceso), so the level, the
+   * active flag and the block data are never rewritten from a stale read. Null when the user
+   * does not exist.
+   * @param {number} id
+   * @param {{ passwordHash?: string, ultimoAcceso?: string | null }} cambios
+   * @returns {Usuario | null}
+   */
+  actualizarCredenciales: (id, cambios) => {
+    /** @type {{ passwordHash?: string, ultimoAcceso?: string | null }} */
+    const columnas = {};
+    if (cambios.passwordHash !== undefined) columnas.passwordHash = cambios.passwordHash;
+    if (cambios.ultimoAcceso !== undefined) columnas.ultimoAcceso = cambios.ultimoAcceso;
+    const f = Object.keys(columnas).length === 0
+      ? bd.select().from(usuarios).where(eq(usuarios.id, id)).get()
+      : bd.update(usuarios).set(columnas).where(eq(usuarios.id, id)).returning().get();
+    return f ? aDominio(f) : null;
+  },
+
   /** @param {string} nivel */
   existeConNivel: (nivel) =>
     !!bd.select({ id: usuarios.id }).from(usuarios).where(sql`upper(${usuarios.nivelAcceso}) = ${nivel.toUpperCase()}`).get(),

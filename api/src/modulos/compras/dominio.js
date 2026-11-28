@@ -7,6 +7,9 @@
 //   whole document, never to its lines.
 // - A purchase whose lines have no prices at all is "sin precio" (invoice pending): it moves
 //   stock but cannot receive payments until its prices are filled in.
+// - C05: a purchase migrated from a legacy invoice without purchase (0007, migradaDeFacturaId)
+//   never moved stock: editing it never writes nor voids movements, and its products and
+//   quantities are fixed (only prices, header data and payments change).
 import { invalido } from '#nucleo/errores.js';
 import { centavos } from '#nucleo/tipos.js';
 
@@ -45,10 +48,12 @@ import { centavos } from '#nucleo/tipos.js';
 
 /**
  * Purchase as stored (non-voided payments and migration notes included).
+ * migradaDeFacturaId: legacy invoice it was created from by 0007 (no stock movements), else null.
  * @typedef {{
  *   id: number, fecha: string | null, observacion: string | null, proveedor: Proveedor | null,
  *   numeroFactura: string | null, sinPrecio: boolean, totalCentavos: Centavos | null,
  *   lineas: LineaCompra[], pagos: PagoCompra[], notasMigracion: string[],
+ *   migradaDeFacturaId: number | null,
  * }} Compra
  */
 
@@ -95,6 +100,7 @@ export const TOTAL_MENOR_QUE_PAGADO = 'El total no puede ser menor que lo pagado
 export const PAGO_EXCEDE_SALDO = 'El pago excede el saldo pendiente';
 export const PAGO_SIN_PRECIO = 'La compra no tiene precios: registre los costos de la factura antes de pagar';
 export const ANULE_PAGOS = 'Anule primero los pagos de la compra';
+export const COMPRA_MIGRADA = 'No se pueden modificar productos ni cantidades de una compra migrada de factura';
 
 /** @param {string | null | undefined} tipo @returns {tipo is TipoLinea} */
 export const esTipoLinea = (tipo) =>

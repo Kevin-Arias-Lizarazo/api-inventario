@@ -89,6 +89,10 @@ export const registrarRutasAuth = (ruta, casos, csrf) => {
     metodo: 'GET', path: '/api/auth/csrf', acceso: 'publico',
     entrada: {}, salida: CsrfSalida,
     handler: (_d, ctx) => {
+      // SEG-2: a validly signed cookie token is returned as is (cookie untouched), so another tab
+      // fetching the token does not break the open ones; a missing or invalid one is replaced.
+      const vigente = csrf.vigente(ctx.req.cookies?.[COOKIE_CSRF]);
+      if (vigente) return { token: vigente };
       const token = csrf.emitir();
       ctx.res.cookie(COOKIE_CSRF, token, { httpOnly: true, sameSite: 'strict', secure: ctx.req.secure, path: '/' });
       return { token };
