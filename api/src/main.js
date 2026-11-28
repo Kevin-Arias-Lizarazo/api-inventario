@@ -4,7 +4,7 @@
 // Modules never import each other; cross-module needs are wired here.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cargarConfig, posturaSeguridad } from '#config/index.js';
+import { cargarConfig, posturaSeguridad, ErrorConfiguracion } from '#config/index.js';
 import { crearDependencias } from '#dependencias/index.js';
 import { abrirBasesDeDatos } from '#plataforma/db/conexion.js';
 import { migrar } from '#plataforma/db/migrador.js';
@@ -110,6 +110,16 @@ const iniciar = async () => {
   const deps = crearDependencias(config);
   const log = deps.registro;
 
+  // ---- Signing key (C10): SECRETO_FIRMA, else the one persisted in DATA_DIR (generated once).
+  // The pre-C10 DATA_DIR/.secreto-firma is read only when the canonical file is absent. ----
+  const firma = await resolverSecretoFirma({
+    archivo: config.archivoSecretoFirma,
+    desdeEntorno: config.secretoFirmaEntorno,
+    archivoAnterior: config.archivoSecretoFirmaAnterior,
+    aleatorio: deps.aleatorio,
+    registro: log,
+  });
+
   // ---- Pending restore (Java RestauracionPendiente): swap the file BEFORE opening the database.
   // C04a: the last seq/hash of the replaced audit chain is read before the swap. ----
   const marcaTiempo = deps.reloj.ahoraLocalIso().replace(/\D/g, '').slice(0, 14);
@@ -176,13 +186,10 @@ const iniciar = async () => {
     }));
   }
   const intentos = crearIntentosLogin({ bd: bases.bd, reloj: deps.reloj });
-  const secretoFirma = await resolverSecretoFirma({
-    desdeEntorno: config.secretoFirma, archivo: config.archivoSecretoFirma, aleatorio: deps.aleatorio, registro: log,
-  });
-  const csrf = crearCsrf({ secreto: secretoFirma, resumen: deps.resumen, aleatorio: deps.aleatorio });
+  const csrf = crearCsrf({ secreto: firma.secreto, resumen: deps.resumen, aleatorio: deps.aleatorio });
   const limites = crearLimites({ bdSesiones: bases.bdSesiones, globalPorMinuto: config.limiteGlobalPorMinuto, authPorMinuto: config.limiteAuthPorMinuto });
   const logAccesos = crearLogAccesos({ dirLogs: config.dirLogs, reloj: deps.reloj, registro: log, retencionDias: config.logRetencionDias });
-  const urls = crearUrlsFirmadas({ secreto: secretoFirma, resumen: deps.resumen, reloj: deps.reloj });
+  const urls = crearUrlsFirmadas({ secreto: firma.secreto, resumen: deps.resumen, reloj: deps.reloj });
   const archivos = crearArchivos({ dirUploads: config.dirUploads, aleatorio: deps.aleatorio, urls, bitacora, transaccion });
   const secreto = crearSecretoRecuperacion({
     archivo: config.archivoSecreto, desdeEntorno: config.secretoRecuperacionEntorno,
@@ -648,8 +655,13 @@ const iniciar = async () => {
 };
 
 iniciar().catch((err) => {
-  // Config errors and migration failures abort startup. Startup problems (e.g. no safety copy
-  // before migrating, C30) are for the operator: only their Spanish message, no stack trace.
+  // Config errors and migration failures abort startup. Configuration problems are for the
+  // operator: only their Spanish message (no stack trace, no values).
+  if (err instanceof ErrorConfiguracion) {
+    console.error(err.message);
+    process.exit(1);
+  }
+  // Startup problems (e.g. no safety copy before migrating, C30) are for the operator too.
   if (err instanceof ErrorArranque) {
     console.error(err.message);
     process.exit(1);

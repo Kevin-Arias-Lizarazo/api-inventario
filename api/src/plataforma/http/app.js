@@ -6,9 +6,8 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { pinoHttp } from 'pino-http';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
 import { manejadorErrores, ACCESO_DENEGADO } from './errores.js';
+import { montarSpa } from './spa.js';
 
 const LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -157,18 +156,8 @@ export const crearApp = ({ config, deps, sesiones, limites, logAccesos, rutas, a
     else res.status(404).json({ mensaje: 'No encontrado' });
   });
 
-  // SPA: static assets and client-side routes (Java SpaForwardFiltro).
-  if (config.dirSpa && existsSync(path.join(config.dirSpa, 'index.html'))) {
-    const indice = path.join(config.dirSpa, 'index.html');
-    app.use(express.static(config.dirSpa, { index: 'index.html', maxAge: '1h', fallthrough: true }));
-    app.use((req, res, next) => {
-      if (req.method !== 'GET' || req.path.startsWith('/archivos/') || req.path.startsWith('/assets/')) return next();
-      const ultimo = req.path.slice(req.path.lastIndexOf('/') + 1);
-      if (ultimo.includes('.')) return next();
-      res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(indice);
-    });
-  }
+  // SPA: static assets and client-side routes (Java SpaForwardFiltro); cache policy in spa.js (C25a).
+  montarSpa(app, config.dirSpa);
 
   app.use((_req, res) => {
     res.status(404).json({ mensaje: 'No encontrado' });

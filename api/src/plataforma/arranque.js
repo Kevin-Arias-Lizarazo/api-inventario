@@ -13,7 +13,7 @@ export const explicarErrorArranque = (err) => {
   if (e.code === 'SECRETO_FIRMA_CORRUPTO') {
     return `El servidor no arrancó: la clave de firma guardada en ${ruta} está dañada. Borre ese archivo y vuelva a iniciar: se genera otra (las sesiones siguen; los enlaces de fotos se renuevan al recargar la página).`;
   }
-  if (mensaje.startsWith('Invalid configuration')) {
+  if (mensaje.startsWith('Invalid configuration') || mensaje.startsWith('Configuración inválida')) {
     return 'El servidor no arrancó: la configuración es inválida (detalle abajo).';
   }
   if (e.code === 'ENOENT' && /drizzle/.test(ruta)) {

@@ -167,8 +167,9 @@ test('diagnostics route: GET /api/sistema/estado is restricted to ADMIN and ROOT
 // ---- Startup: migrations shipped with the code and actionable startup errors ----
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { cargarConfig } from '../src/config/index.js';
+import { cargarConfig, ErrorConfiguracion } from '../src/config/index.js';
 import { explicarErrorArranque } from '../src/plataforma/arranque.js';
+import { resolverSecretoFirma } from '../src/plataforma/seguridad/secreto-firma.js';
 
 const RAIZ_API = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -182,18 +183,24 @@ test('startup: both migration folders exist in the source tree (a fresh copy can
 test('config errors name the variable, say how to fix it in Spanish and never echo the value', () => {
   const secretoCorto = 'valor-secreto-corto';
   assert.throws(() => cargarConfig({ SECRETO_FIRMA: secretoCorto, PORT: 'abc' }), (/** @type {Error} */ e) => {
-    assert.match(e.message, /^Invalid configuration: /);
-    assert.match(e.message, /Revise api\/\.env \(plantilla: api\/example\.txt\)/);
-    assert.match(e.message, /- SECRETO_FIRMA: es opcional: bórrela de api\/\.env y el servidor genera/);
-    assert.match(e.message, /- PORT: debe ser un número entre 1 y 65535/);
+    assert.match(e.message, /^Configuración inválida/);
+    assert.match(e.message, /archivo api\/\.env o sección "environment"/);
+    assert.match(e.message, /- SECRETO_FIRMA: debe tener al menos 32 caracteres/);
+    assert.match(e.message, /Ayuda: es opcional: bórrela de api\/\.env y el servidor genera/);
+    assert.match(e.message, /- PORT: [^\n]*número/);
+    assert.match(e.message, /Ayuda: debe ser un número entre 1 y 65535/);
     assert.ok(!e.message.includes(secretoCorto), 'secret value leaked into the error');
     return true;
   });
   // The signing secret is optional since the server generates it in DATA_DIR (security iteration 1).
-  assert.equal(cargarConfig({}).secretoFirma, null);
+  assert.equal(cargarConfig({}).secretoFirmaEntorno, null);
   assert.throws(
     () => cargarConfig({ SECRETO_FIRMA: 'x'.repeat(40), NODE_ENV: 'production', INSTALL_TOKEN: 'y'.repeat(20) }),
-    /- INSTALL_TOKEN: solo para pruebas/,
+    (/** @type {Error} */ e) => {
+      assert.match(e.message, /- INSTALL_TOKEN: .*no se permite en producción/);
+      assert.match(e.message, /Ayuda: solo para pruebas/);
+      return true;
+    },
   );
   // A valid configuration still loads.
   assert.equal(cargarConfig({ SECRETO_FIRMA: 'x'.repeat(40) }).puerto, 8080);
@@ -203,11 +210,10 @@ test('every security validation of the config has its own Spanish hint and never
   const publico = 'dev-solo-local-cambiar-0123456789abcdef0123456789abcdef';
   /** @type {Array<[Record<string, string>, RegExp]>} */
   const casos = [
-    [{ TRUST_PROXY: 'true' }, /- TRUST_PROXY: solo perfil servidor: la IP o rango CIDR del proxy/],
-    [{ CORS_ORIGENES: 'https://x.com/' }, /- CORS_ORIGENES: orígenes exactos separados por coma/],
-    [{ NODE_ENV: 'production', SECRETO_FIRMA: publico }, /- SECRETO_FIRMA: es opcional/],
-    [{ NODE_ENV: 'production', SECRETO_FIRMA: 'a'.repeat(40) }, /- SECRETO_FIRMA: es opcional/],
-    [{ LIMITE_AUTH_POR_MINUTO: '1' }, /- LIMITE_AUTH_POR_MINUTO: debe ser un número entero de 5 o más/],
+    [{ TRUST_PROXY: 'true' }, /Ayuda: solo perfil servidor: la IP o rango CIDR del proxy/],
+    [{ CORS_ORIGENES: 'https://x.com/' }, /Ayuda: orígenes exactos separados por coma/],
+    [{ NODE_ENV: 'production', SECRETO_FIRMA: publico }, /Ayuda: es opcional/],
+    [{ LIMITE_AUTH_POR_MINUTO: '1' }, /Ayuda: debe ser un número entero de 5 o más/],
   ];
   for (const [env, ayuda] of casos) {
     assert.throws(() => cargarConfig(env), (/** @type {Error} */ e) => {
@@ -224,11 +230,25 @@ test('every security validation of the config has its own Spanish hint and never
 
 test('startup failures get one actionable Spanish line', () => {
   const conCodigo = (/** @type {string} */ code, /** @type {string} */ ruta) => Object.assign(new Error(code), { code, path: ruta });
-  assert.match(explicarErrorArranque(new Error('Invalid configuration: x')), /configuración es inválida/);
+  assert.match(explicarErrorArranque(new Error('Configuración inválida: x')), /configuración es inválida/);
   assert.match(explicarErrorArranque(conCodigo('ENOENT', '/app/drizzle/sesiones')), /faltan los archivos de migración \(\/app\/drizzle\/sesiones\)/);
   assert.match(explicarErrorArranque(conCodigo('EACCES', '/data/inventario.db')), /no tiene permiso para usar \/data\/inventario\.db/);
   assert.match(explicarErrorArranque(conCodigo('ENOSPC', '/data')), /disco está lleno/);
   assert.match(explicarErrorArranque(conCodigo('EADDRINUSE', '')), /puerto ya está en uso/);
-  assert.match(explicarErrorArranque(conCodigo('SECRETO_FIRMA_CORRUPTO', '/data/.secreto-firma')), /clave de firma guardada en \/data\/\.secreto-firma está dañada\. Borre ese archivo/);
   assert.match(explicarErrorArranque('raro'), /error inesperado/);
+});
+
+test('a damaged signing key file stops startup with the Spanish base message (no silent rotation)', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'inv-firma-'));
+  try {
+    const archivo = path.join(dir, 'secreto-firma');
+    await writeFile(archivo, 'corta\n');
+    await assert.rejects(resolverSecretoFirma({ archivo, desdeEntorno: null, aleatorio }), (/** @type {unknown} */ err) => {
+      assert.ok(err instanceof ErrorConfiguracion);
+      assert.match(err.message, /vacío o dañado/);
+      return true;
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

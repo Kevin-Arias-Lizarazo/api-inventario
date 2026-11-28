@@ -1,8 +1,22 @@
 // @ts-check
-// Environment configuration validated with Zod at startup. The server does not start if invalid.
+// Environment configuration validated with Zod at startup. The server does not start if invalid:
+// cargarConfig throws ErrorConfiguracion, whose Spanish message names the variables to fix (never
+// their values) and is printed by main.js without a stack trace.
 import path from 'node:path';
 import { isIP } from 'node:net';
 import { z } from 'zod';
+
+/** Startup configuration problem the operator has to fix (printed without stack trace). */
+export class ErrorConfiguracion extends Error {
+  /** @param {string} mensaje Spanish, actionable, never containing secret values */
+  constructor(mensaje) {
+    super(mensaje);
+    this.name = 'ErrorConfiguracion';
+  }
+}
+
+const MINIMO_SECRETO_FIRMA = 32;
+const MINIMO_SECRETO_RECUPERACION = 24;
 
 const lista = z
   .string()
@@ -45,15 +59,11 @@ const listaValidada = (valido, ayuda) =>
     }
   });
 
-// Signing secrets committed to the repository (dev/test compose files). Anyone can read them,
-// so they would let an attacker forge CSRF tokens and signed file URLs in production.
-const SECRETOS_PUBLICOS = new Set([
+// Signing keys published in this repository (dev and test compose files): never valid in production.
+const SECRETOS_FIRMA_PUBLICOS = new Set([
   'dev-solo-local-cambiar-0123456789abcdef0123456789abcdef',
   'pruebas-0123456789abcdef0123456789abcdef0123456789',
 ]);
-
-/** @param {string} v */
-const secretoFirmaDebil = (v) => v !== '' && (SECRETOS_PUBLICOS.has(v) || new Set(v).size < 10);
 
 const Entorno = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -70,10 +80,17 @@ const Entorno = z.object({
   APP_LOGS_DIR: z.string().optional(),
   APP_BACKUPS_DIR: z.string().optional(),
   AUTH_SECRET_FILE: z.string().optional(),
-  AUTH_RECOVERY_SECRET: z.string().default(''),
-  // Optional: when empty the server generates one and keeps it in DATA_DIR/SECRETO_FIRMA_FILE.
-  SECRETO_FIRMA: z.string().trim().default('')
-    .refine((v) => v === '' || v.length >= 32, 'SECRETO_FIRMA must have at least 32 characters'),
+  // It allows resetting the ADMIN password without a session: empty (generated at install time) or long.
+  AUTH_RECOVERY_SECRET: z.string().default('').transform((s) => s.trim())
+    .refine((s) => s === '' || s.length >= MINIMO_SECRETO_RECUPERACION, {
+      message: `debe quedar vacía (el secreto se genera en la instalación) o tener al menos ${MINIMO_SECRETO_RECUPERACION} caracteres`,
+    }),
+  // C10: optional. Empty = the key persisted in DATA_DIR is used (generated on the first start).
+  SECRETO_FIRMA: z.string().default('')
+    .refine((s) => s.trim() === '' || s.length >= MINIMO_SECRETO_FIRMA, {
+      message: `debe tener al menos ${MINIMO_SECRETO_FIRMA} caracteres; déjela vacía para que el servidor genere una clave y la guarde en DATA_DIR`,
+    }),
+  // Path alias of the persisted key; normally left empty (DATA_DIR/secreto-firma).
   SECRETO_FIRMA_FILE: z.string().optional(),
   CORS_ORIGENES: listaValidada(origenValido, 'use exact origins like https://inventario.empresa.com (no "*", path or trailing slash)'),
   TRUST_PROXY: listaValidada(proxyValido, 'use the proxy IP or CIDR range (e.g. 10.0.0.5 or 172.18.0.0/16), or loopback; never "true", "*" or a hop count'),
@@ -86,49 +103,46 @@ const Entorno = z.object({
   // Fixed install token for automated test environments only (rejected in production).
   INSTALL_TOKEN: z.string().min(16).max(200).optional(),
 }).refine((e) => !(e.NODE_ENV === 'production' && e.INSTALL_TOKEN), {
-  message: 'INSTALL_TOKEN is not allowed in production',
+  message: 'no se permite en producción; elimínela del entorno',
   path: ['INSTALL_TOKEN'],
-}).refine((e) => !(e.NODE_ENV === 'production' && secretoFirmaDebil(e.SECRETO_FIRMA)), {
-  message: 'SECRETO_FIRMA is a public example or low-entropy value; remove it to let the server generate one',
+}).refine((e) => !(e.NODE_ENV === 'production' && SECRETOS_FIRMA_PUBLICOS.has(e.SECRETO_FIRMA.trim())), {
+  message: 'tiene un valor de ejemplo publicado en el repositorio (docker-compose de desarrollo o pruebas). '
+    + 'En producción déjela vacía para que el servidor genere una clave propia en DATA_DIR, o use un valor secreto distinto',
   path: ['SECRETO_FIRMA'],
 });
 
 /**
- * @typedef {{
- *   entorno: 'development' | 'test' | 'production',
- *   puerto: number,
- *   host: string,
- *   zonaHoraria: string,
- *   dirDatos: string,
- *   rutaBd: string,
- *   rutaBdSesiones: string,
- *   dirUploads: string,
- *   dirLogs: string,
- *   dirBackups: string,
- *   archivoSecreto: string,
- *   archivoTokenInstalacion: string,
- *   secretoRecuperacionEntorno: string,
- *   secretoFirma: string | null,
- *   archivoSecretoFirma: string,
- *   corsOrigenes: string[],
- *   trustProxy: string[],
- *   passwordMin: number,
- *   logNivel: string,
- *   logRetencionDias: number,
- *   dirSpa: string,
- *   limiteGlobalPorMinuto: number,
- *   limiteAuthPorMinuto: number,
- *   tokenInstalacionFijo: string | null,
- * }} Config
+ * Spanish, value-free description of one validation issue (the received value is never echoed).
+ * @param {{ code?: string, message: string, origin?: unknown, minimum?: unknown, maximum?: unknown, expected?: unknown, values?: unknown }} i
+ * @returns {string}
  */
+const describir = (i) => {
+  switch (i.code) {
+    case 'custom':
+      return i.message;
+    case 'too_small':
+      return i.origin === 'string' ? `debe tener al menos ${i.minimum} caracteres` : `debe ser mayor o igual a ${i.minimum}`;
+    case 'too_big':
+      return i.origin === 'string' ? `debe tener como máximo ${i.maximum} caracteres` : `debe ser menor o igual a ${i.maximum}`;
+    case 'invalid_value':
+      return Array.isArray(i.values) ? `debe ser uno de: ${i.values.join(', ')}` : 'valor no permitido';
+    case 'invalid_type':
+      if (i.expected === 'int') return 'debe ser un número entero';
+      return i.expected === 'number' ? 'debe ser un número' : 'tipo de valor no válido';
+    default:
+      return 'valor no válido';
+  }
+};
 
 /**
  * Operator-facing fix for each variable (Spanish, like the install guide). Never includes values.
  * @type {Record<string, string>}
  */
 const AYUDA = {
-  SECRETO_FIRMA: 'es opcional: bórrela de api/.env y el servidor genera y guarda una clave en DATA_DIR/.secreto-firma. Si la define, use 32 o más caracteres aleatorios, nunca el valor de ejemplo del repositorio',
+  SECRETO_FIRMA: 'es opcional: bórrela de api/.env y el servidor genera y guarda una clave en DATA_DIR/secreto-firma. Si la define, use 32 o más caracteres aleatorios, nunca el valor de ejemplo del repositorio',
   SECRETO_FIRMA_FILE: 'ruta del archivo de la clave de firma, relativa a DATA_DIR; normalmente se deja vacía',
+  AUTH_RECOVERY_SECRET: 'déjela vacía para que se genere en la instalación; si la define, use 24 o más caracteres aleatorios',
+  APP_UPLOADS_DIR: 'use una subcarpeta de DATA_DIR (por ejemplo uploads); nunca la carpeta que guarda secretos, porque el ZIP de archivos subidos los incluiría',
   TRUST_PROXY: 'solo perfil servidor: la IP o rango CIDR del proxy inverso (ej. 172.18.0.1 o 172.18.0.0/16) o loopback; nunca true, * ni un número. Vacía en on-premise',
   CORS_ORIGENES: 'orígenes exactos separados por coma (ej. https://inventario.empresa.com), sin *, ruta ni barra final. Vacía si la aplicación se abre desde la misma dirección que la API',
   INSTALL_TOKEN: 'solo para pruebas automatizadas: bórrela de api/.env en producción',
@@ -142,40 +156,136 @@ const AYUDA = {
   DATA_DIR: 'no puede quedar vacía; en Docker es /data',
 };
 
+/** @param {string[]} lineas */
+const errorConfiguracion = (lineas) =>
+  new ErrorConfiguracion([
+    'Configuración inválida: el servidor no arranca hasta corregir estas variables de entorno',
+    '(archivo api/.env o sección "environment" del docker-compose):',
+    ...lineas.map((l) => `- ${l}`),
+  ].join('\n'));
+
+/**
+ * @param {string} hijo
+ * @param {string} padre
+ */
+const dentroDe = (hijo, padre) => {
+  const rel = path.relative(padre, hijo);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+};
+
+/**
+ * @typedef {{
+ *   entorno: 'development' | 'test' | 'production',
+ *   puerto: number,
+ *   host: string,
+ *   zonaHoraria: string,
+ *   dirDatos: string,
+ *   dirTemporal: string,
+ *   rutaBd: string,
+ *   rutaBdSesiones: string,
+ *   dirUploads: string,
+ *   dirLogs: string,
+ *   dirBackups: string,
+ *   archivoSecreto: string,
+ *   archivoTokenInstalacion: string,
+ *   archivoSecretoFirma: string,
+ *   archivoSecretoFirmaAnterior: string | null,
+ *   secretoRecuperacionEntorno: string,
+ *   secretoFirmaEntorno: string | null,
+ *   secretoFirma: string | null,
+ *   corsOrigenes: string[],
+ *   trustProxy: string[],
+ *   passwordMin: number,
+ *   logNivel: string,
+ *   logRetencionDias: number,
+ *   dirSpa: string,
+ *   limiteGlobalPorMinuto: number,
+ *   limiteAuthPorMinuto: number,
+ *   tokenInstalacionFijo: string | null,
+ * }} Config
+ * archivoSecretoFirma: key used when SECRETO_FIRMA is empty (see plataforma/seguridad/secreto-firma.js).
+ * archivoSecretoFirmaAnterior: old DATA_DIR/.secreto-firma convention, read once for compatibility.
+ * secretoFirmaEntorno: SECRETO_FIRMA as given, or null when empty. secretoFirma is its legacy alias.
+ */
+
 /**
  * @param {NodeJS.ProcessEnv} env
  * @returns {Config}
+ * @throws {ErrorConfiguracion}
  */
 export const cargarConfig = (env) => {
   const r = Entorno.safeParse(env);
   if (!r.success) {
-    const detalle = r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-    const variables = [...new Set(r.error.issues.map((i) => String(i.path[0] ?? '')))].filter(Boolean);
-    const ayuda = variables
-      .map((v) => `  - ${v}: ${AYUDA[v] ?? 'valor inválido; compare con api/example.txt'}`)
-      .join('\n');
-    throw new Error(`Invalid configuration: ${detalle}\nRevise api/.env (plantilla: api/example.txt):\n${ayuda}`);
+    throw errorConfiguracion(r.error.issues.map((i) => {
+      const variable = String(i.path[0] ?? 'entorno');
+      const ayuda = AYUDA[variable];
+      return `${variable}: ${describir(i)}${ayuda ? `\n  Ayuda: ${ayuda}` : ''}`;
+    }));
   }
   const e = r.data;
   const datos = path.resolve(e.DATA_DIR);
   /** @param {string | undefined} v @param {string} defecto */
   const ruta = (v, defecto) => path.resolve(datos, v ?? defecto);
+  const dirTemporal = path.join(datos, 'tmp');
+  const dirUploads = ruta(e.APP_UPLOADS_DIR, 'uploads');
+  const archivoSecreto = ruta(e.AUTH_SECRET_FILE, '.env.auth');
+  const archivoTokenInstalacion = path.join(datos, 'install-token');
+  const archivoSecretoFirma = ruta(e.SECRETO_FIRMA_FILE, 'secreto-firma');
+  // Before C10 the key lived in DATA_DIR/.secreto-firma; read it once when the canonical file is absent.
+  const archivoSecretoFirmaAnterior = e.SECRETO_FIRMA_FILE ? null : path.join(datos, '.secreto-firma');
+
+  // The uploads ZIP packs every file directly inside dirUploads: no secret may live there.
+  if ([archivoSecreto, archivoTokenInstalacion, archivoSecretoFirma]
+    .some((a) => path.dirname(a) === dirUploads)) {
+    throw errorConfiguracion([
+      'APP_UPLOADS_DIR: no puede ser la carpeta donde se guardan los secretos (DATA_DIR o la de AUTH_SECRET_FILE), '
+      + 'porque el ZIP de archivos subidos los incluiría. Use una subcarpeta, por ejemplo APP_UPLOADS_DIR=uploads',
+    ]);
+  }
+
+  const rutaBd = ruta(e.INVENTARIO_DB, 'inventario.db');
+  const rutaBdSesiones = ruta(e.SESIONES_DB, 'sesiones/sesiones.db');
+  const dirLogs = ruta(e.APP_LOGS_DIR, 'logs');
+  const dirBackups = ruta(e.APP_BACKUPS_DIR, 'backups');
+
+  // DATA_DIR/tmp is transient (staging/restores): persistent data must never live there.
+  /** @type {Array<[string, string]>} */
+  const persistentes = [
+    ['INVENTARIO_DB', rutaBd],
+    ['SESIONES_DB', rutaBdSesiones],
+    ['APP_UPLOADS_DIR', dirUploads],
+    ['APP_LOGS_DIR', dirLogs],
+    ['APP_BACKUPS_DIR', dirBackups],
+    ['AUTH_SECRET_FILE', archivoSecreto],
+    ['SECRETO_FIRMA_FILE', archivoSecretoFirma],
+  ];
+  const enTemporal = persistentes.filter(([, p]) => dentroDe(p, dirTemporal));
+  if (enTemporal.length) {
+    throw errorConfiguracion(enTemporal.map(([variable]) =>
+      `${variable}: no puede apuntar a DATA_DIR/tmp (${dirTemporal}); esa carpeta es temporal y puede borrarse`));
+  }
+
+  const secretoFirmaEntorno = e.SECRETO_FIRMA.trim() === '' ? null : e.SECRETO_FIRMA;
   return {
     entorno: e.NODE_ENV,
     puerto: e.PORT,
     host: e.HOST,
     zonaHoraria: e.TZ,
     dirDatos: datos,
-    rutaBd: ruta(e.INVENTARIO_DB, 'inventario.db'),
-    rutaBdSesiones: ruta(e.SESIONES_DB, 'sesiones/sesiones.db'),
-    dirUploads: ruta(e.APP_UPLOADS_DIR, 'uploads'),
-    dirLogs: ruta(e.APP_LOGS_DIR, 'logs'),
-    dirBackups: ruta(e.APP_BACKUPS_DIR, 'backups'),
-    archivoSecreto: ruta(e.AUTH_SECRET_FILE, '.env.auth'),
-    archivoTokenInstalacion: path.join(datos, 'install-token'),
-    secretoRecuperacionEntorno: e.AUTH_RECOVERY_SECRET.trim(),
-    secretoFirma: e.SECRETO_FIRMA === '' ? null : e.SECRETO_FIRMA,
-    archivoSecretoFirma: ruta(e.SECRETO_FIRMA_FILE, '.secreto-firma'),
+    dirTemporal,
+    rutaBd,
+    rutaBdSesiones,
+    dirUploads,
+    dirLogs,
+    dirBackups,
+    archivoSecreto,
+    archivoTokenInstalacion,
+    archivoSecretoFirma,
+    archivoSecretoFirmaAnterior,
+    secretoRecuperacionEntorno: e.AUTH_RECOVERY_SECRET,
+    secretoFirmaEntorno,
+    // Legacy alias kept for callers from previous iterations; main.js uses secretoFirmaEntorno.
+    secretoFirma: secretoFirmaEntorno,
     corsOrigenes: e.CORS_ORIGENES,
     trustProxy: e.TRUST_PROXY,
     passwordMin: e.PASSWORD_MIN,
@@ -196,7 +306,7 @@ export const cargarConfig = (env) => {
  */
 export const posturaSeguridad = (config) => ({
   perfil: config.trustProxy.length > 0 ? 'servidor' : 'on-premise',
-  claveFirma: config.secretoFirma ? 'entorno' : 'generada',
+  claveFirma: config.secretoFirmaEntorno ? 'entorno' : 'generada',
   proxyConfiable: config.trustProxy.length > 0,
   origenesCors: config.corsOrigenes.length,
 });

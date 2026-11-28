@@ -14,9 +14,14 @@ sesiones/
 !api/drizzle/sesiones/
 logs/
 .env.auth
-# Local environment files may hold secrets (api/.env is read by docker-compose.prod.yml)
-.env
+# Environment files hold real secrets (SECRETO_FIRMA, AUTH_RECOVERY_SECRET). Template: api/example.txt
+**/.env
+**/.env.*
+# Signing key generated at runtime: the current DATA_DIR/secreto-firma and the pre-C10 DATA_DIR/.secreto-firma.
+secreto-firma
 .secreto-firma
+# Node API data folder when it runs from api/ with DATA_DIR=./data (database, generated keys, install token)
+api/data/
 *.db
 *.pid
 app_out.txt

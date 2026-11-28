@@ -1,0 +1,171 @@
+// @ts-check
+// SEG-3 and C10: environment validation (Spanish, value-free errors) and the signing key that is
+// generated once and persisted in DATA_DIR when SECRETO_FIRMA is empty.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import { mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, rmSync } from 'node:fs';
+import { cargarConfig, ErrorConfiguracion } from '../src/config/index.js';
+import { resolverSecretoFirma } from '../src/plataforma/seguridad/secreto-firma.js';
+import { crearAleatorioNode } from '../src/dependencias/cripto-node.js';
+
+const aleatorio = crearAleatorioNode();
+const DEV = 'dev-solo-local-cambiar-0123456789abcdef0123456789abcdef';
+
+/** @param {(dir: string) => Promise<void> | void} fn */
+const conDirectorio = async (fn) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'config-'));
+  try {
+    await fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+/** @param {NodeJS.ProcessEnv} env */
+const config = (env) => cargarConfig({ NODE_ENV: 'test', DATA_DIR: '/tmp/datos-prueba', ...env });
+
+/**
+ * Asserts that the configuration is rejected with an ErrorConfiguracion that names the variable
+ * and never echoes the given value.
+ * @param {NodeJS.ProcessEnv} env @param {string} variable @param {RegExp} motivo
+ */
+const rechaza = (env, variable, motivo) => {
+  assert.throws(() => config(env), (/** @type {unknown} */ err) => {
+    assert.ok(err instanceof ErrorConfiguracion);
+    assert.match(err.message, /^Configuración inválida/);
+    assert.match(err.message, new RegExp(`- ${variable}: `));
+    assert.match(err.message, motivo);
+    for (const valor of Object.values(env)) if (valor && valor.length > 3) assert.ok(!err.message.includes(valor), 'value echoed');
+    return true;
+  });
+};
+
+// ---- SECRETO_FIRMA (C10) ----
+
+test('SECRETO_FIRMA is optional: absent or blank -> null (the persisted key is used)', () => {
+  const c = config({});
+  assert.equal(c.secretoFirmaEntorno, null);
+  assert.equal(c.archivoSecretoFirma, path.join(path.resolve('/tmp/datos-prueba'), 'secreto-firma'));
+  assert.equal(config({ SECRETO_FIRMA: '' }).secretoFirmaEntorno, null);
+  assert.equal(config({ SECRETO_FIRMA: '   ' }).secretoFirmaEntorno, null);
+  assert.equal(config({ SECRETO_FIRMA: 'k'.repeat(40) }).secretoFirmaEntorno, 'k'.repeat(40));
+});
+
+test('SECRETO_FIRMA_FILE stays a path alias of the persisted key', () => {
+  const c = config({ SECRETO_FIRMA_FILE: 'claves/firma.txt' });
+  assert.equal(c.archivoSecretoFirma, path.join(path.resolve('/tmp/datos-prueba'), 'claves/firma.txt'));
+  assert.equal(c.archivoSecretoFirmaAnterior, null);
+});
+
+test('SECRETO_FIRMA shorter than 32 characters is rejected without echoing it', () => {
+  rechaza({ SECRETO_FIRMA: 'corta-pero-no-vacia' }, 'SECRETO_FIRMA', /al menos 32 caracteres/);
+});
+
+test('production rejects the published dev/test signing keys; development accepts them', () => {
+  rechaza({ NODE_ENV: 'production', SECRETO_FIRMA: DEV }, 'SECRETO_FIRMA', /valor de ejemplo/);
+  rechaza({ NODE_ENV: 'production', SECRETO_FIRMA: 'pruebas-0123456789abcdef0123456789abcdef0123456789' }, 'SECRETO_FIRMA', /valor de ejemplo/);
+  assert.equal(config({ NODE_ENV: 'development', SECRETO_FIRMA: DEV }).secretoFirmaEntorno, DEV);
+  assert.equal(config({ NODE_ENV: 'production' }).secretoFirmaEntorno, null);
+  // Any other key of 32+ characters is accepted (base semantics: only published examples are banned).
+  assert.equal(config({ NODE_ENV: 'production', SECRETO_FIRMA: 'x'.repeat(40) }).secretoFirmaEntorno, 'x'.repeat(40));
+});
+
+test('APP_UPLOADS_DIR cannot be the folder that holds the secrets (the uploads ZIP would carry them)', () => {
+  rechaza({ APP_UPLOADS_DIR: '.' }, 'APP_UPLOADS_DIR', /secretos/);
+  rechaza({ APP_UPLOADS_DIR: 'privado', AUTH_SECRET_FILE: 'privado/.env.auth' }, 'APP_UPLOADS_DIR', /secretos/);
+  assert.equal(config({}).dirUploads, path.join(path.resolve('/tmp/datos-prueba'), 'uploads'));
+});
+
+test('persistent paths cannot live in DATA_DIR/tmp', () => {
+  rechaza({ INVENTARIO_DB: 'tmp/inventario.db' }, 'INVENTARIO_DB', /temporal/);
+  rechaza({ APP_LOGS_DIR: 'tmp/logs' }, 'APP_LOGS_DIR', /temporal/);
+  assert.equal(config({}).dirTemporal, path.join(path.resolve('/tmp/datos-prueba'), 'tmp'));
+});
+
+// ---- AUTH_RECOVERY_SECRET (SEG-3) ----
+
+test('AUTH_RECOVERY_SECRET: empty, or at least 24 characters (trimmed)', () => {
+  assert.equal(config({}).secretoRecuperacionEntorno, '');
+  assert.equal(config({ AUTH_RECOVERY_SECRET: '   ' }).secretoRecuperacionEntorno, '');
+  assert.equal(config({ AUTH_RECOVERY_SECRET: ` ${'r'.repeat(24)} ` }).secretoRecuperacionEntorno, 'r'.repeat(24));
+  rechaza({ AUTH_RECOVERY_SECRET: 'clave-recuperacion-23ch' }, 'AUTH_RECOVERY_SECRET', /al menos 24 caracteres/);
+  rechaza({ AUTH_RECOVERY_SECRET: ` ${'r'.repeat(23)} ` }, 'AUTH_RECOVERY_SECRET', /al menos 24 caracteres/);
+});
+
+test('other errors are Spanish too (INSTALL_TOKEN in production, invalid PORT)', () => {
+  rechaza({ NODE_ENV: 'production', INSTALL_TOKEN: 'token-fijo-de-pruebas-123' }, 'INSTALL_TOKEN', /no se permite en producción/);
+  rechaza({ PORT: 'ochenta' }, 'PORT', /número/);
+});
+
+// ---- Persisted signing key (C10) ----
+
+test('generates the key once: 32 random bytes, file created with mode 0600', async () => {
+  await conDirectorio(async (dir) => {
+    const archivo = path.join(dir, 'datos', 'secreto-firma');
+    const r = await resolverSecretoFirma({ archivo, desdeEntorno: null, aleatorio });
+    assert.equal(r.origen, 'generado');
+    assert.match(r.secreto, /^[A-Za-z0-9_-]{43}$/); // base64url of 32 bytes
+    assert.equal(readFileSync(archivo, 'utf8').trim(), r.secreto);
+    if (process.platform !== 'win32') assert.equal(statSync(archivo).mode & 0o777, 0o600);
+  });
+});
+
+test('reuses the existing file on the next start', async () => {
+  await conDirectorio(async (dir) => {
+    const archivo = path.join(dir, 'secreto-firma');
+    const primero = await resolverSecretoFirma({ archivo, desdeEntorno: null, aleatorio });
+    const segundo = await resolverSecretoFirma({ archivo, desdeEntorno: null, aleatorio });
+    assert.deepEqual(segundo, { secreto: primero.secreto, origen: 'archivo' });
+  });
+});
+
+test('SECRETO_FIRMA from the environment wins and no file is written', async () => {
+  await conDirectorio(async (dir) => {
+    const archivo = path.join(dir, 'secreto-firma');
+    writeFileSync(archivo, 'a'.repeat(43));
+    assert.deepEqual(await resolverSecretoFirma({ archivo, desdeEntorno: 'e'.repeat(40), aleatorio }), { secreto: 'e'.repeat(40), origen: 'entorno' });
+    const otro = path.join(dir, 'nunca-creado');
+    await resolverSecretoFirma({ archivo: otro, desdeEntorno: 'e'.repeat(40), aleatorio });
+    assert.ok(!existsSync(otro));
+  });
+});
+
+test('race on first start (EEXIST): the key written by the other process is used', async () => {
+  await conDirectorio(async (dir) => {
+    const archivo = path.join(dir, 'secreto-firma');
+    const rival = 'r'.repeat(43);
+    // The "other process" creates the file between our read and our exclusive write.
+    const carrera = { ...aleatorio, token: () => { writeFileSync(archivo, `${rival}\n`); return 'n'.repeat(43); } };
+    assert.deepEqual(await resolverSecretoFirma({ archivo, desdeEntorno: null, aleatorio: carrera }), { secreto: rival, origen: 'archivo' });
+    assert.equal(readFileSync(archivo, 'utf8').trim(), rival);
+  });
+});
+
+test('the pre-C10 DATA_DIR/.secreto-firma is read when the canonical file is absent (no silent rotation)', async () => {
+  await conDirectorio(async (dir) => {
+    const archivo = path.join(dir, 'secreto-firma');
+    const anterior = path.join(dir, '.secreto-firma');
+    const viejo = 'v'.repeat(43);
+    writeFileSync(anterior, `${viejo}\n`);
+    assert.deepEqual(await resolverSecretoFirma({ archivo, archivoAnterior: anterior, desdeEntorno: null, aleatorio }), { secreto: viejo, origen: 'anterior' });
+    assert.ok(!existsSync(archivo), 'the legacy key is not copied or rotated automatically');
+    // The canonical file wins once it exists.
+    writeFileSync(archivo, `${'c'.repeat(43)}\n`);
+    assert.deepEqual(await resolverSecretoFirma({ archivo, archivoAnterior: anterior, desdeEntorno: null, aleatorio }), { secreto: 'c'.repeat(43), origen: 'archivo' });
+  });
+});
+
+test('an empty or damaged key file stops startup with an actionable message (content not echoed)', async () => {
+  await conDirectorio(async (dir) => {
+    const archivo = path.join(dir, 'secreto-firma');
+    writeFileSync(archivo, 'corta');
+    await assert.rejects(resolverSecretoFirma({ archivo, desdeEntorno: null, aleatorio }), (/** @type {unknown} */ err) => {
+      assert.ok(err instanceof ErrorConfiguracion);
+      assert.match(err.message, /vacío o dañado/);
+      assert.ok(!err.message.includes('corta'));
+      return true;
+    });
+  });
+});
