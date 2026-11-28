@@ -1,9 +1,11 @@
 // @ts-check
 // Server-Sent Events channel (C2): GET /api/cambios/suscripcion requires the HttpOnly
 // `sse_token` cookie (path /api/cambios) issued at login/renewal. Only resource names are
-// published, and only after the transaction commits. An open stream is closed as soon as its
-// session stops being valid (logout, block, password change, restore, expiry): checked before
-// every event and on every heartbeat, so a revoked user receives nothing more.
+// published, and only after the outermost transaction commits: modules publish through the
+// transactional notifier of plataforma/db/transaccion.js (C16), which calls `publicar` here. An
+// open stream is closed as soon as its session stops being valid (logout, block, password
+// change, restore, expiry): checked before every event and on every heartbeat, so a revoked
+// user receives nothing more.
 
 export const COOKIE_SSE = 'sse_token';
 export const PATH_COOKIE_SSE = '/api/cambios';

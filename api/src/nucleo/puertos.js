@@ -4,7 +4,9 @@
 
 /**
  * Runs fn inside a synchronous database transaction (nested calls use savepoints).
- * Async work (bcrypt, files) must happen BEFORE calling it.
+ * Async work (bcrypt, files) must happen BEFORE calling it. Change notifications issued while
+ * it is open are published once per resource after the outermost commit and discarded when
+ * fn throws (C16; see plataforma/db/transaccion.js).
  * @typedef {<T>(fn: () => T) => T} Transaccion
  */
 
@@ -32,7 +34,10 @@
  */
 
 /**
- * SSE publisher. Call AFTER the transaction commits.
+ * SSE publisher (resource name only). Use cases call it after their own transaction; when that
+ * transaction is nested in an outer one (e.g. an import row), the notification is buffered and
+ * published once after the outermost commit, or discarded on rollback (C16). Outside any
+ * transaction it is published immediately.
  * @typedef {{ publicar: (recurso: string) => void }} Notificador
  */
 

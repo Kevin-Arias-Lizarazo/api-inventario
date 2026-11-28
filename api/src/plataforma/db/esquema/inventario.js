@@ -197,8 +197,11 @@ export const lineasAjustes = sqliteTable(
   ],
 );
 
-// ---- Weighted average cost (0008), integer cents; one row per product, created lazily ----
-// costoBaseCentavos: starting average of the replay (seeded from ultimo_costo by 0008), never rewritten.
+// ---- Weighted average cost (0008), integer cents; one row per product ----
+// The row is created when a product is created with a cost, or on its first recalculation.
+// costoBaseCentavos: value of the opening balance of the replay (C07), written only when the row
+// is created (0008 seed from ultimo_costo, product creation, or the last cost of a product that
+// had no row yet), never rewritten.
 
 export const costosHerramientas = sqliteTable('costos_herramientas', {
   herramientaId: integer('herramienta_id').primaryKey().references(() => herramientas.id, { onDelete: 'cascade' }),

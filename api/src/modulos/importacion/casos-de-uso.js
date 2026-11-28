@@ -1,7 +1,9 @@
 // @ts-check
 // Port of Java ImportacionAplicacion (@Transactional). Rows are created through the same use
 // cases as the regular endpoints (validation, audit `<recurso>.crear`, SSE), all inside one outer
-// transaction: a failing row rolls back only its own savepoint and is reported as "Fila N: ...".
+// transaction: each row runs in its own savepoint, so a failing row rolls back only its own
+// changes and notifications and is reported as "Fila N: ...". The notifications of the rows that
+// succeed are published once per resource after the outer commit (C16).
 // The import itself is audited as `importar.<recurso>` with the SHA-256 of the CSV text.
 import { invalido } from '#nucleo/errores.js';
 import {
@@ -99,7 +101,7 @@ export const crearCasosImportacion = ({ leerCsv, creadores, sha256, transaccion,
         for (const fila of filas.slice(1)) {
           if (filaVacia(fila.celdas)) continue;
           try {
-            crearFila(rec, recurso, fila.celdas, idx, ctx);
+            transaccion(() => crearFila(rec, recurso, fila.celdas, idx, ctx));
             creados++;
           } catch (e) {
             errores.push(errorDeFila(fila.linea, e));

@@ -8,6 +8,7 @@ import { cargarConfig, posturaSeguridad, ErrorConfiguracion } from '#config/inde
 import { crearDependencias } from '#dependencias/index.js';
 import { abrirBasesDeDatos } from '#plataforma/db/conexion.js';
 import { migrar } from '#plataforma/db/migrador.js';
+import { crearTransaccion } from '#plataforma/db/transaccion.js';
 import { prepararBaseDeDatos, eventosRestauracion, ErrorArranque } from '#plataforma/db/arranque.js';
 import { asegurarTriggersAuditoria } from '#plataforma/db/integridad.js';
 import { crearBitacora, CONTEXTO_SISTEMA } from '#plataforma/auditoria/bitacora.js';
@@ -155,9 +156,6 @@ const iniciar = async () => {
   ];
   if (aplicadas.length) log.info({ aplicadas }, 'migrations applied');
 
-  /** @type {import('#nucleo/puertos.js').Transaccion} */
-  const transaccion = (fn) => bases.sqlite.transaction(fn)();
-
   // ---- Platform services ----
   const bitacora = crearBitacora({ bd: bases.bd, resumen: deps.resumen, reloj: deps.reloj, aleatorio: deps.aleatorio });
   /** @type {import('#nucleo/puertos.js').Auditor} */
@@ -175,6 +173,11 @@ const iniciar = async () => {
 
   const sesiones = crearSesiones({ bdSesiones: bases.bdSesiones, resumen: deps.resumen, aleatorio: deps.aleatorio, reloj: deps.reloj });
   const cambios = crearCambios({ registro: log, sesionVigente: (id) => sesiones.vigentePorId(id) });
+
+  // SSE channel and the transaction port with its transactional notifier (C16): notifications
+  // issued inside a transaction go out once per resource after the outermost commit, never on
+  // rollback. Modules receive `notificador`, never the SSE channel itself.
+  const { transaccion, notificador } = crearTransaccion({ sqlite: bases.sqlite, publicar: cambios.publicar });
 
   // Recorded on the database that stays: the restored one (backup.restaurar, with the last
   // seq/hash of the replaced chain, C04a) or, after a rollback, the previous one
@@ -277,7 +280,7 @@ const iniciar = async () => {
     repo: crearRepositorioProveedores(bases.bd, {
       tieneDocumentos: (id) => repoCompras.compras.tieneProveedor(id),
     }),
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   // Schema introspection still used by the empleados and inventario repositories.
@@ -303,7 +306,7 @@ const iniciar = async () => {
     tieneMinutas: repoMinutas.tieneProyecto,
     tieneGastos: (id) => repoGastosProyecto.gastos.porProyecto(id).length > 0,
     hoyLocal: deps.reloj.hoyLocal,
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   // "Contratado" = an ACTIVO, non-voided contract; voided contracts do not block deleting the employee.
@@ -336,7 +339,7 @@ const iniciar = async () => {
     },
     equipamiento: equipamientoEmpleado,
     firmador: urls,
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   // ---- Inventory: cross-module ports ----
@@ -377,12 +380,13 @@ const iniciar = async () => {
     decimal: deps.decimal,
     reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
     firmador: urls,
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   // ---- Administration: CSV import, PDF reports, global search, dashboard ----
   // Import rows go through the regular creation use cases (validation, audit, SSE) inside one
-  // outer transaction (nested calls use savepoints).
+  // outer transaction, each row in its own savepoint; their SSE notifications are buffered and
+  // published once per resource after the outer commit (C16).
   const casosImportacion = crearCasosImportacion({
     leerCsv: (texto) => deps.csv.leerConLineas(texto, { delimitador: ',' }),
     creadores: {
@@ -415,7 +419,7 @@ const iniciar = async () => {
   const casosCatalogos = crearCasosCatalogos({
     repo: crearRepositorioCatalogos(bases.bd),
     reloj: { hoyLocal: deps.reloj.hoyLocal },
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   /** @param {number} id */
@@ -432,7 +436,7 @@ const iniciar = async () => {
     decimal: deps.decimal,
     reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
     firmador: urls,
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   const casosMinutas = crearCasosMinutas({
@@ -448,7 +452,7 @@ const iniciar = async () => {
     contratos: { empleadoContratado: repoContratos.empleadoContratado },
     reloj: { ahoraIso: deps.reloj.ahoraIso },
     firmador: urls,
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   // PPE deliveries move stock only through the inventory movement ports.
@@ -462,7 +466,7 @@ const iniciar = async () => {
     },
     reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
     firmador: urls,
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   // ---- Assignments and scans: stock through the inventory movement ports ----
@@ -480,7 +484,7 @@ const iniciar = async () => {
     decimal: deps.decimal,
     reloj: { ahoraIso: deps.reloj.ahoraIso, hoyLocal: deps.reloj.hoyLocal },
     firmador: urls,
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   // ---- Purchase returns: the purchase (non-voided) comes from the compras repository ----
@@ -512,7 +516,7 @@ const iniciar = async () => {
       anularConEtiquetaEnTx: casosInventario.stock.anularConEtiquetaEnTx,
     },
     reloj: { ahoraIso: deps.reloj.ahoraIso },
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   // ---- Purchases (= supplier invoices, C6) and their payments: stock and last cost through the inventory ports ----
@@ -536,14 +540,14 @@ const iniciar = async () => {
     costos: { recalcularPromedioEnTx: casosInventario.costos.recalcularCostoPromedioEnTx },
     decimal: deps.decimal,
     reloj: { ahoraIso: deps.reloj.ahoraIso },
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   const casosOrdenesCompra = crearCasosOrdenesCompra({
     repo: crearRepositorioOrdenesCompra(bases.bd),
     decimal: deps.decimal,
     reloj: { ahoraIso: deps.reloj.ahoraIso },
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
 
   // Read-only unified history of assignments and PPE deliveries.
@@ -553,7 +557,7 @@ const iniciar = async () => {
   const casosGastosProyecto = crearCasosGastosProyecto({
     repo: repoGastosProyecto,
     reloj: { ahoraIso: deps.reloj.ahoraIso },
-    transaccion, auditor, notificador: cambios,
+    transaccion, auditor, notificador,
   });
   const casosDetalleProyecto = crearCasosDetalleProyecto({ repo: crearRepositorioDetalleProyecto(bases.bd), decimal: deps.decimal });
 

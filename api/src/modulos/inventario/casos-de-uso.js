@@ -7,6 +7,12 @@
 // - Catalog deletions stay physical (Java) and are audited.
 // - SSE is published after commit with the Java CambiosNotificador names.
 // - File URLs are stored normalized and returned signed (C1).
+// - Weighted average cost (C07): the replay starts from the opening balance (stock minus the
+//   non-voided movements) valued at costo_base. It is recomputed by purchases, adjustments,
+//   manual movements (created, edited or voided, pruned only for an EGRESO that is and stays
+//   last), a tool total edit and the creation of a product with a cost; always inside the
+//   transaction of the change and audited (`costos.recalcular`) when the stored value changes.
+//   The cost snapshots of the assignments are never touched.
 import { conflicto, invalido, noEncontrado } from '#nucleo/errores.js';
 import {
   validarNombre, validarMovimiento, esTipoProducto, signo, tipoOpuesto, STOCK_INSUFICIENTE,
@@ -17,7 +23,7 @@ import {
   datosNuevoEpp, datosEppEditado,
   validarAjuste, normalizarLinea, etiquetaAjuste,
   bajoMinimo, ordenarAlertasReposicion, ordenarAlertasVencimiento, diasRestantes, ventanaVencimiento,
-  preciosPorCompra, costoPromedioReplay,
+  preciosPorCompra, costoPromedioReplay, existenciasParaCosto, saldoInicial, cambiaCostoPromedio,
 } from './dominio.js';
 
 /** @typedef {import('./dominio.js').TipoProducto} TipoProducto */
@@ -76,15 +82,17 @@ import {
  *   anular: (id: number, a: Anulacion) => void,
  *   anularPorProducto: (productoId: number, a: Anulacion) => number,
  *   paraCosto: (productoId: number) => import('./dominio.js').MovimientoCosto[],
+ *   ultimoParaCosto: (productoId: number) => number | null,
  * }} RepoMovimientos
  */
 
 /**
  * Weighted average cost rows (cents). A product without a row has no average.
+ * `baseNueva` is the costo base written only when the row is created (never rewritten).
  * @typedef {{
  *   leer: (tipo: TipoProducto, productoId: number) => { promedioCentavos: number | null, baseCentavos: number | null } | null,
  *   promedios: (tipo: TipoProducto) => Map<number, number | null>,
- *   guardar: (tipo: TipoProducto, productoId: number, promedioCentavos: number | null, actualizadoEn: string) => void,
+ *   guardar: (tipo: TipoProducto, productoId: number, promedioCentavos: number | null, actualizadoEn: string, baseNueva?: number | null) => void,
  * }} RepoCostos
  */
 
@@ -280,6 +288,13 @@ export const crearCasosInventario = (p) => {
 
   /**
    * @param {TipoProducto} tipo
+   * @returns {RepoCatalogo<any, any>}
+   */
+  const catalogoDe = (tipo) =>
+    (tipo === 'HERRAMIENTA' ? repo.herramientas : tipo === 'MATERIAL' ? repo.materiales : tipo === 'CONSUMIBLE' ? repo.consumibles : repo.epp);
+
+  /**
+   * @param {TipoProducto} tipo
    * @param {number} id
    */
   const obtenerProducto = (tipo, id) => {
@@ -439,9 +454,7 @@ export const crearCasosInventario = (p) => {
     const antes = obtenerProducto(tipo, productoId);
     if (antes.ultimoCosto === costo) return;
     const { id, ...datos } = antes;
-    /** @type {RepoCatalogo<any, any>} */
-    const catalogo = tipo === 'HERRAMIENTA' ? repo.herramientas : tipo === 'MATERIAL' ? repo.materiales : tipo === 'CONSUMIBLE' ? repo.consumibles : repo.epp;
-    const despues = catalogo.actualizar(id, { ...datos, ultimoCosto: costo });
+    const despues = catalogoDe(tipo).actualizar(id, { ...datos, ultimoCosto: costo });
     const { recurso } = infoTipo(tipo);
     auditor.registrar(ctx, {
       accion: `${recurso}.editar`, entidad: { tipo: recurso, id }, antes, despues, motivo: 'Último costo actualizado por compras',
@@ -458,38 +471,74 @@ export const crearCasosInventario = (p) => {
   const costoPromedioCentavos = (tipo, productoId) => repo.costos.leer(tipo, productoId)?.promedioCentavos ?? null;
 
   /**
-   * Recomputes the weighted average by replaying the product's non-voided movements (see
-   * costoPromedioReplay) and stores it, inside the caller's transaction. Audited as
-   * `costos.recalcular` only when the value changes. A product that no longer exists is skipped.
+   * Recomputes the weighted average by replaying the product's non-voided movements from its
+   * opening balance (see saldoInicial and costoPromedioReplay) and stores it, inside the caller's
+   * transaction. Audited as `costos.recalcular` only when the stored value changes. A product
+   * that no longer exists is skipped. Assignment cost snapshots are never touched.
+   *
+   * Opening balance value (costo base): the row's costo_base. A product without a cost row
+   * (created before costo_base was filled on creation and never recalculated since) still holds
+   * its creation cost in ultimoCosto, because purchases recompute the average BEFORE they
+   * overwrite the last cost: that value becomes the base and is frozen when the row is created.
+   * Rows that exist with a null base (0008 seed of a product without cost, or rows created
+   * lazily before this rule) keep no base: their opening units adopt the first purchase price.
    * @param {TipoProducto} tipo
    * @param {number} productoId
    * @param {ContextoAuditoria} ctx
    * @returns {number | null} the stored average in cents
    */
   const recalcularCostoPromedioEnTx = (tipo, productoId, ctx) => {
-    const catalogo = tipo === 'HERRAMIENTA' ? repo.herramientas : tipo === 'MATERIAL' ? repo.materiales : tipo === 'CONSUMIBLE' ? repo.consumibles : repo.epp;
-    if (catalogo.porId(productoId) == null) return null;
+    const producto = catalogoDe(tipo).porId(productoId);
+    if (producto == null) return null;
     const actual = repo.costos.leer(tipo, productoId);
+    const base = actual == null ? producto.ultimoCosto ?? null : actual.baseCentavos;
+    const movimientos = repo.movimientos[tipo].paraCosto(productoId);
     const precios = preciosPorCompra(preciosCompra.lineasDeProducto(tipo, productoId), decimal);
     const nuevo = costoPromedioReplay(
-      actual?.baseCentavos ?? null,
-      repo.movimientos[tipo].paraCosto(productoId),
+      base,
+      movimientos,
       (compraId) => precios.get(compraId) ?? null,
       decimal,
+      saldoInicial(existenciasParaCosto(tipo, producto), movimientos, decimal),
     );
-    // A missing row reads as null: nothing to write when the value stays the same.
+    // A missing row reads as null: nothing to write when the value stays the same. A base taken
+    // from ultimoCosto always yields a non-null average, so it is never lost by this shortcut.
     const antes = actual?.promedioCentavos ?? null;
     if (antes === nuevo) return nuevo;
-    repo.costos.guardar(tipo, productoId, nuevo, reloj.ahoraIso());
+    const fijaBase = actual == null && base != null;
+    repo.costos.guardar(tipo, productoId, nuevo, reloj.ahoraIso(), actual == null ? base : null);
     const { recurso } = infoTipo(tipo);
     auditor.registrar(ctx, {
       accion: 'costos.recalcular',
       entidad: { tipo: recurso, id: productoId },
-      antes: { costoPromedioCentavos: antes },
-      despues: { costoPromedioCentavos: nuevo },
+      antes: fijaBase ? { costoPromedioCentavos: antes, costoBaseCentavos: null } : { costoPromedioCentavos: antes },
+      despues: fijaBase ? { costoPromedioCentavos: nuevo, costoBaseCentavos: base } : { costoPromedioCentavos: nuevo },
     });
     return nuevo;
   };
+
+  /**
+   * A product created with a cost gets its cost row right away: costo base = ultimoCosto (the
+   * value of its initial stock) and the average starts there. Without a cost there is nothing
+   * to store yet.
+   * @param {TipoProducto} tipo
+   * @param {{ id: number, ultimoCosto: number | null }} producto
+   * @param {ContextoAuditoria} ctx
+   */
+  const iniciarCostoEnTx = (tipo, producto, ctx) => {
+    if (producto.ultimoCosto != null) recalcularCostoPromedioEnTx(tipo, producto.id, ctx);
+  };
+
+  /**
+   * Position of a movement in the replay order (fecha, id), for the pruning rule.
+   * @param {TipoProducto} tipo
+   * @param {Movimiento<any>} m
+   * @returns {import('./dominio.js').PosicionCosto}
+   */
+  const posicionCosto = (tipo, m) => ({
+    tipo: m.tipo,
+    ultimo: m.productoId != null && repo.movimientos[tipo].ultimoParaCosto(m.productoId) === m.id,
+  });
 
   /**
    * Average of each product of a kind, for the listings (cents; missing row = null).
@@ -545,23 +594,47 @@ export const crearCasosInventario = (p) => {
         return { ...pagina, contenido: pagina.contenido.map(vista) };
       },
 
-      /** @param {number} productoId @param {DatosMovimiento} d @param {ContextoAuditoria} ctx */
+      /**
+       * Manual movement: stock + movement + weighted average (C07) in one transaction.
+       * @param {number} productoId @param {DatosMovimiento} d @param {ContextoAuditoria} ctx
+       */
       registrar(productoId, d, ctx) {
-        const m = transaccion(() => registrarMovimientoEnTx(tipo, productoId, d, ctx));
+        const m = transaccion(() => {
+          const creado = registrarMovimientoEnTx(tipo, productoId, d, ctx);
+          if (cambiaCostoPromedio(null, posicionCosto(tipo, creado))) recalcularCostoPromedioEnTx(tipo, productoId, ctx);
+          return creado;
+        });
         publicar(recurso, recursoMov);
         return vista(m);
       },
 
-      /** @param {number} id @param {DatosMovimiento} d @param {ContextoAuditoria} ctx */
+      /**
+       * The position before the edit is read first: editing a movement that was not the last
+       * one (or moving it back in time) changes the replay.
+       * @param {number} id @param {DatosMovimiento} d @param {ContextoAuditoria} ctx
+       */
       actualizar(id, d, ctx) {
-        const m = transaccion(() => actualizarMovimientoEnTx(tipo, id, d, ctx));
+        const m = transaccion(() => {
+          const previo = repoMov.porId(id);
+          const antes = previo == null ? null : posicionCosto(tipo, previo);
+          const editado = actualizarMovimientoEnTx(tipo, id, d, ctx);
+          if (editado.productoId != null && cambiaCostoPromedio(antes, posicionCosto(tipo, editado))) {
+            recalcularCostoPromedioEnTx(tipo, editado.productoId, ctx);
+          }
+          return editado;
+        });
         publicar(recurso, recursoMov);
         return vista(m);
       },
 
       /** @param {number} id @param {ContextoAuditoria} ctx */
       anular(id, ctx) {
-        transaccion(() => anularMovimientoEnTx(tipo, id, 'Anulado por el usuario', ctx));
+        transaccion(() => {
+          const previo = repoMov.porId(id);
+          const antes = previo == null ? null : posicionCosto(tipo, previo);
+          anularMovimientoEnTx(tipo, id, 'Anulado por el usuario', ctx);
+          if (previo?.productoId != null && cambiaCostoPromedio(antes, null)) recalcularCostoPromedioEnTx(tipo, previo.productoId, ctx);
+        });
         publicar(recurso, recursoMov);
       },
     };
@@ -628,6 +701,7 @@ export const crearCasosInventario = (p) => {
         const insertada = repo.herramientas.insertar(datos);
         const h = repo.herramientas.actualizar(insertada.id, { ...datos, codigo: codigoHerramienta(insertada.id) });
         auditor.registrar(ctx, { accion: 'herramientas.crear', entidad: { tipo: 'herramientas', id: h.id }, despues: h });
+        iniciarCostoEnTx('HERRAMIENTA', h, ctx);
         return h;
       });
       publicar('herramientas');
@@ -647,6 +721,7 @@ export const crearCasosInventario = (p) => {
         validarCantidadTotal(cmd.cantidadTotal);
         const h = repo.herramientas.insertar(datosNuevaHerramienta(cmd, firmador.normalizar(cmd.fotoUrl)));
         auditor.registrar(ctx, { accion: 'herramientas.crear', entidad: { tipo: 'herramientas', id: h.id }, despues: h });
+        iniciarCostoEnTx('HERRAMIENTA', h, ctx);
         return h;
       });
       publicar('herramientas');
@@ -663,6 +738,8 @@ export const crearCasosInventario = (p) => {
         if (cantidadTotal < enUso) throw invalido(`La cantidad total no puede ser menor a las unidades en uso (${enUso})`);
         const h = repo.herramientas.actualizar(id, datosHerramientaEditada(antes, cmd, firmador.normalizar(cmd.fotoUrl)));
         auditor.registrar(ctx, { accion: 'herramientas.editar', entidad: { tipo: 'herramientas', id }, antes, despues: h });
+        // The total is edited without a movement: it changes the opening balance of the replay.
+        if (h.cantidadTotal !== antes.cantidadTotal) recalcularCostoPromedioEnTx('HERRAMIENTA', id, ctx);
         return h;
       });
       publicar('herramientas');
@@ -769,6 +846,7 @@ export const crearCasosInventario = (p) => {
         validarNombreUnico(repo.materiales, cmd.nombre, null, 'Ya existe un material con ese nombre');
         const m = repo.materiales.insertar(datosNuevoMaterial(cmd, firmador.normalizar(cmd.fotoUrl)));
         auditor.registrar(ctx, { accion: 'materiales.crear', entidad: { tipo: 'materiales', id: m.id }, despues: m });
+        iniciarCostoEnTx('MATERIAL', m, ctx);
         return m;
       });
       publicar('materiales');
@@ -826,6 +904,7 @@ export const crearCasosInventario = (p) => {
         const insertado = repo.consumibles.insertar(datos);
         const c = repo.consumibles.actualizar(insertado.id, { ...datos, codigo: codigoConsumible(insertado.id) });
         auditor.registrar(ctx, { accion: 'consumibles.crear', entidad: { tipo: 'consumibles', id: c.id }, despues: c });
+        iniciarCostoEnTx('CONSUMIBLE', c, ctx);
         return c;
       });
       publicar('consumibles');
@@ -844,6 +923,7 @@ export const crearCasosInventario = (p) => {
         if (repo.consumibles.existeCodigo(cmd.codigo)) throw conflicto(`Ya existe un ítem con el código ${cmd.codigo}`);
         const c = repo.consumibles.insertar(datosNuevoConsumible(cmd, firmador.normalizar(cmd.fotoUrl)));
         auditor.registrar(ctx, { accion: 'consumibles.crear', entidad: { tipo: 'consumibles', id: c.id }, despues: c });
+        iniciarCostoEnTx('CONSUMIBLE', c, ctx);
         return c;
       });
       publicar('consumibles');
@@ -899,6 +979,7 @@ export const crearCasosInventario = (p) => {
         validarNombreUnico(repo.epp, cmd.nombre, null, 'Ya existe un EPP con ese nombre');
         const e = repo.epp.insertar(datosNuevoEpp(cmd, firmador.normalizar(cmd.fotoUrl)));
         auditor.registrar(ctx, { accion: 'epp.crear', entidad: { tipo: 'epp', id: e.id }, despues: e });
+        iniciarCostoEnTx('EPP', e, ctx);
         return e;
       });
       publicar('epp');
@@ -1132,7 +1213,8 @@ export const crearCasosInventario = (p) => {
     },
     /**
      * Last cost and weighted average for other modules (compras, asignaciones, detalle de
-     * proyecto); the *EnTx operations run inside the caller's transaction.
+     * proyecto); the *EnTx operations run inside the caller's transaction. Callers that change
+     * the last cost recompute the average first (see recalcularCostoPromedioEnTx).
      */
     costos: {
       actualizarUltimoCostoEnTx,

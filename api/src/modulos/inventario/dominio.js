@@ -619,23 +619,68 @@ export const preciosPorCompra = (lineas, d) => {
 };
 
 /**
+ * Units on hand that the cost replay starts from: tools count cantidadTotal (their movements
+ * change it), the other kinds their stock.
+ * @param {TipoProducto} tipo
+ * @param {{ cantidadTotal?: number | null, stock?: number | null }} producto
+ */
+export const existenciasParaCosto = (tipo, producto) => (tipo === 'HERRAMIENTA' ? producto.cantidadTotal : producto.stock) ?? 0;
+
+/**
+ * Opening balance of the replay (exact decimal string): products are created with stock but
+ * without a movement, so it is the current stock minus the signed sum of the non-voided
+ * movements. It may be negative on inconsistent legacy data (the replay then behaves as with
+ * any non-positive stock).
+ * @param {number | string} existencias current stock (see existenciasParaCosto)
+ * @param {MovimientoCosto[]} movimientos non-voided movements of the product
+ * @param {AritmeticaCosto} d
+ */
+export const saldoInicial = (existencias, movimientos, d) => {
+  let neto = '0';
+  for (const m of movimientos) neto = m.tipo === 'INGRESO' ? d.sumar(neto, m.cantidad ?? 0) : d.restar(neto, m.cantidad ?? 0);
+  return d.restar(existencias, neto);
+};
+
+/**
+ * Price (cents, exact decimal) of the first priced purchase ingreso of the replay, or null.
+ * @param {MovimientoCosto[]} movimientos
+ * @param {(compraId: number) => string | null} precioDe
+ */
+const primerPrecio = (movimientos, precioDe) => {
+  for (const m of movimientos) {
+    if (m.tipo !== 'INGRESO') continue;
+    const compraId = compraDeEtiqueta(m.observacion);
+    const precio = compraId == null ? null : precioDe(compraId);
+    if (precio != null) return precio;
+  }
+  return null;
+};
+
+/**
  * Replays the movements (already non-voided and ordered by fecha, id) and returns the weighted
  * average cost in cents, rounded half-up only at the end.
- * - start: average = inicial (seeded value, or 0) and stock = 0.
+ * - start: stock = the opening balance (saldoInicial), valued at `inicial` (costo base). When
+ *   there is no base and the opening balance is positive, those units adopt the price of the
+ *   first priced purchase of the replay (they never dilute the average as if they cost 0).
+ *   With no base and no opening balance the average starts at 0 without cost.
  * - INGRESO of a purchase with a price: avg = (stock*avg + qty*price) / (stock+qty); when the stock
  *   before it is zero/negative or the result stock is not positive, avg = price.
  * - any other INGRESO (adjustments, returns, compensations, unpriced purchases) enters at the
  *   current average (unchanged). EGRESO never changes the average.
- * @param {number | null} inicialCentavos
+ * @param {number | null} inicialCentavos costo base of the opening balance (cents) or null
  * @param {MovimientoCosto[]} movimientos
  * @param {(compraId: number) => string | null} precioDe unit price of the purchase (cents) or null
  * @param {AritmeticaCosto} d
- * @returns {number | null} average in cents; null when there is no seed and no priced ingreso
+ * @param {number | string} [cantidadInicial] opening balance (saldoInicial); 0 when omitted
+ * @returns {number | null} average in cents; null when there is no base and no priced ingreso
  */
-export const costoPromedioReplay = (inicialCentavos, movimientos, precioDe, d) => {
-  let stock = '0';
-  let promedio = String(inicialCentavos ?? 0);
-  let conCosto = inicialCentavos != null;
+export const costoPromedioReplay = (inicialCentavos, movimientos, precioDe, d, cantidadInicial = 0) => {
+  let stock = String(cantidadInicial);
+  const base = inicialCentavos != null
+    ? String(inicialCentavos)
+    : d.comparar(stock, 0) > 0 ? primerPrecio(movimientos, precioDe) : null;
+  let promedio = base ?? '0';
+  let conCosto = base != null;
   for (const m of movimientos) {
     const cantidad = m.cantidad ?? 0;
     if (m.tipo !== 'INGRESO') {
@@ -654,4 +699,23 @@ export const costoPromedioReplay = (inicialCentavos, movimientos, precioDe, d) =
     stock = nuevoStock;
   }
   return conCosto ? Number(d.escalarMitadArriba(promedio, 0)) : null;
+};
+
+/**
+ * Position of a manual movement in the replay order, for the pruning rule.
+ * @typedef {{ tipo: string | null, ultimo: boolean }} PosicionCosto
+ */
+
+/**
+ * Pruning of the weighted average recompute after a manual movement is created, edited or
+ * voided: an EGRESO that is (and stays) the last movement of the replay order (fecha, id)
+ * cannot change the average, so only that case skips the replay. Anything else recomputes:
+ * an INGRESO, a back-dated movement, or editing/voiding a movement that is not the last one.
+ * @param {PosicionCosto | null} antes the movement before the change (null when it is created)
+ * @param {PosicionCosto | null} despues the movement after the change (null when it is voided)
+ */
+export const cambiaCostoPromedio = (antes, despues) => {
+  /** @param {PosicionCosto | null} p */
+  const egresoAlFinal = (p) => p == null || (p.tipo === 'EGRESO' && p.ultimo);
+  return !(egresoAlFinal(antes) && egresoAlFinal(despues));
 };

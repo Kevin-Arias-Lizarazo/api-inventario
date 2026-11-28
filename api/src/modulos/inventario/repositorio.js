@@ -387,6 +387,11 @@ const crearRepoMovimientos = (bd, tabla, fk, claveFk, tablaProducto, aProducto) 
       bd.select({ id: tabla.id, tipo: tabla.tipo, cantidad: tabla.cantidad, fecha: tabla.fecha, observacion: tabla.observacion })
         .from(tabla).where(and(eq(fk, productoId), vigente)).orderBy(asc(tabla.fecha), asc(tabla.id)).all(),
 
+    // Replay pruning: id of the last non-voided movement in the same (fecha, id) order.
+    ultimoParaCosto: (productoId) =>
+      bd.select({ id: tabla.id }).from(tabla).where(and(eq(fk, productoId), vigente))
+        .orderBy(desc(tabla.fecha), desc(tabla.id)).limit(1).get()?.id ?? null,
+
     insertar: (productoId, d, anulacion) => {
       const fila = bd.insert(tabla).values({
         tipo: d.tipo,
@@ -503,7 +508,8 @@ const TABLAS_COSTO = {
 };
 
 /**
- * Rows are created lazily: a product without a row has no average (null).
+ * A product without a row has no average (null). The base is written only when the row is
+ * created and never rewritten afterwards.
  * @param {Bd} bd
  * @returns {import('./casos-de-uso.js').RepoCostos}
  */
@@ -521,10 +527,10 @@ const crearRepoCostos = (bd) => ({
     return new Map(filas.map((f) => [f.id, f.promedio ?? null]));
   },
 
-  guardar: (tipo, productoId, promedioCentavos, actualizadoEn) => {
+  guardar: (tipo, productoId, promedioCentavos, actualizadoEn, baseNueva = null) => {
     const { tabla, fk, clave } = TABLAS_COSTO[tipo];
     bd.insert(tabla)
-      .values({ [clave]: productoId, costoPromedioCentavos: promedioCentavos, actualizadoEn })
+      .values({ [clave]: productoId, costoPromedioCentavos: promedioCentavos, costoBaseCentavos: baseNueva, actualizadoEn })
       .onConflictDoUpdate({ target: fk, set: { costoPromedioCentavos: promedioCentavos, actualizadoEn } })
       .run();
   },

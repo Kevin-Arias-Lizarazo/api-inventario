@@ -6,7 +6,9 @@
 //   last-cost calculations.
 // - Last cost of products goes through an inventory port: set from the line price on create,
 //   recomputed from the latest non-voided purchase line on edit and void. The weighted average
-//   cost is recalculated (costos port) for every product touched, in the same transaction.
+//   cost is recalculated (costos port) once per product touched, in the same transaction and
+//   BEFORE the last cost changes: a product without a cost row takes its current last cost as
+//   the value of its opening stock (C07).
 // - Money is integer cents everywhere (C5), including the product last cost.
 // - SSE after commit.
 import { conflicto, noEncontrado, invalido } from '#nucleo/errores.js';
@@ -201,7 +203,8 @@ export const crearCasosCompras = (p) => {
   };
 
   /**
-   * Weighted average of every product touched (call after the purchase rows and movements are written).
+   * Weighted average of every product touched, one replay per product. Call after the purchase
+   * rows and movements are written and before the last cost is updated (C07).
    * @param {{ tipo: string | null, productoId: number | null }[]} lineas
    * @param {ContextoAuditoria} ctx
    */
@@ -229,8 +232,8 @@ export const crearCasosCompras = (p) => {
         resolverProveedor(datos.proveedorId);
         const c = repo.compras.insertar(datos);
         aplicarMovimientos(c, ctx);
-        actualizarCostos(c, ctx);
         recalcularPromedios(c.lineas, ctx);
+        actualizarCostos(c, ctx);
         auditor.registrar(ctx, { accion: 'compras.crear', entidad: { tipo: 'compras', id: c.id }, despues: c });
         return c;
       });
@@ -263,8 +266,8 @@ export const crearCasosCompras = (p) => {
         if (mueveStock) revertirMovimientos(actual, `Edición de la compra #${id}`, ctx);
         const c = repo.compras.actualizar(id, datos);
         if (mueveStock) aplicarMovimientos(c, ctx);
-        recalcularCostos([...actual.lineas, ...c.lineas], ctx);
         recalcularPromedios([...actual.lineas, ...c.lineas], ctx);
+        recalcularCostos([...actual.lineas, ...c.lineas], ctx);
         auditor.registrar(ctx, { accion: 'compras.editar', entidad: { tipo: 'compras', id }, antes: actual, despues: c });
         return { antes: actual, despues: c };
       });
@@ -291,8 +294,8 @@ export const crearCasosCompras = (p) => {
           accion: 'compras.anular', entidad: { tipo: 'compras', id }, antes: actual,
           despues: { ...actual, anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }, motivo: a.motivo,
         });
-        recalcularCostos(actual.lineas, ctx);
         recalcularPromedios(actual.lineas, ctx);
+        recalcularCostos(actual.lineas, ctx);
         return actual;
       });
       publicar(recursosCompra(antes.lineas));
