@@ -168,7 +168,7 @@ test('diagnostics route: GET /api/sistema/estado is restricted to ADMIN and ROOT
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { cargarConfig, ErrorConfiguracion } from '../src/config/index.js';
-import { explicarErrorArranque } from '../src/plataforma/arranque.js';
+import { explicarErrorArranque } from '../src/plataforma/diagnostico-arranque.js';
 import { resolverSecretoFirma } from '../src/plataforma/seguridad/secreto-firma.js';
 
 const RAIZ_API = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

@@ -1,7 +1,9 @@
 # Resumen de iteraciones — seguridad, usabilidad e integración (2026-11-20)
 
-Rama final: `iter/integracion` = `iter/base` + `iter/seguridad` + `iter/usabilidad` + 5 iteraciones de integración.
-Detalle de cada una en `reportes/iteracion-<eje>-<n>.md`.
+Las ramas `iter/base` e `iter/integracion` nacen ambas de `98d4f12`: son hermanas, no una contiene a la otra.
+`integracion-v2` es la rama que integra las dos (los 5 commits de `iter/base` portados sobre las 15 iteraciones
+de `iter/seguridad` + `iter/usabilidad` + las 5 de integración). Detalle de cada iteración en
+`reportes/iteracion-<eje>-<n>.md`.
 
 | # | Eje | Título | Prioridad | Criterios | Commit |
 | --- | --- | --- | --- | --- | --- |
@@ -21,16 +23,16 @@ Detalle de cada una en `reportes/iteracion-<eje>-<n>.md`.
 | I4 | integración | Actualizaciones en vivo que reconectan al iniciar o renovar la sesión | P1 | 8/8 PASS (sin navegador real) | `aa64979` |
 | I5 | integración | Postura de seguridad en "Estado del sistema" y guías de despliegue unificadas | P1 sv / P2 | 5/5 PASS | `2fdb189` |
 
-## Números finales (`iter/integracion`, tras I5)
+## Números al cierre de la reconciliación (`integracion-v2`)
 
 | Comprobación | Resultado |
 | --- | --- |
-| API `node --test "test/*.test.js"` | 161/161 (tras la fusión: 150/151) |
-| API `tsc --noEmit -p jsconfig.json` | 0 errores |
-| API `eslint .` | 0 problemas |
-| Frontend `npm run lint` (oxlint) | 0 avisos |
-| Frontend `npm run build` | OK |
-| Frontend `npm test` | 19/19 (tras la fusión: 8/8) |
+| API `node --test "test/*.test.js"` | 246/246 PASS (corrida real en la reconciliación) |
+| API `tsc --noEmit -p jsconfig.json` | 0 errores (corrida real) |
+| API `eslint .` | 0 problemas (corrida real) |
+| Frontend `npm run lint` (oxlint) | verificar al cierre (no ejecutado en la reconciliación) |
+| Frontend `npm run build` | verificar al cierre (no ejecutado en la reconciliación) |
+| Frontend `npm test` | verificar al cierre (no ejecutado en la reconciliación) |
 
 ## Pendientes que requieren decisión del dueño
 1. **Exigir `X-Install-Token` a todo cliente** de `POST /api/instalacion/completar`: hoy la SPA lo manda y se valida antes del cuerpo, pero un cliente que solo envía el campo del formulario (contrato C3 original) aún puede subir hasta 20 MB anónimos mientras la instalación está pendiente. Exigirlo cambia el contrato.

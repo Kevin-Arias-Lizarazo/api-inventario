@@ -101,7 +101,7 @@ import { crearRepositorioSistema } from '#modulos/sistema/repositorio.js';
 import { crearCasosSistema } from '#modulos/sistema/casos-de-uso.js';
 import { registrarRutasSistema } from '#modulos/sistema/rutas.js';
 import { readFileSync } from 'node:fs';
-import { explicarErrorArranque } from '#plataforma/arranque.js';
+import { explicarErrorArranque } from '#plataforma/diagnostico-arranque.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIR_MIGRACIONES = path.join(RAIZ, 'drizzle', 'principal');

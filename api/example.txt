@@ -32,6 +32,9 @@ DATA_DIR=/data
 # Only set it to share one key between several API instances: 32+ random characters. With
 # NODE_ENV=production the repository example values and low-entropy values stop the startup.
 SECRETO_FIRMA=
+# Optional path of the persisted key, relative to DATA_DIR (default: secreto-firma). Normally left
+# empty. It cannot point inside DATA_DIR/tmp: that folder is emptied on every start.
+# SECRETO_FIRMA_FILE=
 
 # Optional root recovery secret. Empty = generated at install time and stored hashed in DATA_DIR.
 AUTH_RECOVERY_SECRET=

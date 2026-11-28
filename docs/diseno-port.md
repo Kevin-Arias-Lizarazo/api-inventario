@@ -310,11 +310,11 @@ export const estadoPago = (total, pagado) =>
 | `SeguridadConfig` + `FiltroLectorSoloLectura` | Política `acceso` declarada en cada ruta y evaluada por un middleware |
 | `TokenAuthFiltro` | Middleware de autenticación, antes de todas las rutas `/api` |
 | `FiltroRegistroPeticiones` | Middleware que escucha `res.on('finish')` y escribe el log de accesos |
-| `@Transactional` | `db.transaction()` de Drizzle, que envuelve el caso de uso y su evento de auditoría |
+| `@Transactional` | `db.transaction()` de Drizzle, que envuelve el caso de uso y su evento de auditoría; una llamada anidada es un savepoint |
 | `Entidad*`, `Mapeador`, `*ConsultaJpa` | Tablas Drizzle + repositorio por módulo; tipos inferidos (`$inferSelect`) |
 | `Especificaciones` | Constructor de filtros Drizzle con lista blanca, portado con la misma lógica |
 | `ManejoGlobalExcepciones` | Manejador de errores de Express (4 argumentos), que devuelve `{mensaje}` y nunca expone trazas |
-| `CambiosNotificador.publicar` | `cambios.publicar()`, llamado solo después del commit |
+| `CambiosNotificador.publicar` | `notificador` transaccional (C16) creado en `main.js`: agrupa por recurso dentro de la transacción, publica una vez tras el commit externo y descarta en rollback |
 | `RestauracionPendiente` | Paso de arranque en `main.js`, antes de abrir la BD |
 | `BarridoSesionesDiario` | Tarea al arranque y luego diaria |
 
@@ -414,6 +414,8 @@ Cada control de esta sección cierra un hallazgo concreto (entre paréntesis). L
 - Los temporales de la API (subidas en curso y el ZIP de archivos) van a `/data/tmp`, en disco, no al `tmpfs` de `/tmp` (que ocupa RAM). La carpeta tiene permisos 0700 y se vacía en cada arranque.
 - El registro de la aplicación (stdout) usa el driver `json-file` de Docker con rotación (`max-size: 20m`, `max-file: 5`), así que sigue visible con `docker compose logs` y en Docker Desktop. No guarda cabeceras secretas ni los parámetros `exp`/`sig` de las URL firmadas, ni los archivos estáticos de la SPA.
 - La configuración se valida al arrancar; si falta un secreto o una ruta, el servidor no inicia.
+- `HOST` vale `127.0.0.1` por defecto (un `node src/main.js` suelto no queda expuesto a la LAN); las imágenes y los tres compose de `api/` fijan `HOST=0.0.0.0` dentro del contenedor.
+- La clave de firma vive en `DATA_DIR/secreto-firma` (o en la ruta de `SECRETO_FIRMA_FILE`, relativa a `DATA_DIR`; nunca en `DATA_DIR/tmp`).
 - El puerto sigue atado a `127.0.0.1:8080`.
 
 ## Diseño de auditoría
@@ -494,6 +496,7 @@ Las 37 tablas actuales se conservan con los mismos nombres. Un script de migraci
 - **Migración 0001 (línea base):** `drizzle-kit pull` sobre una copia de producción genera las tablas Drizzle del esquema que Hibernate dejó realmente. No se reconstruye a partir de las entidades Java, porque `ddl-auto: update` pudo dejar columnas huérfanas. Esa salida se revisa a mano y se marca como aplicada en las BD existentes.
 - **Migración 0002 (seguridad y auditoría):** tablas `auditoria`, `intentos_login` y `esquema_version`; columnas `anulado_*` en las tablas de documentos; índices para los filtros de `/paginado`; triggers de solo inserción (SQL escrito a mano dentro de la migración, porque `drizzle-kit` no genera triggers).
 - **Migración 0003 (tipos):** dinero y cantidades a enteros escalados; fechas a UTC ISO-8601. Es un script de datos, no solo DDL.
+- **Migración 0010 (C19):** índices de expresión `lower(nombre)` (no únicos) para las comprobaciones de nombre único que el paginado y la importación CSV hacían con recorrido completo; la unicidad sigue siendo regla de caso de uso.
 - Desde aquí, cada cambio de esquema se genera con `drizzle-kit generate`, se revisa el SQL en el PR y se aplica al arrancar con el migrador de Drizzle. **Nunca `drizzle-kit push` en producción**, que es el equivalente a `ddl-auto: update`.
 - Si al arrancar hay migraciones pendientes, antes de aplicarlas se guarda `antes-de-migrar-<versión destino>.db` (0600, verificada con `integrity_check`); sin esa copia no se migra (C30, detalle en "Backup, restauración e importación").
 
@@ -507,6 +510,8 @@ Las 37 tablas actuales se conservan con los mismos nombres. Un script de migraci
 | Fechas y horas | `String` en dos formatos | Instante UTC `…Z`; fechas sin hora como `YYYY-MM-DD` | La hora local sin zona se interpreta como `America/Bogota` (TZ del contenedor) |
 
 La API sigue serializando números JSON con decimales, igual que hoy. El escalado es interno.
+
+Costo promedio (C07): un replay por producto parte del saldo inicial (stock − Σ movimientos vigentes), valuado al costo base (o al último costo heredado, que se congela como base), y aplica los ingresos con precio de compra; se rehace cuando cambia un movimiento manual, salvo que sea —y siga siendo— el último EGRESO del orden `(fecha, id)`; el cambio queda auditado. Las fotos de costo de las asignaciones no se tocan.
 
 ### Qué se migra y qué no
 
