@@ -1,5 +1,7 @@
 # Iteración 2026-11-20 (4/5) — seguridad
 
+> Registro histórico adaptado al repositorio API-only; se omitieron validaciones del cliente web.
+
 ## Investigación
 Estado tras la iteración 3 (136/136, `tsc` 0, `eslint` 0). Revisado de nuevo el flujo anónimo
 (login, recuperación, instalación) y el manejador de errores (`api/src/plataforma/http/errores.js`, sin trazas).
@@ -9,7 +11,7 @@ Estado tras la iteración 3 (136/136, `tsc` 0, `eslint` 0). Revisado de nuevo el
 | Con la IP bloqueada, **cada** login rechazado escribe un evento permanente en `auditoria` (solo inserción, nunca se borra). Sin sesión, una IP llega a ~43 000 filas/día (límite de auth 30/min) y varias IP lo multiplican: crecimiento sin límite de la BD y ruido que tapa eventos reales | `api/src/modulos/auth/casos-de-uso.js:108-110`, triggers de solo inserción en `api/drizzle/principal/0001_auditoria_seguridad.sql`, `api/src/plataforma/seguridad/limites.js` (30/min) | P1 (explotable sin sesión; auditoría) |
 | Instalación procesa multipart anónimo antes de validar | `api/src/modulos/instalacion/rutas.js:16-19` | P2 |
 | Exclusión del SSE en el límite global no funciona | `api/src/plataforma/seguridad/limites.js:91` | P2 |
-| Restaurar no pide confirmar la contraseña del admin (diseño §Backup) | `api/src/modulos/respaldo/rutas.js:65-73` | P1, pero cambia el contrato HTTP y el frontend: queda para el dueño |
+| Restaurar no pide confirmar la contraseña del admin (diseño §Backup) | `api/src/modulos/respaldo/rutas.js:65-73` | P1, pero cambia el contrato HTTP: queda para el dueño |
 
 Elegido: el crecimiento de la auditoría por peticiones anónimas.
 
@@ -54,5 +56,5 @@ Elegido: el crecimiento de la auditoría por peticiones anónimas.
 | 6 | Cadena verificable; independiente del perfil | PASS |
 
 ## Pendientes
-- Restaurar con confirmación de contraseña: requiere cambiar el contrato y el frontend; decisión del dueño.
+- Restaurar con confirmación de contraseña: requiere cambiar el contrato HTTP; decisión del dueño.
 - Siguiente: cerrar instalación antes de procesar multipart (P2).

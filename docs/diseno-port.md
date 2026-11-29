@@ -1,5 +1,7 @@
 # Diseño del port: API de Inventario a Node.js 26 LTS
 
+> **Registro histórico de diseño.** Este documento describe la propuesta original y toma como baseline la implementación Java ya retirada. No es la fuente operativa del contrato: manda [`CLAUDE.md`](../CLAUDE.md), junto con [`api/GUIA-PORT.md`](../api/GUIA-PORT.md), y la referencia de comportamiento es el código en `api/src/`. Se conservan íntegramente las decisiones C1–C6, de seguridad y de auditoría porque siguen vigentes; las secciones que describen tareas pendientes del port son contexto histórico.
+
 Oct 31, 2026 · @kevin
 
 ## Resumen ejecutivo

@@ -22,18 +22,9 @@ CMD ["pnpm", "dev"]
 FROM deps AS prod-deps
 RUN pnpm ci --prod
 
-# ---------- web: build the React SPA ----------
-# Requires the named build context "frontend" (compose: additional_contexts: frontend: ../frontend,
-# CLI: docker build --build-context frontend=../frontend --target final .).
-FROM deps AS web
-WORKDIR /web
-COPY --from=frontend . ./
-# vite.config.js writes into the Java backend's static folder; redirect the output here.
-# The frontend is locked with npm (package-lock.json): pnpm import converts it so the image builds
-# exactly the audited versions (--frozen-lockfile fails instead of resolving newer ones).
-RUN pnpm import && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir
-
 # ---------- final: non-root, read-only rootfs (set in compose) ----------
+# SPA_DIR is optional: the API mounts a prebuilt SPA only when /app/public/index.html exists.
+# The SPA is built and served independently (for example by a reverse proxy).
 FROM ${NODE_IMAGE} AS final
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
  && mkdir -p /data && chown node:node /data
@@ -47,7 +38,6 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
 COPY drizzle ./drizzle
-COPY --from=web /web/dist ./public
 USER node
 EXPOSE 8080
 CMD ["node", "--permission", "--allow-addons", "--allow-net", \

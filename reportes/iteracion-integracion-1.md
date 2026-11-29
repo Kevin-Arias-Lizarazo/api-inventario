@@ -1,8 +1,10 @@
 # Iteración 2026-11-20 (1/5) — integración: configuración y clave de firma coherentes
 
+> Registro histórico adaptado al repositorio API-only; se omitieron validaciones del cliente web.
+
 ## Investigación
 Estado tras fusionar `iter/seguridad` y `iter/usabilidad` en `iter/integracion` (sin conflictos de texto).
-Línea base: API 150/151, `tsc` 0, `eslint` 0; frontend oxlint 0, build OK, `npm test` 8/8.
+Línea base: API 150/151, `tsc` 0, `eslint` 0.
 
 | Hallazgo | Evidencia | Prioridad |
 | --- | --- | --- |
@@ -44,7 +46,7 @@ viaja en copias de la carpeta del programa.
 
 ## Verificación
 - Pruebas agregadas: 1 nueva y 2 ajustadas en `api/test/usabilidad.test.js`
-- Ejecutado: sí. API 152/152, `tsc` 0, `eslint` 0; frontend oxlint 0, build OK, `npm test` 8/8.
+- Ejecutado: sí. API 152/152, `tsc` 0, `eslint` 0.
 - Manual: `node src/main.js` con `TRUST_PROXY=true` → "El servidor no arrancó: la configuración es inválida" + línea de ayuda de `TRUST_PROXY`; con `.secreto-firma` de 5 caracteres → "la clave de firma guardada en … está dañada. Borre ese archivo…". `Instalar-Api.ps1`: parser de PowerShell 5.1 sin errores, solo ASCII. Docker no se ejecutó.
 - Revisado en: on-premise (sin `.env`) y servidor (variables de proxy/CORS)
 
@@ -61,4 +63,4 @@ viaja en copias de la carpeta del programa.
 
 ## Pendientes
 - Ejecutar `Instalar-Api.ps1` con Docker Desktop real (no disponible en esta sesión).
-- Siguiente: `X-Install-Token` desde `Instalacion.jsx` para rechazar antes de leer el multipart mientras la instalación está pendiente.
+- Siguiente: validar `X-Install-Token` antes de leer el multipart mientras la instalación está pendiente.

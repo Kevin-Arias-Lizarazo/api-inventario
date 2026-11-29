@@ -1,5 +1,7 @@
-# Ephemeral test run: temp DB on tmpfs, API + node --test + scripts/test-*.mjs contract suites.
+# Ephemeral test run: temp DB on tmpfs, API + node --test + API-only contract suites.
 #   docker compose -f api/docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from pruebas
+# test-react-api.mjs and test-prestaciones.mjs are excluded: they import the HTTP client of
+# a separate repository, which is not part of this repo.
 services:
   api:
     build:
@@ -23,6 +25,7 @@ services:
       - api-node-modules:/app/node_modules
     tmpfs:
       - /data
+    restart: "no"
     logging:
       driver: json-file
       options:
@@ -33,17 +36,16 @@ services:
     build:
       context: .
       target: dev
-    command: sh -c "node --test test/ && for s in /scripts/test-*.mjs; do node $$s http://api:8080 || exit 1; done"
+    command: sh -c "node --test test/ && for s in /scripts/test-api.mjs /scripts/test-auth.mjs /scripts/test-sse.mjs /scripts/test-listados.mjs; do node $$s http://api:8080 || exit 1; done"
     environment:
       INSTALL_TOKEN: pruebas-token-instalacion-0123456789
     volumes:
       - ./:/app
       - api-node-modules:/app/node_modules
       - ../scripts:/scripts:ro
-      # test-prestaciones / test-react-api import the real frontend API client.
-      - ../frontend/src:/frontend/src:ro
     depends_on:
       - api
+    restart: "no"
 
 volumes:
   api-node-modules:

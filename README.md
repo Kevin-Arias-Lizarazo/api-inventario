@@ -1,141 +1,124 @@
-# Inventario
+# API de Inventario
 
-Sistema de gestión de inventario con **Spring Boot** (backend) + **React/Vite** (frontend).
+Este repositorio contiene **solo la API REST de Inventario**: Node.js 26.13.0, Express 5, Drizzle y SQLite. Expone los recursos de empleados, contratos, inventario, compras, proyectos, auditoría y respaldos. El cliente web vive en un repositorio separado; aquí no hay código fuente ni compilación de SPA. La API solo sirve archivos estáticos de una SPA ya compilada si `SPA_DIR` apunta a una carpeta con `index.html` (`api/src/plataforma/http/spa.js`); sin esa carpeta responde únicamente la API.
 
-## Levantar la aplicación usando solo Docker
+## Ruta rápida
 
-No necesitas instalar Java, Gradle ni Node localmente: todo se compila y ejecuta dentro de contenedores.
-
-### Requisitos
-
-- Docker con **Docker Compose** (v2). En Windows/Mac viene incluido con Docker Desktop.
-
-### Primer arranque
+Requisitos: **Node.js 26.13.0** y **pnpm 12.16.1**, fijados en `api/package.json`.
 
 ```bash
-docker compose up --build
+cd api
+pnpm install
+pnpm dev
 ```
 
-Esto hace dos cosas:
+Comprobación mínima:
 
-1. **Compila dentro del contenedor** el jar del backend (Gradle + JDK 17 en un stage intermedio) y levanta la API.
-2. Levanta el **servidor de desarrollo de React** (Node 22 + Vite) que sirve la app con hot-reload.
+```bash
+curl http://127.0.0.1:8080/api/instalacion/estado
+# {"pendiente":true} en una base nueva
+```
 
-Cuando termine, abre:
+Para completar la instalación se necesita el token de un solo uso que la API escribe en `/data/install-token` y en el log de arranque; la referencia es [`INSTALACION-SERVIDOR.md`](INSTALACION-SERVIDOR.md).
 
-| Servicio | URL |
+### Verificación
+
+```bash
+cd api
+pnpm test        # node --test test/
+pnpm typecheck   # tsc --checkJs, sin errores de tipos
+pnpm lint        # eslint .
+```
+
+Última suite registrada: **250/250** pruebas, `tsc` 0 errores, `eslint` 0 errores.
+
+### Migraciones
+
+```bash
+cd api
+pnpm migraciones:generar   # drizzle-kit generate: escribe SQL versionado en drizzle/
+```
+
+Nunca usar `drizzle-kit push`: las migraciones se generan, se versionan y se aplican al arrancar. El contrato completo está en [`CLAUDE.md`](CLAUDE.md).
+
+## Docker
+
+Los archivos de este repositorio están bajo `api/`. Ejecutar estos comandos desde la raíz del repositorio:
+
+```bash
+# Desarrollo con recarga de código (sin servicio web ni build de SPA)
+docker compose -f api/docker-compose.dev.yml up --build
+
+# Pruebas efímeras: BD en tmpfs, node --test y suites HTTP de API
+docker compose -f api/docker-compose.test.yml up --build \
+  --abort-on-container-exit --exit-code-from pruebas
+
+# Producción: una imagen, contenedor no root, solo /data y /tmp escribibles
+docker compose -f api/docker-compose.prod.yml up --build -d
+
+docker compose -f api/docker-compose.prod.yml logs -f api
+docker compose -f api/docker-compose.prod.yml down       # conserva los datos
+```
+
+Regla del dueño: ningún contenedor se levanta solo. Todos los compose declaran `restart: "no"`; está prohibido `always`, `unless-stopped` y `on-failure`, y también registrar Docker o scripts del proyecto en el inicio de Windows. El arranque y la detención siempre son manuales.
+
+`docker compose down -v` **borra** la base, los uploads, las sesiones, los logs y los respaldos. No usarlo si esos datos deben conservarse.
+
+### Pruebas incluidas y excluidas
+
+`api/docker-compose.test.yml` ejecuta `api/test/` y las suites HTTP `test-api.mjs`, `test-auth.mjs`, `test-sse.mjs` y `test-listados.mjs` desde `scripts/`. Se excluyeron `test-react-api.mjs` y `test-prestaciones.mjs`: importan el cliente HTTP de otro repositorio, que no está en este árbol. Los scripts siguen disponibles en `scripts/` para el entorno que tenga ese cliente, pero no forman parte del flujo API-only.
+
+## Archivos clave
+
+| Ruta | Contenido |
 | --- | --- |
-| Frontend (React dev server) | http://localhost:5173 |
-| API / backend | http://localhost:8080 |
+| `api/src/main.js` | Raíz de composición: config, dependencias, BD, app y arranque. |
+| `api/src/config/index.js` | Variables de entorno validadas con Zod. |
+| `api/src/nucleo/` | Errores de dominio, tipos base, paginación, dinero; sin dependencias. |
+| `api/src/dependencias/` | Contratos propios para bcrypt, pino, Decimal, PDF, CSV, ZIP, reloj y crypto. |
+| `api/src/plataforma/http/` | Express, ayudante `ruta()`, errores, registro de peticiones y SPA opcional. |
+| `api/src/plataforma/seguridad/` | Sesiones, tokens, CSRF, intentos de login, límites y secretos. |
+| `api/src/plataforma/auditoria/` | Bitácora encadenada por hash y logs de acceso JSONL. |
+| `api/src/plataforma/db/` | Drizzle, conexión, migrador, integridad, respaldos, transacciones y listados. |
+| `api/src/modulos/<modulo>/` | `dominio.js`, `casos-de-uso.js`, `repositorio.js`, `esquemas.js`, `rutas.js`. |
+| `api/drizzle/principal/` y `api/drizzle/sesiones/` | Migraciones SQL numeradas de `inventario.db` y `sesiones.db`. |
+| `api/test/` | Pruebas unitarias y de integración con `node --test`. |
+| `api/Dockerfile`, `api/docker-compose.*.yml` | Imagen base fijada por digest y perfiles dev/test/prod. |
 
-> El frontend (5173) hace proxy de `/api` y `/archivos` hacia el contenedor `inventario` (8080), así que en el navegador solo usas `http://localhost:5173`.
+## Persistencia
 
-### Vuelta a levantar / parar
+Todo lo persistente vive bajo `DATA_DIR` (`/data` en Docker, volumen `inventario-data`):
 
-```bash
-docker compose up          # levanta sin reconstruir (usa la última imagen)
-docker compose down        # detiene los contenedores
-docker compose down -v     # detiene y BORRA la base de datos y archivos subidos
-```
+- `inventario.db`: base operativa; la auditoría está en la misma base y transacción.
+- `sesiones/sesiones.db`: sesiones y tokens opacos (solo el hash SHA-256).
+- `uploads/`: archivos subidos; `uploads-backups/`: copias del ZIP de imágenes.
+- `logs/`: logs JSONL diarios; `backups/`: copias de la base.
+- `install-token`: token de instalación de un solo uso.
+- `.secreto-firma` y `.env.auth`: clave HMAC y secreto de recuperación; nunca se versionan ni viajan en la imagen.
 
-### Datos y persistencia
+`docker compose down` conserva el volumen; `down -v` lo elimina. La restauración es manual y se valida con C03 antes de abrir la base.
 
-- La base de datos (SQLite) y los archivos subidos (fotos/firmas) viven en el **volumen** `inventario-data` (`/data` dentro del contenedor `inventario`).
-- Son persistentes entre reinicios: `docker compose down` **no** los borra. Solo `docker compose down -v` los elimina.
+## Configuración
 
-### Recompilar después de cambios en el código
+La plantilla de variables es [`api/example.txt`](api/example.txt); la configuración se valida en `api/src/config/index.js` y una variable inválida detiene el arranque. El perfil on-premise y el perfil servidor (proxy inverso, TLS, `TRUST_PROXY`, `CORS_ORIGENES`, cookies `Secure`) están documentados en [`api/DESPLIEGUE.md`](api/DESPLIEGUE.md). Los secretos los genera la API si faltan y los guarda bajo `/data`.
 
-```bash
-docker compose up --build
-```
+| Documento | Para qué sirve |
+| --- | --- |
+| [`CLAUDE.md`](CLAUDE.md) | Contrato vigente: C1–C6, stack fijado, capas, seguridad y reglas de ejecución. |
+| [`AGENTS.md`](AGENTS.md) | Instrucciones operativas para agentes y convenciones del repositorio. |
+| [`INSTALACION-SERVIDOR.md`](INSTALACION-SERVIDOR.md) | Instalación on-premise, token de instalación y respaldos. |
+| [`INSTRUCCIONES_DESPLIEGUE_LINUX.md`](INSTRUCCIONES_DESPLIEGUE_LINUX.md) | Despliegue manual en Linux con `api/docker-compose.prod.yml`. |
+| [`api/GUIA-PORT.md`](api/GUIA-PORT.md) | Guía práctica de la implementación: arranque, módulos y decisiones aplicadas. |
+| [`api/DESPLIEGUE.md`](api/DESPLIEGUE.md) | Variables, secretos, proxy inverso y operación en servidor. |
+| [`ROADMAP.md`](ROADMAP.md) | Contratos de datos pendientes o presentes, por fase. |
+| [`HANDOFF.md`](HANDOFF.md) | Mapa rápido de módulos, invariantes y gotchas. |
+| [`docs/diseno-port.md`](docs/diseno-port.md) | Registro histórico del diseño del port; no es la fuente operativa del contrato. |
 
-Esto reconstruye las imágenes (recompila el jar y reinstala dependencias del frontend). El frontend, además, recarga en caliente los cambios de `frontend/src` gracias al dev server de Vite; para verlos en el navegador solo recarga la página.
+## Módulos de la API
 
-### Ver logs
+- **Personas y RRHH:** `empleados`, `contratos`, `catalogos-prestaciones`, `minutas`, `entregas`.
+- **Inventario y compras:** `inventario`, `asignaciones`, `devoluciones`, `ordenes-compra`, `compras`, `proveedores`, `importacion`, `reportes`.
+- **Proyectos:** `proyectos`, `detalle-proyecto`, `gastos-proyecto`.
+- **Plataforma:** `auth`, `usuarios`, `instalacion`, `respaldo`, `auditoria`, `busqueda`, `dashboard`, `historial`, `sistema`.
 
-```bash
-docker compose logs -f backend      # logs de la API
-docker compose logs -f frontend     # logs del dev server de React
-```
-
-> Nota: los servicios se llaman `inventario` y `frontend` internamente; si prefieres usar esos nombres en `docker compose logs`, sirve cualquiera de los dos (`docker compose ps` los muestra).
-
-### Estructura de contenedores
-
-```text
-┌───────────────┐    /api, /archivos (proxy Vite)    ┌───────────────┐
-│   frontend    │ ─────────────────────────────────▶ │  inventario   │
-│ Node 22 + Vite│        http://inventario:8080      │ Spring Boot   │
-│  :5173        │                                    │  :8080        │
-└───────────────┘                                    └───────┬───────┘
-                                                            │ SQLite + uploads
-                                                     ┌──────┴───────┐
-                                                     │  volumen     │
-                                                     │ inventario-data │
-                                                     └──────────────┘
-```
-
-### Detalles de la configuración
-
-- **`backend/Dockerfile`**: build de 2 etapas — en la primera compila el jar con la imagen `gradle:jdk17`; en la segunda copia el jar a `eclipse-temurin:17-jre-alpine` y lo ejecuta.
-- **`frontend/Dockerfile`**: imagen `node:22-alpine`, instala dependencias con `npm ci` y arranca `vite` en modo desarrollo con `--host 0.0.0.0`.
-- **`docker-compose.yml`**: define los servicios `inventario` y `frontend`, la red interna, el proxy del backend (`VITE_BACKEND_HOST=http://inventario:8080`) y el volumen de datos.
-- **`frontend/vite.config.js`**: el proxy usa `VITE_BACKEND_HOST` si está definida; si no, cae a `http://localhost:8080` (modo desarrollo local sin Docker).
-
-### Uso en producción (opcional)
-
-El despliegue productivo compila React con Node 22, incorpora el estático en el JAR de Spring Boot y ejecuta un único contenedor Java:
-
-```powershell
-.\scripts\build.ps1
-.\scripts\deploy.ps1
-```
-
-También puede ejecutarse directamente:
-
-```powershell
-docker compose -f docker-compose.prod.yml up --build -d
-```
-
-La aplicación queda disponible en http://localhost:8080. El entorno productivo usa el volumen `inventario-data`; no ejecutes `docker compose down -v` si necesitas conservar la base de datos y los archivos subidos.
-
-### Instalación en Linux
-
-Linux no utiliza archivos `.exe`; los instaladores son scripts ejecutables. Desde la raíz del proyecto:
-
-```bash
-chmod +x scripts/install.sh scripts/start.sh scripts/stop.sh
-./scripts/install.sh
-```
-
-`install.sh` verifica Docker/Compose, solicita permisos mediante `sudo` si el usuario no puede acceder al daemon, construye las imágenes y crea el contenedor productivo.
-
-Para iniciar posteriormente sin reconstruir y abrir el navegador:
-
-```bash
-./scripts/start.sh
-```
-
-Si el contenedor ya está activo, `start.sh` no reconstruye la imagen; espera la API y abre `http://localhost:8080`. Para detenerlo sin borrar datos:
-
-```bash
-./scripts/stop.sh
-```
-
-Requisitos Linux: Docker Engine, Docker Compose v2, `curl` y un navegador compatible con `xdg-open` o `sensible-browser`.
-
-Para instrucciones detalladas y recreación manual de los scripts si se dañan, consulta `INSTRUCCIONES_DESPLIEGUE_LINUX.md`.
-
-En Windows también están disponibles `scripts/install.ps1`, `scripts/start.ps1` y `scripts/stop.ps1`. `start.ps1` espera la respuesta de `/api/empleados` y abre automáticamente `http://localhost:8080`.
-
-Para verificar todo el despliegue productivo:
-
-```powershell
-.\scripts\verify-deploy.ps1
-```
-
-En Linux:
-
-```bash
-./scripts/verify-deploy.sh
-```
+Todas las rutas se registran con `ruta()` (`acceso`, `entrada`, `salida`), los listados usan `{contenido,pagina,tamano,total,totalPaginas}` con `tamano` máximo 100, el dinero viaja en centavos enteros y los documentos de negocio se anulan en vez de borrarse. Los cambios se notifican por SSE dentro de la transacción correspondiente (C16).

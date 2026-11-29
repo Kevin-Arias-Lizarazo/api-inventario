@@ -1,5 +1,7 @@
 # Iteración 2026-11-20 — usabilidad (5/5): arranque desde una copia limpia y errores de arranque accionables
 
+> Registro histórico adaptado al repositorio API-only; se omitieron validaciones del cliente web.
+
 ## Investigación
 - Estado: instalación, errores/sesión, respaldo y diagnóstico resueltos (it. 1-4). Se reaudita "Operador → Actualizar versión sin perder datos: migraciones automáticas al arrancar" y "La config inválida detiene el arranque con un mensaje accionable (sin volcar secretos)".
 - Evidencia:
@@ -21,7 +23,7 @@
 5. **CA5** Dado cualquier fallo de arranque (configuración, migraciones faltantes, permisos en `/data`, disco lleno, puerto en uso, otro), la primera línea en el log empieza con "El servidor no arrancó:" y dice qué hacer; la traza original sigue debajo para soporte.
 6. **CA6** Un puerto en uso termina el proceso con ese mensaje (antes quedaba como excepción no controlada).
 7. **CA7** Sin cambios de contrato ni de controles: la validación Zod sigue siendo la misma (mismas reglas, mismo rechazo de `INSTALL_TOKEN` en producción).
-8. **CA8** Sin regresiones: API, tsc, eslint, oxlint y build.
+8. **CA8** Sin regresiones: API, tsc y eslint.
 
 ## Plan
 - `.gitignore`: negación `!api/drizzle/sesiones/` y versionar `api/drizzle/sesiones/0000_sesiones.sql` (el mismo archivo con el que se probó la API en la it. 4).
@@ -37,7 +39,7 @@
 
 ## Verificación
 - Pruebas agregadas: 3 en `api/test/usabilidad.test.js`.
-- Ejecutado: sí. API 132/132, tsc 0, eslint 0. Frontend sin cambios en esta iteración (oxlint 0, build OK, `npm test` 8/8).
+- Ejecutado: sí. API 132/132, tsc 0, eslint 0.
 - Manual: `node src/main.js` sin `SECRETO_FIRMA` → "El servidor no arrancó: la configuración es inválida…" + línea de ayuda; con el puerto ocupado → "El servidor no arrancó: el puerto ya está en uso…" y salida del proceso.
 - `git check-ignore`: `sesiones/x`, `api/data/sesiones/x`, `backend/sesiones/x` siguen ignorados; `api/drizzle/sesiones/0000_sesiones.sql` ya no.
 - Revisado en: on-premise y servidor.

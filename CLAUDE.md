@@ -1,8 +1,9 @@
 # CLAUDE.md — Port de la API de Inventario a Node.js
 
-Este archivo manda. Si algo de `AGENTS.md`, `HANDOFF.md` o `README.md` lo contradice, gana este archivo
-(esos documentos describen el backend Java actual). El diseño completo y razonado está en
-`docs/diseno-port.md`: léelo antes de la primera tarea de cada sesión.
+Este archivo manda. Si algo de `AGENTS.md`, `HANDOFF.md` o `README.md` lo contradice, gana este archivo.
+La implementación en `api/src/` es la referencia de comportamiento y `api/GUIA-PORT.md` explica cómo
+está armada. `docs/diseno-port.md` conserva el razonamiento histórico del port; léelo antes de la
+primera tarea de cada sesión junto con esta guía.
 
 ## 0. Modo de trabajo (obligatorio)
 
@@ -11,18 +12,18 @@ Este archivo manda. Si algo de `AGENTS.md`, `HANDOFF.md` o `README.md` lo contra
    **"puedes ejecutar"**. Leer archivos (`cat`, `grep`, `ls`) sí está permitido.
 2. Responde al usuario en **español**, corto y directo. Sin relatar cada paso.
 3. Si una instrucción del usuario contradice este archivo, pregunta antes de hacerlo (una sola pregunta).
-4. Si no estás seguro de un dato del contrato actual, **léelo del código Java** en `backend/`; no lo inventes.
+4. Si no estás seguro de un dato del contrato actual, **léelo del código en `api/src/`**; no lo inventes.
 5. Al terminar una tarea: lista de archivos creados/cambiados, qué quedó pendiente y qué decisiones tomaste.
-6. **No modifiques `backend/` (Java) ni `frontend/`** salvo que el usuario lo pida expresamente.
-   `backend/` es la referencia de comportamiento.
-7. Convención del dueño: nombres de recursos, entidades y módulos en **español** (como el Java);
+6. **No modifiques el contrato HTTP existente** salvo que el usuario lo pida expresamente: la
+   funcionalidad nueva va en endpoints nuevos.
+7. Convención del dueño: nombres de recursos, entidades y módulos en **español**;
    comentarios de código en **inglés**.
 
 ## 1. Qué se construye
 
-Una API en `api/` que reemplaza al backend Spring Boot con **el mismo contrato HTTP**: mismas rutas,
-métodos, nombres de campos JSON, códigos de estado y mensajes de error `{"mensaje": "..."}` en español.
-El frontend React no debe notar el cambio, salvo estos 4 cambios deliberados:
+La API en `api/` expone **el mismo contrato HTTP** heredado: mismas rutas, métodos, nombres de campos
+JSON, códigos de estado y mensajes de error `{"mensaje": "..."}` en español. Los clientes HTTP no
+deben notar cambios, salvo estos puntos deliberados:
 
 | # | Cambio |
 |---|---|
@@ -33,7 +34,7 @@ El frontend React no debe notar el cambio, salvo estos 4 cambios deliberados:
 | C5 | Todo el dinero en la API (entrada y salida) va en centavos enteros; el frontend formatea. |
 | C6 | /api/facturas se unifica en /api/compras: la compra es la factura del proveedor (precios, total, pagos y saldo por documento); dinero guardado en centavos. |
 
-Cualquier otra diferencia contra el backend Java es un error.
+Cualquier otra diferencia contra el contrato HTTP documentado es un error.
 
 ## 2. Stack fijo (versiones exactas, sin `^` ni `~`)
 
@@ -152,7 +153,7 @@ para poder cambiarla sin que el resto se entere.
 ruta({
   metodo: 'PUT', path: '/api/proveedores/:id',
   acceso: { roles: ['ADMIN', 'SUPERVISOR', 'USUARIO'] }, // o 'publico' | 'autenticado'
-  entrada: { params: IdParams, body: ProveedorEntrada },  // schemas Zod (z.object: unknown keys are dropped, as Spring/Jackson did)
+  entrada: { params: IdParams, body: ProveedorEntrada },  // esquemas Zod: z.object descarta claves desconocidas (contrato heredado)
   salida: ProveedorSalida,                                // schema Zod, o null si responde 204
   handler: async (datos, ctx) => ...,
 });
@@ -169,7 +170,7 @@ ruta({
   `refresh_token`, HttpOnly, SameSite=Strict, path `/api/auth`) **rotado en cada renovación**;
   reutilizar un refresh rotado revoca la sesión.
 - Sesiones en `sesiones.db` aparte. Cambiar nivel, bloquear o cambiar contraseña revoca las sesiones del usuario.
-- bcrypt costo 12 para hashes nuevos; verificar los `$2a$10$` de Spring y rehashear tras login correcto.
+- bcrypt costo 12 para hashes nuevos; verificar los hashes heredados `$2a$10$` y rehashear tras login correcto.
   Solo `hash`/`compare` asíncronos. Rechazar contraseñas > 72 bytes UTF-8. Usuario inexistente: comparar
   contra hash ficticio. Mínimo de longitud configurable (default 8 = comportamiento actual).
 - Intentos de login persistentes en SQLite, por usuario (retardo progresivo hasta 30 s) y por IP (bloqueo temporal).
@@ -193,7 +194,7 @@ ruta({
 
 ## 6. Datos del contrato actual que hay que respetar
 
-- Tablas Hibernate con columnas snake_case. `usuarios(id, username, password_hash, nombre, nivel_acceso,
+- Tablas con columnas snake_case, definidas en `api/drizzle/`. `usuarios(id, username, password_hash, nombre, nivel_acceso,
   activo, fecha_creacion, ultimo_acceso, fecha_bloqueo, motivo_bloqueo)`;
   `niveles_acceso(id, codigo, nombre, usuario_raiz_id)`; `proveedores(id, nombre, telefono, correo, direccion)`.
 - Niveles: ROOT, ADMIN, SUPERVISOR, USUARIO, LECTOR. Root se identifica por `niveles_acceso.usuario_raiz_id`
@@ -204,7 +205,7 @@ ruta({
   `"Campo de orden no permitido: <campo>"`; LIKE con escape de `%` y `_`, insensible a mayúsculas.
 - Respuesta de usuario: `{id, username, nombre, nivel, activo, fechaCreacion, ultimoAcceso, fechaBloqueo, motivoBloqueo}`.
 - Login: `{accessToken, usuario}`. Instalación: `{usuario, secretoRecuperacion, adminPasswordTemporal}`.
-- Mensajes: copiar textualmente los del Java (p. ej. "Credenciales inválidas",
+- Mensajes: copiar textualmente los vigentes (p. ej. "Credenciales inválidas",
   "Demasiados intentos fallidos. Espere unos minutos", "No es posible cambiar la contraseña de root").
 - El frontend envía en PUT el objeto completo (puede incluir `id`): los esquemas de entrada deben aceptar
   `id` opcional e ignorarlo.
@@ -214,4 +215,4 @@ ruta({
 npm (salvo el bootstrap de pnpm) · enums · `^`/`~` en versiones · dependencias nuevas sin preguntar ·
 `router.*`/`app.*` directo · `origin: '*'` · `bcrypt.*Sync` · `drizzle-kit push` · `pnpm audit --fix`
 automático · borrar físicamente documentos de negocio · escribir en `auditoria` fuera de la transacción
-del cambio · tocar `backend/` o `frontend/` sin pedirlo · ejecutar cualquier cosa sin "puedes ejecutar".
+del cambio · modificar el contrato HTTP existente sin pedirlo · ejecutar cualquier cosa sin "puedes ejecutar".

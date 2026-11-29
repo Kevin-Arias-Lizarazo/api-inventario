@@ -1,6 +1,4 @@
-/gradlew text eol=lf
 *.bat text eol=crlf
-*.jar binary
-# SQL migrations are hashed at startup and run inside Linux containers: always LF,
-# even with core.autocrlf=true on Windows (C23).
+# Las migraciones se hashean al arrancar y corren en contenedores Linux: siempre LF,
+# incluso con core.autocrlf=true en Windows (C23).
 *.sql text eol=lf

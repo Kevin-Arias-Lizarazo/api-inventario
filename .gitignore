@@ -1,72 +1,26 @@
-HELP.md
-.gradle
-build/
-target/
-!gradle/wrapper/gradle-wrapper.jar
-!**/src/main/**/build/
-!**/src/test/**/build/
-
 node_modules/
-frontend/dist/
 uploads/
+uploads-backups/
+backups/
 sesiones/
-# The API's session-database migrations are source code, not runtime data.
+# Las migraciones de sesiones son código fuente, no datos de ejecución.
 !api/drizzle/sesiones/
 logs/
 .env.auth
-# Environment files hold real secrets (SECRETO_FIRMA, AUTH_RECOVERY_SECRET). Template: api/example.txt
+# Los archivos de entorno contienen secretos reales (SECRETO_FIRMA, AUTH_RECOVERY_SECRET). Plantilla: api/example.txt
 **/.env
 **/.env.*
-# Signing key generated at runtime: the current DATA_DIR/secreto-firma and the pre-C10 DATA_DIR/.secreto-firma.
+# Clave de firma generada en ejecución: DATA_DIR/secreto-firma y la variante anterior DATA_DIR/.secreto-firma.
 secreto-firma
 .secreto-firma
-# Node API data folder when it runs from api/ with DATA_DIR=./data (database, generated keys, install token)
+# Carpeta de datos de la API cuando corre desde api/ con DATA_DIR=./data.
 api/data/
 *.db
 *.pid
 app_out.txt
 app_err.txt
 build_out.txt
-frontend/build_front.txt
 app.out.log
 app.err.log
-backend/src/main/resources/static/
-
-# Ejecutable generado localmente por scripts/Instalar-Accesos.ps1
-/Detener-Inventario.exe
-# Artefactos del modo JAR (generados localmente)
-/app.jar
-/Iniciar-JAR.exe
-/Detener-JAR.exe
-/data/
-
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-bin/
-!**/src/main/**/bin/
-!**/src/test/**/bin/
-
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-out/
-!**/src/main/**/out/
-!**/src/test/**/out/
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-
-### VS Code ###
+.idea/
 .vscode/

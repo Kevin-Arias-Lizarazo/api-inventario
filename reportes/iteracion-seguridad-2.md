@@ -1,5 +1,7 @@
 # Iteración 2026-11-20 (2/5) — seguridad
 
+> Registro histórico adaptado al repositorio API-only; se omitieron validaciones del cliente web.
+
 ## Investigación
 Estado tras la iteración 1 (128/128, `tsc` 0, `eslint` 0). Revisados de nuevo: usuarios (sin escalada:
 `nivelGestionable` en `api/src/modulos/usuarios/dominio.js:24-27`), ZIP con límites

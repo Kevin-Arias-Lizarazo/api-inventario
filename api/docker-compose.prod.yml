@@ -4,9 +4,10 @@ services:
     build:
       context: .
       target: final
-      additional_contexts:
-        frontend: ../frontend
     image: inventario-api:latest
+    # SPA_DIR is optional: a prebuilt SPA may be copied to /app/public, or served by a
+    # separate web server/reverse proxy. The API starts without it and serves only HTTP.
+
     read_only: true
     tmpfs:
       - /tmp

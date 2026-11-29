@@ -1,13 +1,15 @@
 .git
 .gitignore
-.gradle
-backend/.gradle
-backend/build
-backend/*.db
-backend/*.log
-backend/backups
-backend/uploads
-frontend/node_modules
-frontend/dist
-node_modules
+**/node_modules
 **/.DS_Store
+# Datos y secretos: nunca entran en la imagen.
+*.db
+*.db-*
+api/data/
+api/uploads/
+api/uploads-backups/
+api/backups/
+api/sesiones/
+.env
+.env.*
+*.log

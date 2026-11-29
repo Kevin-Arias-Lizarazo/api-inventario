@@ -1,5 +1,7 @@
 # Iteración 2026-11-20 (5/5) — seguridad
 
+> Registro histórico adaptado al repositorio API-only; se omitieron validaciones del cliente web.
+
 ## Investigación
 Estado tras la iteración 4 (138/138, `tsc` 0, `eslint` 0). Únicos endpoints públicos con escritura:
 login, renovar, `cambiar-contrasena-usuario` y `instalacion/completar`. Solo el último es multipart.
@@ -10,9 +12,9 @@ login, renovar, `cambiar-contrasena-usuario` y `instalacion/completar`. Solo el 
 | Exclusión del SSE en el límite global no funciona (`req.path` relativo a `/api`) | `api/src/plataforma/seguridad/limites.js:91` | P2 |
 | `HOST` por defecto `0.0.0.0` fuera de Docker | `api/src/config/index.js` (`HOST`) | P2 (compose ya publica en `127.0.0.1`) |
 
-Elegido: cerrar la instalación antes de leer el cuerpo. El token viaja como campo del formulario
-(`frontend/src/pages/Instalacion.jsx:31`), así que exigirlo antes del cuerpo obligaría a cambiar el
-frontend; se cierra lo que no lo requiere (instalación completada) sin tocar `frontend/`.
+Elegido: cerrar la instalación antes de leer el cuerpo. El token viaja en el cuerpo de la petición,
+así que exigirlo antes de leerlo obligaría a cambiar el contrato C3; se cierra lo que no lo requiere
+(instalación completada) sin modificar el contrato.
 
 ## Requisitos (Given/When/Then)
 1. Given instalación completada, When llega un multipart de 5 MB del que solo se envían 64 KB, Then el servidor responde 400 `{"mensaje":"La instalación ya fue completada"}` sin esperar el resto y sin llamar al caso de uso.
@@ -53,6 +55,6 @@ frontend; se cierra lo que no lo requiere (instalación completada) sin tocar `f
 | 5 | Sin variables nuevas | PASS |
 
 ## Pendientes
-- Mientras la instalación está pendiente el multipart anónimo se sigue leyendo: exigir el token en la cabecera `X-Install-Token` (la API ya la acepta) antes del cuerpo requiere una línea en `frontend/src/pages/Instalacion.jsx`.
+- Mientras la instalación está pendiente el multipart anónimo se sigue leyendo: exigir `X-Install-Token` antes del cuerpo (la API ya lo acepta) cambiaría el contrato C3; decisión del dueño.
 - Límite global: corregir la exclusión del SSE (P2). `HOST` por defecto a `127.0.0.1` fuera de Docker (P2).
-- Restaurar con confirmación de contraseña del admin (P1, cambia contrato y frontend).
+- Restaurar con confirmación de contraseña del admin (P1, cambia el contrato HTTP).

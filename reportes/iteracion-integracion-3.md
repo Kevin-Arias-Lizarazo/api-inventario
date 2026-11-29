@@ -1,7 +1,9 @@
 # Iteración 2026-11-20 (3/5) — integración: valores de red seguros por defecto y límite global real
 
+> Registro histórico adaptado al repositorio API-only; se omitieron validaciones del cliente web.
+
 ## Investigación
-Estado tras la iteración 2 (API 155/155, `tsc` 0, `eslint` 0; frontend oxlint 0, build OK, 12/12).
+Estado tras la iteración 2 (API 155/155, `tsc` 0, `eslint` 0).
 
 | Hallazgo | Evidencia | Prioridad |
 | --- | --- | --- |
@@ -10,8 +12,8 @@ Estado tras la iteración 2 (API 155/155, `tsc` 0, `eslint` 0; frontend oxlint 0
 | Exclusión del SSE en el límite global nunca coincide: `req.path` es relativo al montaje `/api`. Hacer que coincida quitaría el límite a un endpoint **anónimo** (`acceso: 'publico'`, 401 sin cookie): sería debilitar un control. El comentario promete algo que no pasa | `api/src/plataforma/seguridad/limites.js:90-91` (antes), `api/src/plataforma/http/app.js:104`, `api/src/plataforma/cambios/sse.js:102` | P2 |
 
 Decisión sobre el SSE: **no exentarlo**. Una conexión abierta cuenta una vez (no consume cuota mientras
-dura); los reintentos se manejan del lado del cliente con espera creciente (iteración 4). Se quita el
-`skip` muerto y se prueba que el límite aplica.
+dura); la espera entre reintentos se resuelve fuera de la API (iteración 4). Se quita el `skip` muerto
+y se prueba que el límite aplica.
 
 ## Requisitos (Given/When/Then)
 1. Given ninguna variable `HOST` (on-premise sin Docker), Then la API escucha en `127.0.0.1`; Given `HOST=` vacío o con espacios, Then también `127.0.0.1`; Given `HOST=0.0.0.0`, Then se respeta.
@@ -39,7 +41,7 @@ dura); los reintentos se manejan del lado del cliente con espera creciente (iter
 
 ## Verificación
 - Pruebas agregadas: `api/test/integracion.test.js` (3)
-- Ejecutado: sí. API 158/158, `tsc` 0, `eslint` 0; frontend oxlint 0, build OK, `npm test` 12/12.
+- Ejecutado: sí. API 158/158, `tsc` 0, `eslint` 0.
 - Manual: `node src/main.js` sin `HOST` → `netstat` muestra `127.0.0.1:18094 LISTENING` y `/api/instalacion/estado` responde 200.
 - Docker no se ejecutó: la prueba de los compose es textual (variables y puertos), no un arranque real.
 - Revisado en: on-premise (loopback) y servidor (detrás del proxy el contenedor sigue en `0.0.0.0` interno)
@@ -54,4 +56,3 @@ dura); los reintentos se manejan del lado del cliente con espera creciente (iter
 
 ## Pendientes
 - Validar `docker compose up` real de los tres compose con el nuevo `HOST` (Docker no disponible).
-- Siguiente: reconexión del SSE en el frontend ahora que el servidor cierra el stream al terminar la sesión.

@@ -1,5 +1,7 @@
 # Iteración 2026-11-20 (1/5) — seguridad
 
+> Registro histórico adaptado al repositorio API-only; se omitieron validaciones del cliente web.
+
 ## Investigación
 Auditoría de `api/` contra `references/checklist.md` (ambos perfiles). Línea base: 122/122 pruebas,
 `tsc` 0 errores, `eslint` 0 problemas.

@@ -1,5 +1,7 @@
 # Iteración 2026-11-20 (3/5) — seguridad
 
+> Registro histórico adaptado al repositorio API-only; se omitieron validaciones del cliente web.
+
 ## Investigación
 Estado tras la iteración 2 (133/133, `tsc` 0, `eslint` 0). Hallazgos abiertos:
 
@@ -33,7 +35,7 @@ Elegido: el P1 del SSE (revocación de sesión incompleta).
 ## Cambio
 - Archivos: `api/src/plataforma/cambios/sse.js`, `api/src/plataforma/seguridad/sesiones.js`, `api/src/main.js`, `api/test/sse.test.js` (nuevo), `api/GUIA-PORT.md`
 - Variables de entorno nuevas/cambiadas: ninguna
-- Contrato HTTP afectado: no (el stream ya podía cerrarse; `EventSource` reintenta y recibe 401 como antes)
+- Contrato HTTP afectado: no (el stream ya podía cerrarse; una nueva suscripción recibe 401 como antes)
 
 ## Verificación
 - Pruebas agregadas: `api/test/sse.test.js` (3)

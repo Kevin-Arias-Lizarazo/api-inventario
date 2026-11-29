@@ -1,4 +1,4 @@
-# Development: API with node --watch and Vite. Nothing is installed on the host.
+# Development: API with node --watch. Nothing is installed on the host and no SPA is built.
 #   docker compose -f api/docker-compose.dev.yml up
 #   docker compose -f api/docker-compose.dev.yml run --rm api pnpm ci
 services:
@@ -22,6 +22,7 @@ services:
       - api-data:/data
     ports:
       - "127.0.0.1:8080:8080"
+    restart: "no"
     # Same as production: json-file (docker compose logs and Docker Desktop work) with 5 files of
     # 20 MB, so the operational log cannot grow without limit.
     logging:
@@ -30,19 +31,6 @@ services:
         max-size: "20m"
         max-file: "5"
 
-  web:
-    image: node:26.13.0-alpine
-    working_dir: /web
-    command: sh -c "npm install -g pnpm@12.16.1 && pnpm install && pnpm exec vite --host 0.0.0.0"
-    volumes:
-      - ../frontend:/web
-      - web-node-modules:/web/node_modules
-    ports:
-      - "127.0.0.1:5173:5173"
-    depends_on:
-      - api
-
 volumes:
   api-node-modules:
-  web-node-modules:
   api-data:
