@@ -245,6 +245,20 @@ test('edit re-applies movements and recomputes the last cost', () => {
   assert.equal(e.totalCentavos, 1800000);
 });
 
+test('edit of prices only keeps the movements even when the stock was already consumed', () => {
+  const { casos, stock, costos, movimientos } = preparar();
+  const v = casos.compras.crear({ fecha: '2026-08-12', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 100, costoUnitarioCentavos: 100000 }] }, CTX);
+  const antes = movimientos.length;
+  const e = casos.compras.actualizar(v.id, {
+    fecha: '2026-08-12', lineas: [{ tipo: 'MATERIAL', productoId: 1, cantidad: 100, costoUnitarioCentavos: 120000 }],
+  }, CTX);
+  assert.equal(movimientos.length, antes);
+  assert.equal(movimientos.filter((m) => m.anulado).length, 0);
+  assert.equal(stock.get('MATERIAL:1'), 100);
+  assert.equal(costos.get('MATERIAL:1'), 120000);
+  assert.equal(e.totalCentavos, 12000000);
+});
+
 test('payments: balance, over-balance 400, total below paid 409, void blocked until payments are voided', () => {
   const { casos, stock, costos } = preparar();
   const v = casos.compras.crear({ fecha: '2026-08-15', lineas: [{ tipo: 'MATERIAL', productoId: 2, cantidad: 1, costoUnitarioCentavos: 5000000 }] }, CTX);

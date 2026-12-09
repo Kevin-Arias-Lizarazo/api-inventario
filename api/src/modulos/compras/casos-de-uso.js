@@ -262,7 +262,10 @@ export const crearCasosCompras = (p) => {
         if ((datos.totalCentavos ?? 0) < sumaPagos(actual.pagos)) throw conflicto(TOTAL_MENOR_QUE_PAGADO);
         validarProductos(datos);
         resolverProveedor(datos.proveedorId);
-        const mueveStock = !conDevoluciones && !migrada;
+        // Same products, quantities and date: the stock movements stay as they are. Voiding them
+        // would fail once part of the stock has been consumed, just to fix a price.
+        const mismoStock = mismasCantidades(actual.lineas, datos.lineas) && actual.fecha === datos.fecha;
+        const mueveStock = !conDevoluciones && !migrada && !mismoStock;
         if (mueveStock) revertirMovimientos(actual, `Edición de la compra #${id}`, ctx);
         const c = repo.compras.actualizar(id, datos);
         if (mueveStock) aplicarMovimientos(c, ctx);
