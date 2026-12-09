@@ -1,5 +1,7 @@
 # Guía para portar un módulo Java a `api/`
 
+> **Registro histórico de implementación.** El contrato vigente es [`../CLAUDE.md`](../CLAUDE.md); los comandos actuales están en [`../README.md`](../README.md) y [`GUIA-PRUEBAS.md`](GUIA-PRUEBAS.md). La tabla de estado y las notas técnicas se conservan como contexto.
+
 Lee antes `CLAUDE.md` (raíz) y `docs/diseno-port.md`. Esta guía resume **cómo** está armada la base
 para que cada módulo nuevo se escriba igual. Módulo de referencia completo: `src/modulos/proveedores/`.
 
@@ -100,4 +102,4 @@ mueve stock de inventario), declara un puerto en su `casos-de-uso.js` y `main.js
 
 - Comparar cada endpoint con su controlador Java (ruta, método, código, campos, mensajes).
 - Actualizar la tabla de estado de arriba.
-- No ejecutar nada hasta que el dueño escriba "puedes ejecutar".
+- Ejecutar solo con la autorización del dueño y los comandos vigentes de [`../README.md`](../README.md) y [`GUIA-PRUEBAS.md`](GUIA-PRUEBAS.md); esta guía no habilita arranques automáticos.

@@ -13,9 +13,9 @@ Qué guía leer:
 
 | Quién | Guía |
 | --- | --- |
-| Operador on-premise en Windows (paso a paso, sin terminal salvo un comando) | `CONFIGURAR-CLIENTE.md`, "OPCIÓN C" (`scripts/Instalar-Api.ps1`) |
+| Operador on-premise en Windows (paso a paso, sin terminal salvo un comando) | Guía vigente: [`../INSTALACION-SERVIDOR.md`](../INSTALACION-SERVIDOR.md) y [`../README.md`](../README.md). `CONFIGURAR-CLIENTE.md` existe solo como archivo histórico en el repositorio paraguas. |
 | Administrador del perfil servidor, o quien necesite el detalle de variables y secretos | Este archivo |
-| Backend Java actual (opciones A/B) | `DEPLOY-WINDOWS.md`, `INSTRUCCIONES_DESPLIEGUE_LINUX.md` |
+| Backend Java actual (opciones A/B) | `DEPLOY-WINDOWS.md` es histórico del repositorio paraguas; para el despliegue vigente en Linux use [`../INSTRUCCIONES_DESPLIEGUE_LINUX.md`](../INSTRUCCIONES_DESPLIEGUE_LINUX.md) y [`../README.md`](../README.md). |
 
 En ambos perfiles, **Administración → Mantenimiento → Estado del sistema** (`GET /api/sistema/estado`,
 ADMIN/ROOT) muestra la postura sin secretos: perfil (`TRUST_PROXY` configurado o no), origen de la clave de

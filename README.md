@@ -23,14 +23,16 @@ Para completar la instalación se necesita el token de un solo uso que la API es
 
 ### Verificación
 
+La guía completa de desarrollo, entorno Docker, variables y orden de pruebas está en [`api/GUIA-PRUEBAS.md`](api/GUIA-PRUEBAS.md).
+
 ```bash
 cd api
 pnpm test        # node --test test/
-pnpm typecheck   # tsc --checkJs, sin errores de tipos
+pnpm typecheck   # tsc --noEmit -p jsconfig.json
 pnpm lint        # eslint .
 ```
 
-Última suite registrada: **250/250** pruebas, `tsc` 0 errores, `eslint` 0 errores.
+Registro histórico de una ejecución anterior: **250/250** pruebas, `tsc` 0 errores, `eslint` 0 errores. No es el resultado de leer esta documentación; ejecute los comandos para obtener un resultado actual.
 
 ### Migraciones
 
@@ -83,6 +85,7 @@ Regla del dueño: ningún contenedor se levanta solo. Todos los compose declaran
 | `api/src/modulos/<modulo>/` | `dominio.js`, `casos-de-uso.js`, `repositorio.js`, `esquemas.js`, `rutas.js`. |
 | `api/drizzle/principal/` y `api/drizzle/sesiones/` | Migraciones SQL numeradas de `inventario.db` y `sesiones.db`. |
 | `api/test/` | Pruebas unitarias y de integración con `node --test`. |
+| [`api/GUIA-PRUEBAS.md`](api/GUIA-PRUEBAS.md) | Guía API-only: comandos, variables, compose de pruebas, orden y gotchas. |
 | `api/Dockerfile`, `api/docker-compose.*.yml` | Imagen base fijada por digest y perfiles dev/test/prod. |
 
 ## Persistencia
@@ -101,6 +104,16 @@ Todo lo persistente vive bajo `DATA_DIR` (`/data` en Docker, volumen `inventario
 ## Configuración
 
 La plantilla de variables es [`api/example.txt`](api/example.txt); la configuración se valida en `api/src/config/index.js` y una variable inválida detiene el arranque. El perfil on-premise y el perfil servidor (proxy inverso, TLS, `TRUST_PROXY`, `CORS_ORIGENES`, cookies `Secure`) están documentados en [`api/DESPLIEGUE.md`](api/DESPLIEGUE.md). Los secretos los genera la API si faltan y los guarda bajo `/data`.
+
+| Variable | Referencia | Fuente |
+| --- | --- | --- |
+| `NODE_ENV` | `development`, `test` o `production` | [`api/example.txt`](api/example.txt), [`api/docker-compose.test.yml`](api/docker-compose.test.yml) |
+| `HOST`, `PORT` | `127.0.0.1`, `8080`; Docker publica `127.0.0.1:8080` | [`api/example.txt`](api/example.txt), [`api/docker-compose.prod.yml`](api/docker-compose.prod.yml) |
+| `DATA_DIR` | `/data` en Docker | [`api/example.txt`](api/example.txt) |
+| `SECRETO_FIRMA` | vacío: la API lo genera y persiste | [`api/DESPLIEGUE.md`](api/DESPLIEGUE.md) |
+| `INSTALL_TOKEN` | solo pruebas; rechazado en producción | [`api/docker-compose.test.yml`](api/docker-compose.test.yml), [`api/example.txt`](api/example.txt) |
+| `TRUST_PROXY`, `CORS_ORIGENES` | vacíos por defecto; proxy y orígenes exactos validados | [`api/DESPLIEGUE.md`](api/DESPLIEGUE.md) |
+| `LIMITE_GLOBAL_POR_MINUTO`, `LIMITE_AUTH_POR_MINUTO` | `600` y `30`; `100000` en pruebas | [`api/example.txt`](api/example.txt), [`api/docker-compose.test.yml`](api/docker-compose.test.yml) |
 
 | Documento | Para qué sirve |
 | --- | --- |
