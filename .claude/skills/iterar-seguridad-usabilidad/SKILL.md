@@ -13,11 +13,11 @@ Cargar cuando el usuario pida mejorar seguridad o usabilidad de la API de Invent
 
 ## Hard Rules
 
-- `CLAUDE.md` del proyecto manda: no ejecutar nada sin "puedes ejecutar", no dependencias nuevas sin preguntar, toda ruta con `ruta()`, auditoría en la misma transacción, C03 para restauraciones, `restart: "no"` siempre.
+- Las reglas del proyecto (`../docs/api-inventario/reglas.md` del repositorio paraguas, desde la raíz de este repositorio) mandan: no ejecutar nada sin "puedes ejecutar", no dependencias nuevas sin preguntar, toda ruta con `ruta()`, auditoría en la misma transacción, C03 para restauraciones, `restart: "no"` siempre.
 - Este repositorio contiene solo la API (Express/Drizzle/SQLite). El cliente HTTP se entrega por separado y no está en este árbol: no se proponen cambios en él sin permiso explícito.
 - Cada cambio DEBE funcionar en los dos perfiles (ver Decision Gates). La diferencia entre perfiles vive SOLO en variables de entorno validadas en `api/src/config/index.js`, nunca en `if` dispersos por el código.
 - El perfil por defecto es el más seguro: on-premise (`127.0.0.1`, sin proxy, CORS vacío o exacto). Abrir red exige configuración explícita.
-- No romper el contrato HTTP (C1–C6 de `CLAUDE.md`). Un cambio de contrato se pregunta antes.
+- No romper el contrato HTTP (C1–C6 de `reglas.md`). Un cambio de contrato se pregunta antes.
 - Una iteración = una unidad de trabajo pequeña (1 hallazgo, ≤ ~300 líneas) con su prueba en `api/test/` y su doc actualizada.
 - Nunca debilitar un control existente para ganar usabilidad; buscar la alternativa que mantenga ambos.
 
@@ -37,13 +37,13 @@ Cargar cuando el usuario pida mejorar seguridad o usabilidad de la API de Invent
 
 ## Execution Steps
 
-1. Leer `CLAUDE.md`, `api/GUIA-PORT.md`, `docs/diseno-port.md` (registro histórico) y el último `reportes/iteracion-*.md` si existe (no repetir lo ya hecho).
+1. Leer `../docs/api-inventario/reglas.md` y el historial reciente de git (`git log`) para no repetir lo ya hecho.
 2. Elegir el eje de la iteración (seguridad o usabilidad); si el usuario no lo dijo, alternar respecto a la anterior.
 3. Auditar contra `references/checklist.md` en ambos perfiles. Citar evidencia `archivo:línea`; sin evidencia no hay hallazgo.
 4. Presentar como máximo 3 hallazgos priorizados y recomendar uno. Esperar confirmación.
 5. Implementar el elegido siguiendo la arquitectura (capas, `ruta()`, `dependencias/`). Agregar o ajustar la prueba en `api/test/`.
-6. Actualizar la doc afectada: `INSTALACION-SERVIDOR.md` (on-premise), `INSTRUCCIONES_DESPLIEGUE_LINUX.md` / `api/DESPLIEGUE.md` (servidor), `api/example.txt` si cambia una variable.
-7. Escribir `reportes/iteracion-AAAA-MM-DD.md` con el formato de `assets/reporte-iteracion.md`.
+6. Actualizar la doc afectada en `../docs/api-inventario/` del paraguas: `INSTALACION-SERVIDOR.md` (on-premise), `INSTRUCCIONES_DESPLIEGUE_LINUX.md` / `DESPLIEGUE.md` (servidor); y `api/example.txt` si cambia una variable.
+7. Resumir la iteración en la respuesta con el formato de `assets/reporte-iteracion.md`. No se crean archivos de reporte: los reportes históricos se retiraron y el registro queda en el historial de git.
 
 ## Output Contract
 
@@ -57,4 +57,4 @@ Responder en español, corto:
 
 - `references/checklist.md` — checklist de seguridad y usabilidad por perfil.
 - `assets/reporte-iteracion.md` — plantilla del reporte de iteración.
-- `../../../CLAUDE.md` — reglas no negociables del proyecto.
+- `../../../../docs/api-inventario/reglas.md` — reglas no negociables del proyecto (repositorio paraguas).

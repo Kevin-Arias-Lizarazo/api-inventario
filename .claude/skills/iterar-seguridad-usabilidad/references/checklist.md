@@ -33,7 +33,7 @@ Marcar cada punto como OK / Hallazgo / No aplica, por perfil (OP = on-premise, S
 
 ### Cadena de suministro y contenedor
 - [ ] Versiones exactas, imagen fijada por digest, usuario no root, rootfs de solo lectura, `restart: "no"`.
-- [ ] Reporte de vulnerabilidades en `reportes/vulnerabilidades-AAAA-MM-DD.md` vigente.
+- [ ] Reporte de vulnerabilidades vigente (`../docs/api-inventario/vulnerabilidades-AAAA-MM-DD.md` del paraguas; norma 3.0 de `reglas.md`).
 - [ ] Cabeceras: CSP sin `unsafe-inline` innecesario, `x-powered-by` off, `Referrer-Policy`, `Permissions-Policy`.
 
 ## Usabilidad
