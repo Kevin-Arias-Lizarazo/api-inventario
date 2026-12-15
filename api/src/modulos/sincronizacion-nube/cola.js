@@ -148,7 +148,19 @@ export const crearColaNube = ({ ruta, reloj, encadenar }) => {
     return fila ? aEvento(/** @type {any} */ (fila)) : null;
   };
 
-  return { registrar, pendientes, marcarConfirmados, ultimoSeq, evento, cerrar: () => sqlite.close() };
+  /** @returns {{ cantidad: number, masAntiguoEn: string | null }} */
+  const resumenPendientes = () => {
+    const fila = /** @type {{ cantidad: unknown, mas_antiguo: unknown } | undefined} */ (
+      sqlite.prepare(`SELECT COUNT(*) AS cantidad,
+        (SELECT creado_en FROM cambios WHERE estado = 'pendiente' ORDER BY creado_en ASC, seq ASC LIMIT 1) AS mas_antiguo
+        FROM cambios WHERE estado = 'pendiente'`).get());
+    return {
+      cantidad: Number(fila?.cantidad ?? 0),
+      masAntiguoEn: fila?.mas_antiguo == null ? null : String(fila.mas_antiguo),
+    };
+  };
+
+  return { registrar, pendientes, marcarConfirmados, ultimoSeq, evento, resumenPendientes, cerrar: () => sqlite.close() };
 };
 
 /** @typedef {ReturnType<typeof crearColaNube>} ColaNube */
