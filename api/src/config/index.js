@@ -109,6 +109,7 @@ const Entorno = z.object({
   INSTALL_TOKEN: z.string().min(16).max(200).optional(),
   // Cloud sync emitter. Disabled by default: a disabled emitter never starts (regla 3.1).
   NUBE_SYNC_HABILITADA: booleano,
+  NUBE_URL: z.string().optional(),
   NUBE_COLA_FILE: z.string().optional(),
   NUBE_CREDENCIAL_FILE: z.string().optional(),
 }).refine((e) => !(e.NODE_ENV === 'production' && e.INSTALL_TOKEN), {
@@ -165,6 +166,7 @@ const AYUDA = {
   LIMITE_AUTH_POR_MINUTO: 'debe ser un número entero de 5 o más',
   DATA_DIR: 'no puede quedar vacía; en Docker es /data',
   NUBE_SYNC_HABILITADA: 'use true solo si la instalación está activada en la nube; por defecto false (ningún servicio arranca solo)',
+  NUBE_URL: 'URL base de la nube (dominio y puerto), por ejemplo https://nube.ejemplo.com:9000; obligatoria para la sincronización y la activación',
   NUBE_COLA_FILE: 'ruta del archivo SQLite de la cola de salida, relativa a DATA_DIR (por ejemplo nube/cola.db)',
   NUBE_CREDENCIAL_FILE: 'ruta del archivo 0600 con la credencial de instalación, relativa a DATA_DIR (por ejemplo nube-credencial)',
 };
@@ -217,6 +219,7 @@ const dentroDe = (hijo, padre) => {
  *   limiteAuthPorMinuto: number,
  *   tokenInstalacionFijo: string | null,
  *   nubeSyncHabilitada: boolean,
+ *   nubeUrl: string,
  *   rutaColaNube: string,
  *   archivoCredencialNube: string,
  * }} Config
@@ -252,6 +255,8 @@ export const cargarConfig = (env) => {
   const archivoSecretoFirmaAnterior = e.SECRETO_FIRMA_FILE ? null : path.join(datos, '.secreto-firma');
   const rutaColaNube = ruta(e.NUBE_COLA_FILE, 'nube/cola.db');
   const archivoCredencialNube = ruta(e.NUBE_CREDENCIAL_FILE, 'nube-credencial');
+  // Base URL of the cloud installation (dominio + puerto): the ClienteNube transport needs it.
+  const nubeUrl = (e.NUBE_URL ?? '').trim().replace(/\/+$/, '');
 
   // The uploads ZIP packs every file directly inside dirUploads: no secret may live there.
   if ([archivoSecreto, archivoTokenInstalacion, archivoSecretoFirma, archivoCredencialNube]
@@ -342,6 +347,7 @@ export const cargarConfig = (env) => {
     limiteAuthPorMinuto: e.LIMITE_AUTH_POR_MINUTO,
     tokenInstalacionFijo: e.INSTALL_TOKEN ?? null,
     nubeSyncHabilitada: e.NUBE_SYNC_HABILITADA,
+    nubeUrl,
     rutaColaNube,
     archivoCredencialNube,
   };

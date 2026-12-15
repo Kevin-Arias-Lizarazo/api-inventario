@@ -218,6 +218,7 @@
 /** @typedef {{ tipo: 'inesperado', estado: number, mensaje: string }} ResultadoInesperado */
 /** @typedef {{ tipo: 'activada', estado: 201, instalacionId: string, credencial: string }} ResultadoActivada */
 /** @typedef {{ tipo: 'conflicto', estado: 409, mensaje: string }} ResultadoActivacionConflicto */
+/** @typedef {{ tipo: 'aceptado', estado: 204 }} ResultadoNotificacionAceptada */
 
 /**
  * Raw categorized answer of POST /api/sincronizacion/lotes (protocolo-sincronizacion §2.5).
@@ -236,6 +237,12 @@
  */
 
 /**
+ * Raw categorized answer of POST /api/notificaciones (docs/contratos/notificaciones.md §5.2):
+ * the N5 divergence notice the local API sends when the emitter pauses on a non-convergent 409.
+ * @typedef {ResultadoNotificacionAceptada | ResultadoInvalido | ResultadoNoAutorizado | ResultadoDemasiadoGrande | ResultadoLimite | ResultadoErrorServidor | ResultadoNoDisponible | ResultadoInesperado} ResultadoNotificacion
+ */
+
+/**
  * Transport port to nube-inventario (protocolo-sincronizacion §1-§2). It returns raw categorized
  * HTTP outcomes; policy belongs to the sync module. enviarLote and leerEstado read the
  * installation credential from the configured 0600 file on every call and send it only in
@@ -247,6 +254,7 @@
  *   enviarLote: (lote: LoteSincronizacion) => Promise<ResultadoLote>,
  *   leerEstado: () => Promise<ResultadoEstadoNube>,
  *   activarInstalacion: (datos: { token: string, etiqueta: string, identificador: string }) => Promise<ResultadoActivacion>,
+ *   notificarDivergencia: (aviso: unknown) => Promise<ResultadoNotificacion>,
  * }} ClienteNube
  */
 
@@ -262,7 +270,10 @@
  *   csv: LectorCsv,
  *   zip: LectorZip,
  *   escritorZip: EscritorZip,
+ *   clienteNube: ClienteNube | null,
  * }} Dependencias
  */
+
+/** Transporte a la nube; null cuando NUBE_URL no está configurada (sincronización deshabilitada). */
 
 export {};

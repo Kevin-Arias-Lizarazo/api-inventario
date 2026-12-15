@@ -336,5 +336,20 @@ export const crearClienteNubeFetch = ({ url, archivoCredencial, fetch: fetchImpl
       });
       return clasificarActivacion(respuesta.estado, respuesta.cuerpo, respuesta.retryAfter);
     },
+
+    async notificarDivergencia(aviso) {
+      const respuesta = await pedir(fetchImpl, `${base}/api/notificaciones`, {
+        method: 'POST',
+        headers: {
+          authorization: await autorizacion(),
+          'content-type': 'application/json',
+          accept: 'application/json',
+        },
+        body: JSON.stringify(aviso),
+      });
+      if (respuesta.estado === 204) return { tipo: 'aceptado', estado: 204 };
+      return clasificarErrorComun(respuesta.estado, respuesta.cuerpo, respuesta.retryAfter)
+        ?? inesperado(respuesta.estado, respuesta.cuerpo);
+    },
   };
 };

@@ -64,11 +64,12 @@ const crearEntorno = () => {
   const estado = crearEstadoEmisor({ ruta: path.join(dir, 'nube', 'estado.db'), reloj });
   /** @type {LoteSincronizacion[]} */
   const lotes = [];
-  /** @type {ClienteNube & { notificarDivergencia?: (aviso: AvisoDivergenciaNube) => Promise<unknown> }} */
+  /** @type {ClienteNube} */
   const cliente = {
     enviarLote: async () => { throw new Error('fake cliente sin respuestas'); },
     leerEstado: async () => { throw new Error('no usado'); },
     activarInstalacion: async () => { throw new Error('no usado'); },
+    notificarDivergencia: async () => { throw new Error('no usado'); },
   };
   const emisor = crearEmisorNube({ cola, cliente, estado, reloj, registro: registroSilencioso });
   return {
@@ -172,12 +173,12 @@ test('non-convergent 409 pauses and sends the N5 divergence notice fire-and-forg
       return { tipo: 'conflicto', estado: 409, mensaje: 'Lote fuera de secuencia', esperado };
     };
     /** @type {AvisoDivergenciaNube[]} */
-    const avisos = [];
+    const avisos = /** @type {AvisoDivergenciaNube[]} */ ([]);
     /** @type {(valor?: unknown) => void} */
     let resolver = () => {};
     const avisoPendiente = new Promise((resolverPromesa) => { resolver = resolverPromesa; });
     ctx.cliente.notificarDivergencia = async (aviso) => {
-      avisos.push(aviso);
+      avisos.push(/** @type {AvisoDivergenciaNube} */ (aviso));
       return avisoPendiente;
     };
     const falso = crearTemporizadorFalso();
@@ -292,7 +293,7 @@ for (const respuesta of REINTENTABLES) {
           : { tipo: 'aceptado', estado: 200, aceptadoHasta: evento.seq, hash: evento.hash, duplicado: false };
       };
       let avisos = 0;
-      ctx.cliente.notificarDivergencia = async () => { avisos++; };
+      ctx.cliente.notificarDivergencia = async () => { avisos++; return { tipo: 'aceptado', estado: 204 }; };
       const falso = crearTemporizadorFalso();
       const proceso = crearProcesoEmisor({
         habilitada: true,

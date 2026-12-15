@@ -70,6 +70,7 @@ const contexto = async (opciones) => {
     enviarLote: async () => { throw new Error('fake cliente sin respuestas'); },
     leerEstado: async () => { throw new Error('no usado'); },
     activarInstalacion: async () => { throw new Error('no usado'); },
+    notificarDivergencia: async () => { throw new Error('no usado'); },
   };
   const ctx = /** @type {Ctx} */ ({
     dir,
@@ -281,6 +282,7 @@ test('paused state persists across reopening the store and emitter', async () =>
       },
       leerEstado: async () => { throw new Error('no usado'); },
       activarInstalacion: async () => { throw new Error('no usado'); },
+      notificarDivergencia: async () => { throw new Error('no usado'); },
     };
     cola1.registrar({ cambios: [upsert('proveedores', 1)] });
     const emisor1 = crearEmisorNube({ cola: cola1, cliente: cliente1, estado: estado1, reloj, registro: registroSilencioso });
@@ -296,6 +298,7 @@ test('paused state persists across reopening the store and emitter', async () =>
         enviarLote: async (/** @type {LoteSincronizacion} */ lote) => { lotes.push(lote); throw new Error('no debe enviar'); },
         leerEstado: async () => { throw new Error('no usado'); },
         activarInstalacion: async () => { throw new Error('no usado'); },
+        notificarDivergencia: async () => { throw new Error('no usado'); },
       };
       const emisor2 = crearEmisorNube({ cola: cola2, cliente: cliente2, estado: estado2, reloj, registro: registroSilencioso });
       const r2 = await emisor2.procesarUnaVez();

@@ -463,3 +463,61 @@ test('a fetch rejection rejects with NUBE_RED and a message without URL or crede
     );
   });
 });
+
+// ---- notificarDivergencia (POST /api/notificaciones, docs/contratos/notificaciones.md §5.2) ----
+
+test('notificarDivergencia sends the body with the installation credential and answers 204 as aviso-aceptado', async () => {
+  await conCredencial(async (_dir, archivo) => {
+    /** @type {{ url: string, init: RequestInit | undefined }[]} */
+    const llamadas = [];
+    const fetchFalso = /** @type {typeof globalThis.fetch} */ (async (url, init) => {
+      llamadas.push({ url: String(url), init });
+      return respuesta(204);
+    });
+    const cliente = crearClienteNubeFetch({ url: URL_NUBE, archivoCredencial: archivo, fetch: fetchFalso });
+    const aviso = { evento: { tipo: 'divergencia', motivo: 'divergencia-n5', mensaje: 'm' } };
+    const resultado = await cliente.notificarDivergencia(aviso);
+    assert.equal(resultado.tipo, 'aceptado');
+    assert.equal(resultado.estado, 204);
+    assert.equal(llamadas.length, 1);
+    assert.equal(llamadas[0].url, `${URL_NUBE}/api/notificaciones`);
+    const cabeceras = /** @type {Record<string, string>} */ (llamadas[0].init?.headers);
+    assert.equal(cabeceras.authorization, 'Bearer credencial-instalacion');
+    assert.deepEqual(JSON.parse(String(llamadas[0].init?.body)), aviso);
+  });
+});
+
+test('notificarDivergencia categorizes the rejection statuses of the contract', async () => {
+  const casos = /** @type {const} */ ([
+    [400, { mensaje: 'Cuerpo JSON inválido' }, 'invalido'],
+    [401, { mensaje: 'Credencial de instalacion invalida' }, 'no-autorizado'],
+    [429, { mensaje: 'Demasiadas solicitudes. Intente más tarde' }, 'limite'],
+    [500, { mensaje: 'Error interno', requestId: 'r1' }, 'error-servidor'],
+    [503, { mensaje: 'Servicio no disponible. Intente más tarde', requestId: 'r2' }, 'no-disponible'],
+  ]);
+  for (const [estado, cuerpo, tipo] of casos) {
+    await conCredencial(async (_dir, archivo) => {
+      const fetchFalso = /** @type {typeof globalThis.fetch} */ (async () => respuesta(estado, cuerpo));
+      const cliente = crearClienteNubeFetch({ url: URL_NUBE, archivoCredencial: archivo, fetch: fetchFalso });
+      const resultado = await cliente.notificarDivergencia({ evento: { tipo: 'divergencia', motivo: 'm', mensaje: 'm' } });
+      assert.equal(resultado.tipo, tipo);
+    });
+  }
+});
+
+test('notificarDivergencia rejects with NUBE_CREDENCIAL without echoing the path', async () => {
+  await conCredencial(async (dir, _archivo) => {
+    rmSync(path.join(dir, 'credencial'), { force: true });
+    const fetchFalso = /** @type {typeof globalThis.fetch} */ (async () => respuesta(204));
+    const cliente = crearClienteNubeFetch({ url: URL_NUBE, archivoCredencial: path.join(dir, 'credencial'), fetch: fetchFalso });
+    await assert.rejects(
+      () => cliente.notificarDivergencia({ evento: { tipo: 'divergencia', motivo: 'm', mensaje: 'm' } }),
+      (/** @type {unknown} */ err) => {
+        const error = /** @type {Error & { codigo?: string }} */ (err);
+        assert.equal(error.codigo, 'NUBE_CREDENCIAL');
+        assert.ok(!error.message.includes(dir));
+        return true;
+      },
+    );
+  });
+});

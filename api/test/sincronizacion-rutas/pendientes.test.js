@@ -34,6 +34,7 @@ const crearContexto = async () => {
   const cliente = /** @type {import('../../src/dependencias/contratos.js').ClienteNube} */ ({
     enviarLote: async () => { throw new Error('no usado'); },
     leerEstado: async () => { throw new Error('no usado'); },
+    notificarDivergencia: async () => { throw new Error('no usado'); },
     activarInstalacion: async () => { throw new Error('no usado'); },
   });
   const emisor = crearEmisorNube({ cola, cliente, estado, reloj, registro: registroSilencioso });

@@ -184,6 +184,12 @@ test('NUBE_SYNC_HABILITADA is false by default and only the literal true enables
   assert.equal(c.archivoCredencialNube, path.join(datos, 'nube-credencial'));
 });
 
+test('NUBE_URL is the sync base URL, optional by default', () => {
+  const c = config({});
+  assert.equal(c.nubeUrl, '');
+  assert.equal(config({ NUBE_URL: 'https://nube.ejemplo.com:9000/' }).nubeUrl, 'https://nube.ejemplo.com:9000');
+});
+
 test('NUBE_SYNC_HABILITADA rejects any value other than true or false without echoing it', () => {
   rechaza({ NUBE_SYNC_HABILITADA: 'sincronizar' }, 'NUBE_SYNC_HABILITADA', /debe ser uno de: true, false/);
   rechaza({ NUBE_SYNC_HABILITADA: '1' }, 'NUBE_SYNC_HABILITADA', /debe ser uno de: true, false/);

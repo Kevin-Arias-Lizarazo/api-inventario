@@ -28,6 +28,7 @@ const crearContexto = async () => {
   const cliente = /** @type {import('../../src/dependencias/contratos.js').ClienteNube} */ ({
     enviarLote: async () => { throw new Error('no usado'); },
     leerEstado: async () => { throw new Error('no usado'); },
+    notificarDivergencia: async () => { throw new Error('no usado'); },
     activarInstalacion: async (datos) => {
       llamadas.push(datos);
       return respuesta;
