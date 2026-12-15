@@ -3,6 +3,7 @@
 import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
 import { proyectos } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
+import { CAPTURA_NULA } from '#plataforma/sincronizacion/captura.js';
 
 /** @typedef {import('./dominio.js').Proyecto} Proyecto */
 
@@ -53,9 +54,10 @@ const LISTADO = {
 
 /**
  * @param {import('#plataforma/db/conexion.js').Bd} bd
+ * @param {import('#plataforma/sincronizacion/captura.js').PuertoCaptura} [captura]
  * @returns {import('./casos-de-uso.js').RepositorioProyectos}
  */
-export const crearRepositorioProyectos = (bd) => ({
+export const crearRepositorioProyectos = (bd, captura = CAPTURA_NULA) => ({
   listar: () => bd.select().from(proyectos).orderBy(asc(proyectos.id)).all().map(aDominio),
 
   paginar: (c) =>
@@ -76,11 +78,20 @@ export const crearRepositorioProyectos = (bd) => ({
       .where(and(sql`lower(${proyectos.nombre}) = lower(${nombre})`, excluirId == null ? undefined : ne(proyectos.id, excluirId)))
       .get(),
 
-  insertar: (d) => aDominio(bd.insert(proyectos).values(aFila(d)).returning().get()),
+  insertar: (d) => {
+    const f = bd.insert(proyectos).values(aFila(d)).returning().get();
+    captura.registrar({ tabla: 'proyectos', op: 'alta', clave: { id: f.id }, fila: f });
+    return aDominio(f);
+  },
 
-  actualizar: (id, d) => aDominio(bd.update(proyectos).set(aFila(d)).where(eq(proyectos.id, id)).returning().get()),
+  actualizar: (id, d) => {
+    const f = bd.update(proyectos).set(aFila(d)).where(eq(proyectos.id, id)).returning().get();
+    captura.registrar({ tabla: 'proyectos', op: 'cambio', clave: { id: f.id }, fila: f });
+    return aDominio(f);
+  },
 
   eliminar: (id) => {
     bd.delete(proyectos).where(eq(proyectos.id, id)).run();
+    captura.registrar({ tabla: 'proyectos', op: 'baja', clave: { id }, fila: null });
   },
 });

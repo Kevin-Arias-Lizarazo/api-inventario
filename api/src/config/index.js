@@ -37,6 +37,17 @@ export const proxyValido = (v) => {
   return Number(prefijo) <= (version === 4 ? 32 : 128);
 };
 
+/** @param {string} v Empty (installation not activated yet) or an http(s) base URL without query or fragment. */
+export const urlNubeValida = (v) => {
+  if (v === '') return true;
+  try {
+    const u = new URL(v);
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.search === '' && u.hash === '';
+  } catch {
+    return false;
+  }
+};
+
 /** @param {string} v Exact origin: scheme://host[:port], http(s) only, no path or trailing slash. */
 export const origenValido = (v) => {
   try {
@@ -103,6 +114,19 @@ const Entorno = z.object({
   LIMITE_AUTH_POR_MINUTO: z.coerce.number().int().min(5).default(30),
   // Fixed install token for automated test environments only (rejected in production).
   INSTALL_TOKEN: z.string().min(16).max(200).optional(),
+  // Sincronización con la nube (docs/api-inventario/sincronizacion-nube.md §4.1). Sending stays off by
+  // default: nothing starts on its own. The queue and the credential are their own paths, never
+  // inside inventario.db (it travels in GET /api/backup).
+  NUBE_URL: z.string().trim().default('').refine(urlNubeValida, {
+    message: 'debe quedar vacía (instalación sin activar) o ser una dirección http(s) base de la nube, sin query ni fragmento',
+  }),
+  NUBE_SYNC_HABILITADA: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  NUBE_COLA_FILE: z.string().optional(),
+  NUBE_CREDENCIAL_FILE: z.string().optional(),
+  NUBE_INTERVALO_SEG: z.coerce.number().int().min(1).max(3600).default(5),
+  NUBE_LOTE_MAX_EVENTOS: z.coerce.number().int().min(1).max(5000).default(500),
+  NUBE_LOTE_MAX_BYTES: z.coerce.number().int().min(1024).max(52_428_800).default(5_000_000),
+  NUBE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(10_000),
 }).refine((e) => !(e.NODE_ENV === 'production' && e.INSTALL_TOKEN), {
   message: 'no se permite en producción; elimínela del entorno',
   path: ['INSTALL_TOKEN'],
@@ -110,6 +134,9 @@ const Entorno = z.object({
   message: 'tiene un valor de ejemplo publicado en el repositorio (docker-compose de desarrollo o pruebas). '
     + 'En producción déjela vacía para que el servidor genere una clave propia en DATA_DIR, o use un valor secreto distinto',
   path: ['SECRETO_FIRMA'],
+}).refine((e) => !(e.NODE_ENV === 'production' && e.NUBE_URL !== '' && !e.NUBE_URL.startsWith('https://')), {
+  message: 'en producción la dirección de la nube debe usar https',
+  path: ['NUBE_URL'],
 });
 
 /**
@@ -156,7 +183,29 @@ const AYUDA = {
   LIMITE_GLOBAL_POR_MINUTO: 'debe ser un número entero de 10 o más',
   LIMITE_AUTH_POR_MINUTO: 'debe ser un número entero de 5 o más',
   DATA_DIR: 'no puede quedar vacía; en Docker es /data',
+  NUBE_URL: 'dirección base de nube-inventario (por ejemplo https://inventario.empresa.com); déjela vacía mientras la instalación no esté activada. En producción solo https',
+  NUBE_SYNC_HABILITADA: 'use true o false; en false la sincronización no envía nada y la cola sigue acumulando',
+  NUBE_COLA_FILE: 'ruta del archivo SQLite de la cola de salida, relativa a DATA_DIR; nunca en DATA_DIR/tmp, en la carpeta de archivos subidos ni compartida con otra base',
+  NUBE_CREDENCIAL_FILE: 'ruta del archivo de la credencial de la nube (permisos 0600), relativa a DATA_DIR; nunca en DATA_DIR/tmp, en la carpeta de archivos subidos ni compartida con una base',
+  NUBE_INTERVALO_SEG: 'debe ser un número entero de segundos entre 1 y 3600',
+  NUBE_LOTE_MAX_EVENTOS: 'debe ser un número entero entre 1 y 5000 (el máximo que acepta la nube)',
+  NUBE_LOTE_MAX_BYTES: 'debe ser un número entero de bytes entre 1024 y 52428800; la nube acepta hasta 5242880',
+  NUBE_TIMEOUT_MS: 'debe ser un número entero de milisegundos entre 1000 y 120000',
 };
+
+/**
+ * Sending to nube-inventario (NUBE_*). Off unless the operator turns it on.
+ * @typedef {{
+ *   url: string,
+ *   habilitada: boolean,
+ *   rutaCola: string,
+ *   archivoCredencial: string,
+ *   intervaloSeg: number,
+ *   loteMaxEventos: number,
+ *   loteMaxBytes: number,
+ *   timeoutMs: number,
+ * }} ConfigNube
+ */
 
 /** @param {string[]} lineas */
 const errorConfiguracion = (lineas) =>
@@ -205,6 +254,7 @@ const dentroDe = (hijo, padre) => {
  *   limiteGlobalPorMinuto: number,
  *   limiteAuthPorMinuto: number,
  *   tokenInstalacionFijo: string | null,
+ *   nube: ConfigNube,
  * }} Config
  * archivoSecretoFirma: key used when SECRETO_FIRMA is empty (see plataforma/seguridad/secreto-firma.js).
  * archivoSecretoFirmaAnterior: old DATA_DIR/.secreto-firma convention, read once for compatibility.
@@ -234,11 +284,13 @@ export const cargarConfig = (env) => {
   const archivoSecreto = ruta(e.AUTH_SECRET_FILE, '.env.auth');
   const archivoTokenInstalacion = path.join(datos, 'install-token');
   const archivoSecretoFirma = ruta(e.SECRETO_FIRMA_FILE, 'secreto-firma');
+  const rutaColaNube = ruta(e.NUBE_COLA_FILE, 'sincronizacion.db');
+  const archivoCredencialNube = ruta(e.NUBE_CREDENCIAL_FILE, 'credencial-nube');
   // Before C10 the key lived in DATA_DIR/.secreto-firma; read it once when the canonical file is absent.
   const archivoSecretoFirmaAnterior = e.SECRETO_FIRMA_FILE ? null : path.join(datos, '.secreto-firma');
 
   // The uploads ZIP packs every file directly inside dirUploads: no secret may live there.
-  if ([archivoSecreto, archivoTokenInstalacion, archivoSecretoFirma]
+  if ([archivoSecreto, archivoTokenInstalacion, archivoSecretoFirma, archivoCredencialNube]
     .some((a) => path.dirname(a) === dirUploads)) {
     throw errorConfiguracion([
       'APP_UPLOADS_DIR: no puede ser la carpeta donde se guardan los secretos (DATA_DIR o la de AUTH_SECRET_FILE), '
@@ -263,6 +315,8 @@ export const cargarConfig = (env) => {
     ['APP_UPLOADS_BACKUPS_DIR', dirUploadsBackups],
     ['AUTH_SECRET_FILE', archivoSecreto],
     ['SECRETO_FIRMA_FILE', archivoSecretoFirma],
+    ['NUBE_COLA_FILE', rutaColaNube],
+    ['NUBE_CREDENCIAL_FILE', archivoCredencialNube],
   ];
   const enTemporal = persistentes.filter(([, p]) => dentroDe(p, dirTemporal));
   if (enTemporal.length) {
@@ -290,6 +344,28 @@ export const cargarConfig = (env) => {
       + 'Use una subcarpeta propia de DATA_DIR para los archivos subidos',
     ]);
   }
+
+  // Neither the queue nor the credential may sit anywhere inside dirUploads: the ZIP of uploaded
+  // files would include them and restore them over that folder.
+  const nubeEnArchivosSubidos = [['NUBE_COLA_FILE', rutaColaNube], ['NUBE_CREDENCIAL_FILE', archivoCredencialNube]]
+    .filter(([, p]) => dentroDe(p, dirUploads));
+  if (nubeEnArchivosSubidos.length) {
+    throw errorConfiguracion(nubeEnArchivosSubidos.map(([variable]) =>
+      `${variable}: no puede quedar dentro de APP_UPLOADS_DIR (${dirUploads}); el ZIP de archivos subidos la incluiría`));
+  }
+
+  // Both are files of their own: the credential must never share a file with a database that
+  // travels in GET /api/backup (N8), and the queue is a separate SQLite file by design.
+  /** @type {Array<[string, string, string]>} */
+  const archivosNube = [
+    ['NUBE_CREDENCIAL_FILE', archivoCredencialNube, 'la credencial no puede compartir archivo con una base de datos'],
+    ['NUBE_COLA_FILE', rutaColaNube, 'la cola vive en un archivo SQLite aparte, no en inventario.db ni en sesiones.db'],
+  ];
+  /** @type {Array<[string, string]>} */
+  const basesDeDatos = [['INVENTARIO_DB', rutaBd], ['SESIONES_DB', rutaBdSesiones]];
+  const archivosNubeEnBd = archivosNube.flatMap(([variable, archivo, motivo]) =>
+    basesDeDatos.filter(([, base]) => archivo === base).map(([otra]) => `${variable}: ${motivo} (coincide con ${otra})`));
+  if (archivosNubeEnBd.length) throw errorConfiguracion(archivosNubeEnBd);
 
   const secretoFirmaEntorno = e.SECRETO_FIRMA.trim() === '' ? null : e.SECRETO_FIRMA;
   return {
@@ -322,6 +398,16 @@ export const cargarConfig = (env) => {
     limiteGlobalPorMinuto: e.LIMITE_GLOBAL_POR_MINUTO,
     limiteAuthPorMinuto: e.LIMITE_AUTH_POR_MINUTO,
     tokenInstalacionFijo: e.INSTALL_TOKEN ?? null,
+    nube: {
+      url: e.NUBE_URL,
+      habilitada: e.NUBE_SYNC_HABILITADA,
+      rutaCola: rutaColaNube,
+      archivoCredencial: archivoCredencialNube,
+      intervaloSeg: e.NUBE_INTERVALO_SEG,
+      loteMaxEventos: e.NUBE_LOTE_MAX_EVENTOS,
+      loteMaxBytes: e.NUBE_LOTE_MAX_BYTES,
+      timeoutMs: e.NUBE_TIMEOUT_MS,
+    },
   };
 };
 

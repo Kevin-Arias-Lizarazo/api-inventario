@@ -32,6 +32,9 @@ export const crearRepositorioRespaldo = ({ sqlite, rutaBd, dirBackups, dirMigrac
   const bd = crearRespaldoBd({ sqlite, rutaBd, dirBackups, dirMigraciones, sha256: resumen.sha256 });
   return {
     copiarBd: (nombre) => bd.copiarEnCaliente(nombre),
+    // Restoring replaces inventario.db as a whole on the next boot (C03): no row goes through a
+    // repository, so nothing is captured for sync and the local outbox may end up behind what the
+    // cloud already confirmed (N4, open). Same for POST /api/instalacion/completar with `db`.
     dejarPendiente: (rutaSubida, validar) => bd.dejarPendiente(rutaSubida, validar),
     listarUploads: () => listarArchivosPlanos(path.resolve(dirUploads)),
     // 0600: uploads backups contain personal data (the writer creates them with the umask mode).

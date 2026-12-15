@@ -8,6 +8,7 @@ import {
   contratos, contratoPrestacionCalculada, contratoPrestacionExtra, empleados, tiposContrato,
 } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
+import { CAPTURA_NULA } from '#plataforma/sincronizacion/captura.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('./dominio.js').Contrato} Contrato */
@@ -78,9 +79,10 @@ const filaExtra = ({ valor, ...resto }) => ({ ...resto, valorCentavos: valor });
 
 /**
  * @param {Bd} bd
+ * @param {import('#plataforma/sincronizacion/captura.js').PuertoCaptura} [captura]
  * @returns {import('./casos-de-uso.js').RepositorioContratos}
  */
-export const crearRepositorioContratos = (bd) => {
+export const crearRepositorioContratos = (bd, captura = CAPTURA_NULA) => {
   const vigente = isNull(ct.anuladoEn);
   const extraVigente = isNull(cx.anuladoEn);
 
@@ -108,17 +110,21 @@ export const crearRepositorioContratos = (bd) => {
     porId,
 
     insertar: (d) => {
-      const { id } = bd.insert(ct).values(filaContrato(d)).returning({ id: ct.id }).get();
-      return /** @type {Contrato} */ (porId(id));
+      const f = bd.insert(ct).values(filaContrato(d)).returning().get();
+      captura.registrar({ tabla: 'contratos', op: 'alta', clave: { id: f.id }, fila: f });
+      return /** @type {Contrato} */ (porId(f.id));
     },
 
     actualizar: (id, d) => {
-      bd.update(ct).set(filaContrato(d)).where(eq(ct.id, id)).run();
+      const f = bd.update(ct).set(filaContrato(d)).where(eq(ct.id, id)).returning().get();
+      if (f) captura.registrar({ tabla: 'contratos', op: 'cambio', clave: { id: f.id }, fila: f });
       return /** @type {Contrato} */ (porId(id));
     },
 
     anular: (id, a) => {
-      bd.update(ct).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(eq(ct.id, id)).run();
+      const f = bd.update(ct).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(eq(ct.id, id)).returning().get();
+      if (f) captura.registrar({ tabla: 'contratos', op: 'cambio', clave: { id: f.id }, fila: f });
     },
 
     // ---- Cross-module reads (Java ContratoPersistencia) ----
@@ -141,8 +147,17 @@ export const crearRepositorioContratos = (bd) => {
         bd.select().from(cc).where(eq(cc.contratoId, contratoId)).orderBy(asc(cc.id)).all().map(aCalculada),
 
       reemplazar: (contratoId, filas) => {
+        // Bulk delete: one baja per removed key, then one alta per inserted row.
+        const previas = bd.select({ id: cc.id }).from(cc).where(eq(cc.contratoId, contratoId)).all();
         bd.delete(cc).where(eq(cc.contratoId, contratoId)).run();
-        return filas.map((f) => aCalculada(bd.insert(cc).values(filaCalculada(f)).returning().get()));
+        for (const previa of previas) {
+          captura.registrar({ tabla: 'contrato_prestacion_calculada', op: 'baja', clave: { id: previa.id }, fila: null });
+        }
+        return filas.map((f) => {
+          const insertada = bd.insert(cc).values(filaCalculada(f)).returning().get();
+          captura.registrar({ tabla: 'contrato_prestacion_calculada', op: 'alta', clave: { id: insertada.id }, fila: insertada });
+          return aCalculada(insertada);
+        });
       },
     },
 
@@ -157,10 +172,16 @@ export const crearRepositorioContratos = (bd) => {
         return f ? aExtra(f) : null;
       },
 
-      insertar: (d) => aExtra(bd.insert(cx).values(filaExtra(d)).returning().get()),
+      insertar: (d) => {
+        const f = bd.insert(cx).values(filaExtra(d)).returning().get();
+        captura.registrar({ tabla: 'contrato_prestacion_extra', op: 'alta', clave: { id: f.id }, fila: f });
+        return aExtra(f);
+      },
 
       anular: (id, a) => {
-        bd.update(cx).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(eq(cx.id, id)).run();
+        const f = bd.update(cx).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+          .where(eq(cx.id, id)).returning().get();
+        if (f) captura.registrar({ tabla: 'contrato_prestacion_extra', op: 'cambio', clave: { id: f.id }, fila: f });
       },
     },
   };

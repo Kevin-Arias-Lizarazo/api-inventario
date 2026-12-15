@@ -163,6 +163,53 @@
  */
 
 /**
+ * Answer of a nube-inventario route. Every HTTP status resolves, 2xx or not: for the emitter a 409
+ * or a 503 is an answer, not a failure (protocolo §2.5).
+ * @typedef {{
+ *   estado: number,
+ *   cuerpo: object,
+ * }} RespuestaNube
+ */
+
+/**
+ * Answer of POST /api/sincronizacion/lotes (protocolo §2.5). `cabeceras.retryAfter` is the raw
+ * Retry-After header in integer seconds, present only when the nube sends it (429, protocolo §1.4).
+ * @typedef {{
+ *   estado: number,
+ *   cuerpo: object,
+ *   cabeceras: { retryAfter?: string },
+ * }} RespuestaLoteNube
+ */
+
+/**
+ * Transport to nube-inventario (protocolo §1-§2; docs/contratos/notificaciones.md §5-§6). It only
+ * moves bytes: no retries, no status interpretation, no credential storage and no batch limits
+ * (the emitter module owns the response table of protocolo §2.5, the batch limits of P15 and
+ * Retry-After; the size of a batch is checked by whoever builds it).
+ *
+ * Rejections are transport failures only: an Error whose `codigo` is 'NUBE_URL' (no base URL),
+ * 'NUBE_TIMEOUT' (no answer within NUBE_TIMEOUT_MS) or 'NUBE_RED' (network failure), whose message
+ * is Spanish and never carries host, URL or credential (protocolo §1.2; reglas.md §5), and whose
+ * `cause` is the sanitized `{ nombre, codigo? }` of the original error.
+ *
+ * The credential travels in `Authorization: Bearer`, never in the URL, query or logs (protocolo
+ * §1.2). `cuerpo` is the parsed JSON object, or `{}` when the answer is empty or not JSON.
+ *
+ * @typedef {{
+ *   enviarLote: (datos: { credencial: string, cuerpo: object }) => Promise<RespuestaLoteNube>,
+ *   leerEstado: (datos: { credencial: string }) => Promise<RespuestaNube>,
+ *   activarInstalacion: (datos: { token: string, etiqueta: string, identificador: string }) => Promise<RespuestaNube>,
+ *   notificar: (datos: { credencial: string, evento: object }) => Promise<{ estado: number }>,
+ * }} ClienteNube
+ * enviarLote: POST /api/sincronizacion/lotes, envelope `{schemaVersion, eventos}` (protocolo §2.1, §2.2).
+ * leerEstado: GET /api/sincronizacion/estado (protocolo §2.6).
+ * activarInstalacion: POST /api/activacion/instalacion, public, no credential; 201 returns
+ *   `{instalacionId, credencial}` once, 401/409/429 otherwise (protocolo §1.1).
+ * notificar: POST /api/notificaciones with the installation credential; `evento` is the notice body
+ *   (event types in notificaciones.md §3). Its response body is not fixed yet, so only the status is exposed.
+ */
+
+/**
  * @typedef {{
  *   hasher: Hasher,
  *   registro: Registro,
@@ -174,6 +221,7 @@
  *   csv: LectorCsv,
  *   zip: LectorZip,
  *   escritorZip: EscritorZip,
+ *   clienteNube: ClienteNube,
  * }} Dependencias
  */
 
