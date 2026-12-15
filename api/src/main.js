@@ -604,7 +604,6 @@ const iniciar = async () => {
   const rutas = crearRegistroRutas({ csrf, registro: log, dirTemporal: config.dirTemporal });
   registrarRutasArchivos(rutas.ruta, archivos);
   registrarRutasCambios(rutas.ruta, cambios, sesiones);
-  registrarRutasAuth(rutas.ruta, casosAuth, csrf);
   // Cloud sync module (S6-S8): routes exist whenever the cloud base URL is configured, so the
   // operator can activate before enabling the 5 s emitter (NUBE_SYNC_HABILITADA).
   let procesoEmisor = null;
