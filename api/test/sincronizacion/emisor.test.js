@@ -29,13 +29,13 @@ const crearColaFalsa = () => {
   const filas = [];
   let siguienteId = 0;
   let estado = { ultimoSeqConfirmado: 0, ultimoHash: HASH_GENESIS, pausado: false, pausadoMotivo: null, pausadoEn: null };
-  const llamadas = { confirmar: [], reencolar: [], asignarSeq: [], guardarHash: [], guardarEstadoEmisor: [] };
+  /** @type {{ confirmar: any[], reencolar: any[], asignarSeq: any[], guardarHash: any[], guardarEstadoEmisor: any[] }} */ const llamadas = { confirmar: [], reencolar: [], asignarSeq: [], guardarHash: [], guardarEstadoEmisor: [] };
   const pendientes = () => filas.filter((f) => f.estado === 'pendiente').sort((a, b) => a.id - b.id);
   const maxSeq = () => filas.reduce((m, f) => (f.seqEvento === null ? m : Math.max(m, f.seqEvento)), 0);
   const fila = (/** @type {number} */ id) => filas.find((f) => f.id === id);
 
   /** @param {number[]} ids @returns {number[]} */
-  const normalizar = (ids) => [...new Set(ids)];
+  /** @param {any} ids */ const normalizar = (ids) => [...new Set(ids)];
 
   return {
     llamadas,
@@ -56,8 +56,8 @@ const crearColaFalsa = () => {
       }
       return salida;
     },
-    confirmar(/** @type {number[]} */ ids) {
-      const lista = normalizar(ids);
+    confirmar(/** @type {any} */ ids) {
+      const lista = normalizar(/** @type {any} */ (ids));
       llamadas.confirmar.push(lista);
       return lista.reduce((total, id) => {
         const f = fila(id);
@@ -66,8 +66,8 @@ const crearColaFalsa = () => {
         return total + 1;
       }, 0);
     },
-    reencolar(/** @type {number[]} */ ids) {
-      const lista = normalizar(ids);
+    reencolar(/** @type {any} */ ids) {
+      const lista = normalizar(/** @type {any} */ (ids));
       llamadas.reencolar.push(lista);
       return lista.reduce((total, id) => {
         const f = fila(id);
@@ -79,7 +79,7 @@ const crearColaFalsa = () => {
       }, 0);
     },
     asignarSeq(/** @type {number[]} */ ids) {
-      const lista = normalizar(ids);
+      const lista = normalizar(/** @type {any} */ (ids));
       llamadas.asignarSeq.push(lista);
       let seq = maxSeq();
       return lista.map((id) => {
@@ -132,8 +132,8 @@ const crearColaFalsa = () => {
  * }} [opciones]
  */
 const crearClienteFalso = ({ respuestas = [], notificar = async () => ({ estado: 201 }) } = {}) => {
-  const enviados = [];
-  const notificados = [];
+  /** @type {any[]} */ const enviados = [];
+  /** @type {any[]} */ const notificados = [];
   let i = 0;
   return {
     enviados,
@@ -189,7 +189,7 @@ const depsCiclo = (cola, clienteNube, extra = {}) => ({
  * @param {number} [loteMaxBytes]
  */
 const armar = (cola, loteMaxEventos = LIMITES.loteMaxEventos, loteMaxBytes = LIMITES.loteMaxBytes) =>
-  armarLote({ cola, cadena, sha256, esquemaVersion: ESQUEMA_VERSION, loteMaxEventos, loteMaxBytes });
+  armarLote({ cola, cadena: /** @type {any} */ (cadena), sha256, esquemaVersion: ESQUEMA_VERSION, loteMaxEventos, loteMaxBytes });
 
 /** @param {any} lote */
 const seqsDe = (lote) => lote.eventos.map((/** @type {any} */ e) => e.seq);
@@ -284,7 +284,7 @@ test('armarLote: trims trailing events that do not fit in loteMaxBytes and re-qu
   const completo = armar(cola);
   // Snapshot the armed rows, then re-encolar everything to start over with a tight byte limit.
   cola.reencolar(completo.ids);
-  const unEvento = Buffer.byteLength(JSON.stringify(completo.sobre.eventos[0]), 'utf8');
+  const unEvento = Buffer.byteLength(JSON.stringify(/** @type {any} */ (completo.sobre).eventos[0]), 'utf8');
   const limite = unEvento * 2 + 40;
   const recortado = armar(cola, 10, limite);
   assert.ok(recortado.bytes <= limite);
@@ -517,7 +517,7 @@ test('413 with several events: splits in half and hands the first half to send n
   assert.equal(r.lote.eventos[0].hash, lote.eventos[0].hash);
   assert.equal(r.lote.eventos[1].hash, lote.eventos[1].hash);
   assert.ok(r.lote.bytes < lote.bytes);
-  assert.deepEqual(r.lote.sobre.schemaVersion, ESQUEMA_VERSION);
+  assert.deepEqual(/** @type {any} */ (r.lote.sobre).schemaVersion, ESQUEMA_VERSION);
   assert.deepEqual(cola.foto(), antes);
 });
 

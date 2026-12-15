@@ -53,6 +53,7 @@ const MOTIVOS_PAUSA = new Set(['divergencia', 'rechazado', 'credencial', 'lote-g
  * @returns {EstadoEmisor} the same state, structurally validated
  */
 const validarEstadoEmisor = (estado) => {
+  /** @param {unknown} motivo */
   const invalido = (motivo) => new Error(`Estado del emisor inválido: ${motivo}`);
   if (estado === null || typeof estado !== 'object') throw invalido('debe ser un objeto');
   const { ultimoSeqConfirmado, ultimoHash, pausado, pausadoMotivo, pausadoEn } = estado;

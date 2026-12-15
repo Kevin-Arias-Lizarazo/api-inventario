@@ -436,8 +436,8 @@ const crearRepoMovimientos = (bd, tabla, fk, claveFk, tablaProducto, aProducto, 
 
     anularPorProducto: (productoId, a) => {
       // Bulk void: one cambio per affected row, with the resulting row image.
-      const filas = bd.update(tabla).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
-        .where(and(eq(fk, productoId), vigente)).returning().all();
+      const filas = /** @type {any[]} */ (bd.update(tabla).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(and(eq(fk, productoId), vigente)).returning().all());
       for (const f of filas) {
         captura.registrar({ tabla: tablaSql, op: 'cambio', clave: { id: f.id }, fila: f });
       }

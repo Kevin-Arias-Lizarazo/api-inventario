@@ -169,7 +169,7 @@ test('verificarCadena: accepts a contiguous chain in its own mode', async () => 
 
 test('verificarCadena: reads the chain in batches through the reader port', async () => {
   const registros = cadenaDe(5, MODO_JCS);
-  const vistos = [];
+  /** @type {any[]} */ const vistos = [];
   const resultado = await verificarCadena(lectorDe(registros, vistos), sha256, MODO_JCS, { tamanoLote: 2, contiguo: true });
   assert.equal(resultado.valida, true);
   assert.equal(resultado.total, 5);
