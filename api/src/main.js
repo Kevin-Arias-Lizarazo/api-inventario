@@ -108,7 +108,9 @@ import { crearCustodiaNube } from '#modulos/sincronizacion-nube/custodia.js';
 import { crearEmisorNube } from '#modulos/sincronizacion-nube/emisor.js';
 import { crearProcesoEmisor } from '#modulos/sincronizacion-nube/proceso.js';
 import { crearCasosSincronizacion } from '#modulos/sincronizacion-nube/casos-de-uso.js';
-import { registrarRutasSincronizacion } from '#modulos/sincronizacion-nube/rutas.js';
+import { registrarRutasSincronizacion, registrarRutasConfiguracionNube } from '#modulos/sincronizacion-nube/rutas.js';
+import { crearCasosConfiguracion } from '#modulos/sincronizacion-nube/casos-configuracion.js';
+import { crearCargaInicial } from '#modulos/sincronizacion-nube/carga-inicial.js';
 import { crearPuertoCapturaCola } from '#modulos/sincronizacion-nube/puerto-captura.js';
 import { readFileSync } from 'node:fs';
 import { explicarErrorArranque } from '#plataforma/diagnostico-arranque.js';
@@ -602,6 +604,13 @@ const iniciar = async () => {
 
   // ---- Routes ----
   const rutas = crearRegistroRutas({ csrf, registro: log, dirTemporal: config.dirTemporal });
+  // Sync URL configuration routes exist ALWAYS: the operator must be able to set the cloud URL
+  // (and learn that a restart is needed) before NUBE_URL/env ever makes the emitter block exist.
+  registrarRutasConfiguracionNube(rutas.ruta, crearCasosConfiguracion({
+    archivoUrl: config.archivoUrlNube,
+    urlEntorno: config.nubeUrlEntorno,
+    urlEfectiva: config.nubeUrl,
+  }));
   registrarRutasArchivos(rutas.ruta, archivos);
   registrarRutasCambios(rutas.ruta, cambios, sesiones);
   // Cloud sync module (S6-S8): routes exist whenever the cloud base URL is configured, so the
@@ -622,6 +631,7 @@ const iniciar = async () => {
       estado: estadoEmisor,
       emisor: emisorNube,
       reloj: deps.reloj,
+      cargaInicial: crearCargaInicial({ bd: bases.bd, cola: colaNube }),
     });
     procesoEmisor = crearProcesoEmisor({
       habilitada: config.nubeSyncHabilitada,
