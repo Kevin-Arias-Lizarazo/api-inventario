@@ -36,7 +36,7 @@ services:
     build:
       context: .
       target: dev
-    command: sh -c "node --test test/ && for s in /scripts/test-api.mjs /scripts/test-auth.mjs /scripts/test-sse.mjs /scripts/test-listados.mjs; do node $$s http://api:8080 || exit 1; done"
+    command: sh -c "node --test test/ && for s in /scripts/test-auth.mjs /scripts/test-api.mjs /scripts/test-sse.mjs /scripts/test-listados.mjs; do node $$s http://api:8080 || exit 1; done"
     environment:
       INSTALL_TOKEN: pruebas-token-instalacion-0123456789
     volumes:
