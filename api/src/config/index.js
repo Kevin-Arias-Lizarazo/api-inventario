@@ -23,6 +23,10 @@ const lista = z
   .default('')
   .transform((s) => s.split(',').map((x) => x.trim()).filter(Boolean));
 
+// Only the literal "true" enables a switch: a misspelled value stops startup instead of silently
+// turning a background service on or off (regla 3.1: nothing starts on its own).
+const booleano = z.enum(['true', 'false']).default('false').transform((v) => v === 'true');
+
 // proxy-addr keywords accepted by Express besides IPs and CIDR ranges.
 const PROXIES_NOMBRADOS = new Set(['loopback', 'linklocal', 'uniquelocal']);
 
@@ -103,6 +107,10 @@ const Entorno = z.object({
   LIMITE_AUTH_POR_MINUTO: z.coerce.number().int().min(5).default(30),
   // Fixed install token for automated test environments only (rejected in production).
   INSTALL_TOKEN: z.string().min(16).max(200).optional(),
+  // Cloud sync emitter. Disabled by default: a disabled emitter never starts (regla 3.1).
+  NUBE_SYNC_HABILITADA: booleano,
+  NUBE_COLA_FILE: z.string().optional(),
+  NUBE_CREDENCIAL_FILE: z.string().optional(),
 }).refine((e) => !(e.NODE_ENV === 'production' && e.INSTALL_TOKEN), {
   message: 'no se permite en producción; elimínela del entorno',
   path: ['INSTALL_TOKEN'],
@@ -156,6 +164,9 @@ const AYUDA = {
   LIMITE_GLOBAL_POR_MINUTO: 'debe ser un número entero de 10 o más',
   LIMITE_AUTH_POR_MINUTO: 'debe ser un número entero de 5 o más',
   DATA_DIR: 'no puede quedar vacía; en Docker es /data',
+  NUBE_SYNC_HABILITADA: 'use true solo si la instalación está activada en la nube; por defecto false (ningún servicio arranca solo)',
+  NUBE_COLA_FILE: 'ruta del archivo SQLite de la cola de salida, relativa a DATA_DIR (por ejemplo nube/cola.db)',
+  NUBE_CREDENCIAL_FILE: 'ruta del archivo 0600 con la credencial de instalación, relativa a DATA_DIR (por ejemplo nube-credencial)',
 };
 
 /** @param {string[]} lineas */
@@ -205,6 +216,9 @@ const dentroDe = (hijo, padre) => {
  *   limiteGlobalPorMinuto: number,
  *   limiteAuthPorMinuto: number,
  *   tokenInstalacionFijo: string | null,
+ *   nubeSyncHabilitada: boolean,
+ *   rutaColaNube: string,
+ *   archivoCredencialNube: string,
  * }} Config
  * archivoSecretoFirma: key used when SECRETO_FIRMA is empty (see plataforma/seguridad/secreto-firma.js).
  * archivoSecretoFirmaAnterior: old DATA_DIR/.secreto-firma convention, read once for compatibility.
@@ -236,9 +250,11 @@ export const cargarConfig = (env) => {
   const archivoSecretoFirma = ruta(e.SECRETO_FIRMA_FILE, 'secreto-firma');
   // Before C10 the key lived in DATA_DIR/.secreto-firma; read it once when the canonical file is absent.
   const archivoSecretoFirmaAnterior = e.SECRETO_FIRMA_FILE ? null : path.join(datos, '.secreto-firma');
+  const rutaColaNube = ruta(e.NUBE_COLA_FILE, 'nube/cola.db');
+  const archivoCredencialNube = ruta(e.NUBE_CREDENCIAL_FILE, 'nube-credencial');
 
   // The uploads ZIP packs every file directly inside dirUploads: no secret may live there.
-  if ([archivoSecreto, archivoTokenInstalacion, archivoSecretoFirma]
+  if ([archivoSecreto, archivoTokenInstalacion, archivoSecretoFirma, archivoCredencialNube]
     .some((a) => path.dirname(a) === dirUploads)) {
     throw errorConfiguracion([
       'APP_UPLOADS_DIR: no puede ser la carpeta donde se guardan los secretos (DATA_DIR o la de AUTH_SECRET_FILE), '
@@ -263,6 +279,8 @@ export const cargarConfig = (env) => {
     ['APP_UPLOADS_BACKUPS_DIR', dirUploadsBackups],
     ['AUTH_SECRET_FILE', archivoSecreto],
     ['SECRETO_FIRMA_FILE', archivoSecretoFirma],
+    ['NUBE_COLA_FILE', rutaColaNube],
+    ['NUBE_CREDENCIAL_FILE', archivoCredencialNube],
   ];
   const enTemporal = persistentes.filter(([, p]) => dentroDe(p, dirTemporal));
   if (enTemporal.length) {
@@ -278,6 +296,7 @@ export const cargarConfig = (env) => {
     ['APP_BACKUPS_DIR', dirBackups],
     ['APP_LOGS_DIR', dirLogs],
     ['SESIONES_DB', path.dirname(rutaBdSesiones)],
+    ['NUBE_COLA_FILE', path.dirname(rutaColaNube)],
     ['APP_UPLOADS_BACKUPS_DIR', dirUploadsBackups],
   ];
   const solapadas = ajenasAArchivosSubidos
@@ -322,6 +341,9 @@ export const cargarConfig = (env) => {
     limiteGlobalPorMinuto: e.LIMITE_GLOBAL_POR_MINUTO,
     limiteAuthPorMinuto: e.LIMITE_AUTH_POR_MINUTO,
     tokenInstalacionFijo: e.INSTALL_TOKEN ?? null,
+    nubeSyncHabilitada: e.NUBE_SYNC_HABILITADA,
+    rutaColaNube,
+    archivoCredencialNube,
   };
 };
 
