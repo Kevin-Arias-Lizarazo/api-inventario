@@ -200,7 +200,7 @@ test('NUBE_COLA_FILE and NUBE_CREDENCIAL_FILE accept relative or absolute paths'
   const c = config({ NUBE_COLA_FILE: 'sincronizacion/outbox.db', NUBE_CREDENCIAL_FILE: 'claves/nube.txt' });
   assert.equal(c.rutaColaNube, path.join(datos, 'sincronizacion/outbox.db'));
   assert.equal(c.archivoCredencialNube, path.join(datos, 'claves/nube.txt'));
-  const absoluta = path.resolve(os.tmpdir(), 'credencial-nube');
+  const absoluta = path.resolve(datos, 'fuera', 'credencial-nube');
   assert.equal(config({ NUBE_CREDENCIAL_FILE: absoluta }).archivoCredencialNube, absoluta);
   assert.equal(config({ NUBE_COLA_FILE: absoluta }).rutaColaNube, absoluta);
 });
