@@ -5,6 +5,7 @@
 import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
 import { tiposContrato, prestaciones, tipoContratoPrestacion, parametrosLegales } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
+import { SIN_CAPTURA, cambioBorrar, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('#plataforma/db/listados.js').ConfigListado} ConfigListado */
@@ -86,10 +87,12 @@ const igualSinMayusculas = (columna, id, valor, excluirId) =>
 
 /**
  * @param {Bd} bd
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  * @returns {import('./casos-de-uso.js').RepositorioCatalogos}
  */
-export const crearRepositorioCatalogos = (bd) => {
+export const crearRepositorioCatalogos = (bd, opciones = {}) => {
   const activo = eq(tc.activo, true);
+  const captura = opciones.captura ?? SIN_CAPTURA;
 
   const tipos = {
     /** Only active (non soft-dropped) types are listed (Java D5). */
@@ -118,14 +121,25 @@ export const crearRepositorioCatalogos = (bd) => {
       !!bd.select({ id: tc.id }).from(tc).where(igualSinMayusculas(tc.codigo, tc.id, codigo, excluirId)).get(),
 
     /** @param {import('./dominio.js').DatosTipoContrato} d */
-    insertar: (d) => aTipo(bd.insert(tc).values(d).returning().get()),
+    insertar: (d) => {
+      const f = bd.insert(tc).values(d).returning().get();
+      const t = aTipo(f);
+      captura.registrar(cambioUpsert(tc, f));
+      return t;
+    },
 
     /** @param {number} id @param {import('./dominio.js').DatosTipoContrato} d */
-    actualizar: (id, d) => aTipo(bd.update(tc).set(d).where(eq(tc.id, id)).returning().get()),
+    actualizar: (id, d) => {
+      const f = bd.update(tc).set(d).where(eq(tc.id, id)).returning().get();
+      const t = aTipo(f);
+      captura.registrar(cambioUpsert(tc, f));
+      return t;
+    },
 
     /** @param {number} id */
     eliminar: (id) => {
       bd.delete(tc).where(eq(tc.id, id)).run();
+      captura.registrar(cambioBorrar(tc, { id }));
     },
   };
 
@@ -159,14 +173,25 @@ export const crearRepositorioCatalogos = (bd) => {
       !!bd.select({ id: pr.id }).from(pr).where(igualSinMayusculas(pr.codigo, pr.id, codigo, excluirId)).get(),
 
     /** @param {import('./dominio.js').DatosPrestacion} d */
-    insertar: (d) => aPrestacion(bd.insert(pr).values(filaPrestacion(d)).returning().get()),
+    insertar: (d) => {
+      const f = bd.insert(pr).values(filaPrestacion(d)).returning().get();
+      const p = aPrestacion(f);
+      captura.registrar(cambioUpsert(pr, f));
+      return p;
+    },
 
     /** @param {number} id @param {import('./dominio.js').DatosPrestacion} d */
-    actualizar: (id, d) => aPrestacion(bd.update(pr).set(filaPrestacion(d)).where(eq(pr.id, id)).returning().get()),
+    actualizar: (id, d) => {
+      const f = bd.update(pr).set(filaPrestacion(d)).where(eq(pr.id, id)).returning().get();
+      const p = aPrestacion(f);
+      captura.registrar(cambioUpsert(pr, f));
+      return p;
+    },
 
     /** @param {number} id */
     eliminar: (id) => {
       bd.delete(pr).where(eq(pr.id, id)).run();
+      captura.registrar(cambioBorrar(pr, { id }));
     },
   };
 
@@ -204,14 +229,25 @@ export const crearRepositorioCatalogos = (bd) => {
         .where(and(eq(mx.tipoContratoId, tipoContratoId), eq(mx.prestacionId, prestacionId))).get(),
 
     /** @param {import('./dominio.js').DatosRelacion} d */
-    insertar: (d) => aRelacion(bd.insert(mx).values(d).returning().get()),
+    insertar: (d) => {
+      const f = bd.insert(mx).values(d).returning().get();
+      const r = aRelacion(f);
+      captura.registrar(cambioUpsert(mx, f));
+      return r;
+    },
 
     /** @param {number} id @param {import('./dominio.js').DatosRelacion} d */
-    actualizar: (id, d) => aRelacion(bd.update(mx).set(d).where(eq(mx.id, id)).returning().get()),
+    actualizar: (id, d) => {
+      const f = bd.update(mx).set(d).where(eq(mx.id, id)).returning().get();
+      const r = aRelacion(f);
+      captura.registrar(cambioUpsert(mx, f));
+      return r;
+    },
 
     /** @param {number} id */
     eliminar: (id) => {
       bd.delete(mx).where(eq(mx.id, id)).run();
+      captura.registrar(cambioBorrar(mx, { id }));
     },
   };
 
@@ -234,14 +270,25 @@ export const crearRepositorioCatalogos = (bd) => {
     existeAnio: (anio) => !!bd.select({ id: pl.id }).from(pl).where(eq(pl.anio, anio)).get(),
 
     /** @param {import('./dominio.js').DatosParametro} d */
-    insertar: (d) => aParametro(bd.insert(pl).values(filaParametro(d)).returning().get()),
+    insertar: (d) => {
+      const f = bd.insert(pl).values(filaParametro(d)).returning().get();
+      const p = aParametro(f);
+      captura.registrar(cambioUpsert(pl, f));
+      return p;
+    },
 
     /** @param {number} id @param {import('./dominio.js').DatosParametro} d */
-    actualizar: (id, d) => aParametro(bd.update(pl).set(filaParametro(d)).where(eq(pl.id, id)).returning().get()),
+    actualizar: (id, d) => {
+      const f = bd.update(pl).set(filaParametro(d)).where(eq(pl.id, id)).returning().get();
+      const p = aParametro(f);
+      captura.registrar(cambioUpsert(pl, f));
+      return p;
+    },
 
     /** @param {number} id */
     eliminar: (id) => {
       bd.delete(pl).where(eq(pl.id, id)).run();
+      captura.registrar(cambioBorrar(pl, { id }));
     },
   };
 

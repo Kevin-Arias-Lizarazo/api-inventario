@@ -5,6 +5,7 @@
 import { and, asc, count, eq, gte, isNotNull, isNull, lte } from 'drizzle-orm';
 import { entregasEpp, entregasRopa, empleados, epp } from '#plataforma/db/esquema/index.js';
 import { paginar, validarRangoFechas } from '#plataforma/db/listados.js';
+import { SIN_CAPTURA, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('./dominio.js').EntregaEpp} EntregaEpp */
@@ -72,8 +73,8 @@ const aEntregaRopa = ({ x, e }) => ({
   empleadoId: x.empleadoId, empleado: aEmpleado(e),
 });
 
-/** @param {Bd} bd */
-const crearRepoEpp = (bd) => {
+/** @param {Bd} bd @param {import('#plataforma/db/transaccion.js').Captura} captura */
+const crearRepoEpp = (bd, captura) => {
   const vigente = isNull(ee.anuladoEn);
 
   const consulta = () => bd.select({ x: ee, e: empleados, p: epp }).from(ee)
@@ -105,19 +106,23 @@ const crearRepoEpp = (bd) => {
 
     /** @param {import('./dominio.js').DatosEntregaEpp} d */
     insertar: (d) => {
-      const { id } = bd.insert(ee).values(d).returning({ id: ee.id }).get();
-      return /** @type {EntregaEpp} */ (porId(id));
+      const f = bd.insert(ee).values(d).returning().get();
+      captura.registrar(cambioUpsert(ee, f));
+      return /** @type {EntregaEpp} */ (porId(f.id));
     },
 
     /** @param {number} id @param {import('./dominio.js').DatosEntregaEpp} d */
     actualizar: (id, d) => {
-      bd.update(ee).set(d).where(eq(ee.id, id)).run();
+      const f = bd.update(ee).set(d).where(eq(ee.id, id)).returning().get();
+      if (f) captura.registrar(cambioUpsert(ee, f));
       return /** @type {EntregaEpp} */ (porId(id));
     },
 
     /** @param {number} id @param {import('./dominio.js').Anulacion} a */
     anular: (id, a) => {
-      bd.update(ee).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(eq(ee.id, id)).run();
+      const f = bd.update(ee).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(eq(ee.id, id)).returning().get();
+      if (f) captura.registrar(cambioUpsert(ee, f));
     },
 
     /** Catalog PPE row (inventory table) for the stock check. @param {number} id */
@@ -141,8 +146,8 @@ const crearRepoEpp = (bd) => {
   };
 };
 
-/** @param {Bd} bd */
-const crearRepoRopa = (bd) => {
+/** @param {Bd} bd @param {import('#plataforma/db/transaccion.js').Captura} captura */
+const crearRepoRopa = (bd, captura) => {
   const vigente = isNull(er.anuladoEn);
 
   const consulta = () => bd.select({ x: er, e: empleados }).from(er)
@@ -170,19 +175,23 @@ const crearRepoRopa = (bd) => {
 
     /** @param {import('./dominio.js').DatosEntregaRopa} d */
     insertar: (d) => {
-      const { id } = bd.insert(er).values(d).returning({ id: er.id }).get();
-      return /** @type {EntregaRopa} */ (porId(id));
+      const f = bd.insert(er).values(d).returning().get();
+      captura.registrar(cambioUpsert(er, f));
+      return /** @type {EntregaRopa} */ (porId(f.id));
     },
 
     /** @param {number} id @param {import('./dominio.js').DatosEntregaRopa} d */
     actualizar: (id, d) => {
-      bd.update(er).set(d).where(eq(er.id, id)).run();
+      const f = bd.update(er).set(d).where(eq(er.id, id)).returning().get();
+      if (f) captura.registrar(cambioUpsert(er, f));
       return /** @type {EntregaRopa} */ (porId(id));
     },
 
     /** @param {number} id @param {import('./dominio.js').Anulacion} a */
     anular: (id, a) => {
-      bd.update(er).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(eq(er.id, id)).run();
+      const f = bd.update(er).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(eq(er.id, id)).returning().get();
+      if (f) captura.registrar(cambioUpsert(er, f));
     },
 
     /** Employees' deletion guard: voided deliveries still count (they keep history). @param {number} empleadoId */
@@ -196,6 +205,10 @@ const crearRepoRopa = (bd) => {
 
 /**
  * @param {Bd} bd
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  * @returns {import('./casos-de-uso.js').RepositorioEntregas}
  */
-export const crearRepositorioEntregas = (bd) => ({ epp: crearRepoEpp(bd), ropa: crearRepoRopa(bd) });
+export const crearRepositorioEntregas = (bd, opciones = {}) => {
+  const captura = opciones.captura ?? SIN_CAPTURA;
+  return { epp: crearRepoEpp(bd, captura), ropa: crearRepoRopa(bd, captura) };
+};

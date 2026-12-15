@@ -2,6 +2,7 @@
 // Drizzle adapter for usuarios and niveles_acceso.
 import { asc, eq, sql } from 'drizzle-orm';
 import { usuarios, nivelesAcceso } from '#plataforma/db/esquema/index.js';
+import { SIN_CAPTURA, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('./dominio.js').Usuario} Usuario */
 
@@ -34,8 +35,11 @@ const aFila = (u) => ({
 
 /**
  * @param {import('#plataforma/db/conexion.js').Bd} bd
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  */
-export const crearRepositorioUsuarios = (bd) => ({
+export const crearRepositorioUsuarios = (bd, opciones = {}) => {
+  const captura = opciones.captura ?? SIN_CAPTURA;
+  return {
   /** @returns {Usuario[]} */
   todos: () => bd.select().from(usuarios).orderBy(asc(usuarios.id)).all().map(aDominio),
 
@@ -52,15 +56,26 @@ export const crearRepositorioUsuarios = (bd) => ({
   },
 
   /** @param {import('./dominio.js').UsuarioNuevo} u @returns {Usuario} */
-  insertar: (u) => aDominio(bd.insert(usuarios).values(aFila(u)).returning().get()),
+  insertar: (u) => {
+    const f = bd.insert(usuarios).values(aFila(u)).returning().get();
+    const usuario = aDominio(f);
+    captura.registrar(cambioUpsert(usuarios, f));
+    return usuario;
+  },
 
   /** @param {Usuario} u @returns {Usuario} */
-  actualizar: (u) => aDominio(bd.update(usuarios).set(aFila(u)).where(eq(usuarios.id, u.id)).returning().get()),
+  actualizar: (u) => {
+    const f = bd.update(usuarios).set(aFila(u)).where(eq(usuarios.id, u.id)).returning().get();
+    const usuario = aDominio(f);
+    captura.registrar(cambioUpsert(usuarios, f));
+    return usuario;
+  },
 
   /**
    * C06: writes only the credential columns (password_hash, ultimo_acceso), so the level, the
    * active flag and the block data are never rewritten from a stale read. Null when the user
-   * does not exist.
+   * does not exist. Neither column is captured (N13: a login is not an event; the capture seam
+   * drops password_hash, ACT R11.B.1).
    * @param {number} id
    * @param {{ passwordHash?: string, ultimoAcceso?: string | null }} cambios
    * @returns {Usuario | null}
@@ -94,8 +109,11 @@ export const crearRepositorioUsuarios = (bd) => ({
 
   /** @param {number} usuarioId */
   fijarUsuarioRaiz: (usuarioId) => {
-    bd.update(nivelesAcceso).set({ usuarioRaizId: usuarioId }).where(sql`upper(${nivelesAcceso.codigo}) = 'ROOT'`).run();
+    const f = bd.update(nivelesAcceso).set({ usuarioRaizId: usuarioId })
+      .where(sql`upper(${nivelesAcceso.codigo}) = 'ROOT'`).returning().get();
+    if (f) captura.registrar(cambioUpsert(nivelesAcceso, f));
   },
-});
+  };
+};
 
 /** @typedef {ReturnType<typeof crearRepositorioUsuarios>} RepositorioUsuarios */

@@ -8,6 +8,7 @@ import {
   contratos, contratoPrestacionCalculada, contratoPrestacionExtra, empleados, tiposContrato,
 } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
+import { SIN_CAPTURA, cambioBorrar, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('./dominio.js').Contrato} Contrato */
@@ -78,11 +79,13 @@ const filaExtra = ({ valor, ...resto }) => ({ ...resto, valorCentavos: valor });
 
 /**
  * @param {Bd} bd
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  * @returns {import('./casos-de-uso.js').RepositorioContratos}
  */
-export const crearRepositorioContratos = (bd) => {
+export const crearRepositorioContratos = (bd, opciones = {}) => {
   const vigente = isNull(ct.anuladoEn);
   const extraVigente = isNull(cx.anuladoEn);
+  const captura = opciones.captura ?? SIN_CAPTURA;
 
   const consulta = () => bd.select({ c: ct, e: empleados, t: tiposContrato }).from(ct)
     .leftJoin(empleados, eq(ct.empleadoId, empleados.id))
@@ -108,17 +111,21 @@ export const crearRepositorioContratos = (bd) => {
     porId,
 
     insertar: (d) => {
-      const { id } = bd.insert(ct).values(filaContrato(d)).returning({ id: ct.id }).get();
-      return /** @type {Contrato} */ (porId(id));
+      const f = bd.insert(ct).values(filaContrato(d)).returning().get();
+      captura.registrar(cambioUpsert(ct, f));
+      return /** @type {Contrato} */ (porId(f.id));
     },
 
     actualizar: (id, d) => {
-      bd.update(ct).set(filaContrato(d)).where(eq(ct.id, id)).run();
+      const f = bd.update(ct).set(filaContrato(d)).where(eq(ct.id, id)).returning().get();
+      if (f) captura.registrar(cambioUpsert(ct, f));
       return /** @type {Contrato} */ (porId(id));
     },
 
     anular: (id, a) => {
-      bd.update(ct).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(eq(ct.id, id)).run();
+      const f = bd.update(ct).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(eq(ct.id, id)).returning().get();
+      if (f) captura.registrar(cambioUpsert(ct, f));
     },
 
     // ---- Cross-module reads (Java ContratoPersistencia) ----
@@ -141,8 +148,13 @@ export const crearRepositorioContratos = (bd) => {
         bd.select().from(cc).where(eq(cc.contratoId, contratoId)).orderBy(asc(cc.id)).all().map(aCalculada),
 
       reemplazar: (contratoId, filas) => {
-        bd.delete(cc).where(eq(cc.contratoId, contratoId)).run();
-        return filas.map((f) => aCalculada(bd.insert(cc).values(filaCalculada(f)).returning().get()));
+        const borradas = bd.delete(cc).where(eq(cc.contratoId, contratoId)).returning({ id: cc.id }).all();
+        for (const b of borradas) captura.registrar(cambioBorrar(cc, { id: b.id }));
+        return filas.map((f) => {
+          const fila = bd.insert(cc).values(filaCalculada(f)).returning().get();
+          captura.registrar(cambioUpsert(cc, fila));
+          return aCalculada(fila);
+        });
       },
     },
 
@@ -157,10 +169,17 @@ export const crearRepositorioContratos = (bd) => {
         return f ? aExtra(f) : null;
       },
 
-      insertar: (d) => aExtra(bd.insert(cx).values(filaExtra(d)).returning().get()),
+      insertar: (d) => {
+        const f = bd.insert(cx).values(filaExtra(d)).returning().get();
+        const e = aExtra(f);
+        captura.registrar(cambioUpsert(cx, f));
+        return e;
+      },
 
       anular: (id, a) => {
-        bd.update(cx).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(eq(cx.id, id)).run();
+        const f = bd.update(cx).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+          .where(eq(cx.id, id)).returning().get();
+        if (f) captura.registrar(cambioUpsert(cx, f));
       },
     },
   };
