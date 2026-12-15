@@ -18,8 +18,10 @@ export const ESQUEMA_VERSION = 1;
 
 /**
  * Ordered CREATE TABLE steps of the outbox file. One event row per local transaction (P12):
- * id monotonic, estado pendiente/confirmado, cambios a JSON array of {tabla, op, clave, fila} and
- * seq_evento assigned by the chain when the event is sent (null until then).
+ * id monotonic, estado pendiente/confirmado, cambios a JSON array of {tabla, op, clave, fila},
+ * seq_evento and hash assigned by the chain when the event is armed (null until then).
+ * Version 2 adds the emitter state (table estado_emisor, one row): the confirmed chain head and
+ * the pause flag of N5, stored with the rows they describe so a restart resumes the chain.
  * @type {MigracionCola[]}
  */
 export const MIGRACIONES = [
@@ -35,6 +37,21 @@ CREATE TABLE cambios (
 );
 CREATE INDEX cambios_estado_id_idx ON cambios (estado, id);
 CREATE UNIQUE INDEX cambios_seq_evento_idx ON cambios (seq_evento) WHERE seq_evento IS NOT NULL;
+`,
+  },
+  {
+    version: 2,
+    sql: `
+ALTER TABLE cambios ADD COLUMN hash TEXT;
+CREATE TABLE estado_emisor (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  ultimo_seq_confirmado INTEGER NOT NULL DEFAULT 0,
+  ultimo_hash TEXT NOT NULL,
+  pausado INTEGER NOT NULL DEFAULT 0 CHECK (pausado IN (0, 1)),
+  pausado_motivo TEXT,
+  pausado_en TEXT,
+  actualizado_en TEXT NOT NULL
+);
 `,
   },
 ];
