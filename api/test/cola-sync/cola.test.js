@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import { crearColaNube } from '../../src/modulos/sincronizacion-nube/cola.js';
 import { ESQUEMA_VERSION, HASH_GENESIS } from '../../src/modulos/sincronizacion-nube/dominio.js';
@@ -16,6 +17,7 @@ const resumen = crearResumenNode();
 const encadenar = (eventoSinHash) => resumen.sha256(JSON.stringify(eventoSinHash));
 const reloj = { ahoraIso: () => '2026-12-15T10:00:00.000Z' };
 const HEX64 = /^[0-9a-f]{64}$/;
+const DIR_MIGRACIONES_COLA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle', 'nube-cola');
 
 /** @param {(ruta: string) => Promise<void> | void} fn */
 const conDirectorio = async (fn) => {
@@ -40,6 +42,25 @@ const upsert = (tabla) => ({
 test('ESQUEMA_VERSION is 1 (P14) and the genesis link is 64 zeros', () => {
   assert.equal(ESQUEMA_VERSION, 1);
   assert.equal(HASH_GENESIS, '0'.repeat(64));
+});
+
+test('queue migrations live in api/drizzle/nube-cola and only create the queue schema', async () => {
+  const archivo = path.join(DIR_MIGRACIONES_COLA, '0000_cambios.sql');
+  assert.ok(existsSync(archivo), `missing migration ${archivo}`);
+  assert.match(readFileSync(archivo, 'utf8'), /CREATE TABLE cambios/);
+  await conDirectorio((ruta) => {
+    const cola = crearColaNube({ ruta, reloj, encadenar });
+    cola.cerrar();
+    const cruda = new Database(ruta, { readonly: true });
+    try {
+      const tablas = /** @type {{ name: string }[]} */ (
+        cruda.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).map((t) => t.name);
+      assert.ok(tablas.includes('cambios'));
+      assert.ok(!tablas.includes('estado_emisor'), 'the queue database must not get the state schema');
+    } finally {
+      cruda.close();
+    }
+  });
 });
 
 test('the queue is a separate SQLite file in WAL with its own migrations and the cambios table', async () => {

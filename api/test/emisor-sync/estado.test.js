@@ -4,10 +4,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
 import { crearEstadoEmisor } from '../../src/modulos/sincronizacion-nube/estado.js';
 
 const reloj = { ahoraIso: () => '2026-12-15T10:00:00.000Z' };
+const DIR_MIGRACIONES_ESTADO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle', 'nube-estado');
 
 /** @param {(ruta: string) => void} fn */
 const conRuta = (fn) => {
@@ -18,6 +21,28 @@ const conRuta = (fn) => {
     rmSync(dir, { recursive: true, force: true });
   }
 };
+
+test('state migrations live in api/drizzle/nube-estado and only create the state schema', () => {
+  const archivo = path.join(DIR_MIGRACIONES_ESTADO, '0000_estado.sql');
+  assert.ok(existsSync(archivo), `missing migration ${archivo}`);
+  assert.match(readFileSync(archivo, 'utf8'), /CREATE TABLE estado_emisor/);
+  conRuta((ruta) => {
+    const estado = crearEstadoEmisor({ ruta, reloj });
+    estado.cerrar();
+    const cruda = new Database(ruta, { readonly: true });
+    try {
+      const versiones = /** @type {{ version: string }[]} */ (
+        cruda.prepare('SELECT version FROM esquema_version ORDER BY version').all());
+      assert.deepEqual(versiones.map((v) => v.version), ['0000_estado']);
+      const tablas = /** @type {{ name: string }[]} */ (
+        cruda.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).map((t) => t.name);
+      assert.ok(tablas.includes('estado_emisor'));
+      assert.ok(!tablas.includes('cambios'), 'the state database must not get the queue schema');
+    } finally {
+      cruda.close();
+    }
+  });
+});
 
 test('new state starts idle and guardar merges fields', () => {
   conRuta((ruta) => {

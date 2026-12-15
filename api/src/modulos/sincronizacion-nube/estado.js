@@ -2,11 +2,13 @@
 // Persisted emitter state (S5/S6): paused flag, reason, Retry-After deadline, divergence detail
 // and the resume cursor after a convergent 409. Lives in its own SQLite file next to the queue
 // (the queue's migration list is already frozen) and is read by the T5 process and pendientes route.
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirSqlite } from '#plataforma/db/conexion.js';
 import { migrar } from '#plataforma/db/migrador.js';
 
-const DIR_MIGRACIONES = fileURLToPath(new URL('./migraciones-estado', import.meta.url));
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const DIR_MIGRACIONES = path.join(RAIZ, 'drizzle', 'nube-estado');
 
 /**
  * @typedef {{

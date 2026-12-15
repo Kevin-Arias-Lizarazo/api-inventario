@@ -3,12 +3,14 @@
 // with its own numbered SQL files. One row per local transaction event (P12): seq contiguous from 1,
 // the chain link (hashPrevio/hash) and the cambios payload the cloud applier needs. Nothing is
 // captured here; the capture port writes through `registrar`.
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirSqlite } from '#plataforma/db/conexion.js';
 import { migrar } from '#plataforma/db/migrador.js';
 import { HASH_GENESIS } from './dominio.js';
 
-const DIR_MIGRACIONES = fileURLToPath(new URL('./migraciones', import.meta.url));
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const DIR_MIGRACIONES = path.join(RAIZ, 'drizzle', 'nube-cola');
 const HEX64 = /^[0-9a-f]{64}$/;
 
 /** @typedef {import('./dominio.js').CambioCola} CambioCola */
