@@ -8,6 +8,10 @@ export const ESQUEMA_VERSION = 1;
 // Genesis link of the sync chain: the first event of an installation has seq 1 and this hashPrevio.
 export const HASH_GENESIS = '0'.repeat(64);
 
+// Lote limits of v1 (P15): the same defaults nube-inventario enforces (SYNC_MAX_EVENTOS and SYNC_MAX_BYTES).
+export const MAX_EVENTOS_LOTE = 500;
+export const MAX_BYTES_LOTE = 5_242_880;
+
 /** @typedef {'pendiente' | 'confirmado'} EstadoEvento */
 
 /**
