@@ -163,6 +163,94 @@
  */
 
 /**
+ * Row change inside a sync event of schemaVersion 1 (protocolo-sincronizacion §2.2).
+ * @typedef {{
+ *   tabla: string,
+ *   op: 'upsert' | 'borrar',
+ *   clave: Record<string, unknown>,
+ *   fila?: Record<string, unknown>,
+ * }} CambioLote
+ */
+
+/**
+ * Chained event of a sync batch.
+ * @typedef {{
+ *   seq: number,
+ *   hashPrevio: string,
+ *   hash: string,
+ *   cambios: CambioLote[],
+ * }} EventoLote
+ */
+
+/**
+ * Batch envelope of POST /api/sincronizacion/lotes (protocolo-sincronizacion §2.2).
+ * @typedef {{
+ *   schemaVersion: number,
+ *   eventos: EventoLote[],
+ * }} LoteSincronizacion
+ */
+
+/**
+ * Cursor the cloud expects next after a 409 (protocolo-sincronizacion §2.5).
+ * @typedef {{ seq: number, hashPrevio: string }} EsperadoNube
+ */
+
+/**
+ * Remote sync state of GET /api/sincronizacion/estado (protocolo-sincronizacion §2.6).
+ * @typedef {{
+ *   ultimoSeqConfirmado: number,
+ *   ultimaConfirmacion: string | null,
+ *   ultimoSeqAplicado: number,
+ *   pendientesAplicar: number,
+ *   ultimoErrorAplicacion: { seq: number, mensaje: string, fecha: string } | null,
+ *   versionEsquemaSoportada: number[],
+ * }} EstadoNube
+ */
+
+/** @typedef {{ tipo: 'aceptado', estado: 200, aceptadoHasta: number, hash: string, duplicado: boolean }} ResultadoLoteAceptado */
+/** @typedef {{ tipo: 'conflicto', estado: 409, mensaje: string, esperado: EsperadoNube }} ResultadoLoteConflicto */
+/** @typedef {{ tipo: 'invalido', estado: 400, mensaje: string }} ResultadoInvalido */
+/** @typedef {{ tipo: 'no-autorizado', estado: 401, mensaje: string }} ResultadoNoAutorizado */
+/** @typedef {{ tipo: 'demasiado-grande', estado: 413, mensaje: string }} ResultadoDemasiadoGrande */
+/** @typedef {{ tipo: 'limite', estado: 429, mensaje: string, retryAfterSeg: number | null }} ResultadoLimite */
+/** @typedef {{ tipo: 'error-servidor', estado: 500, mensaje: string, requestId: string | null }} ResultadoErrorServidor */
+/** @typedef {{ tipo: 'no-disponible', estado: 503, mensaje: string, requestId: string | null }} ResultadoNoDisponible */
+/** @typedef {{ tipo: 'inesperado', estado: number, mensaje: string }} ResultadoInesperado */
+/** @typedef {{ tipo: 'activada', estado: 201, instalacionId: string, credencial: string }} ResultadoActivada */
+/** @typedef {{ tipo: 'conflicto', estado: 409, mensaje: string }} ResultadoActivacionConflicto */
+
+/**
+ * Raw categorized answer of POST /api/sincronizacion/lotes (protocolo-sincronizacion §2.5).
+ * Choosing confirmar/retomar/pausar/reintentar is the caller's policy.
+ * @typedef {ResultadoLoteAceptado | ResultadoLoteConflicto | ResultadoInvalido | ResultadoNoAutorizado | ResultadoDemasiadoGrande | ResultadoLimite | ResultadoErrorServidor | ResultadoNoDisponible | ResultadoInesperado} ResultadoLote
+ */
+
+/**
+ * Raw categorized answer of GET /api/sincronizacion/estado (protocolo-sincronizacion §2.6).
+ * @typedef {{ tipo: 'estado', estado: 200, estadoRemoto: EstadoNube } | ResultadoInvalido | ResultadoNoAutorizado | ResultadoDemasiadoGrande | ResultadoLimite | ResultadoErrorServidor | ResultadoNoDisponible | ResultadoInesperado} ResultadoEstadoNube
+ */
+
+/**
+ * Raw categorized answer of POST /api/activacion/instalacion (protocolo-sincronizacion §1.1).
+ * @typedef {ResultadoActivada | ResultadoActivacionConflicto | ResultadoInvalido | ResultadoNoAutorizado | ResultadoDemasiadoGrande | ResultadoLimite | ResultadoErrorServidor | ResultadoNoDisponible | ResultadoInesperado} ResultadoActivacion
+ */
+
+/**
+ * Transport port to nube-inventario (protocolo-sincronizacion §1-§2). It returns raw categorized
+ * HTTP outcomes; policy belongs to the sync module. enviarLote and leerEstado read the
+ * installation credential from the configured 0600 file on every call and send it only in
+ * `Authorization: Bearer`, never in the URL or query. activarInstalacion is public and sends no
+ * credential. HTTP statuses always resolve; credential-file and network failures reject with an
+ * Error whose `codigo` is 'NUBE_CREDENCIAL' or 'NUBE_RED' and whose Spanish message carries no
+ * URL, credential or path.
+ * @typedef {{
+ *   enviarLote: (lote: LoteSincronizacion) => Promise<ResultadoLote>,
+ *   leerEstado: () => Promise<ResultadoEstadoNube>,
+ *   activarInstalacion: (datos: { token: string, etiqueta: string, identificador: string }) => Promise<ResultadoActivacion>,
+ * }} ClienteNube
+ */
+
+/**
  * @typedef {{
  *   hasher: Hasher,
  *   registro: Registro,
