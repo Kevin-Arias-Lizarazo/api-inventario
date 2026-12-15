@@ -3,6 +3,7 @@
 // cargarConfig throws ErrorConfiguracion, whose Spanish message names the variables to fix (never
 // their values) and is printed by main.js without a stack trace.
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { z } from 'zod';
 
@@ -220,6 +221,8 @@ const dentroDe = (hijo, padre) => {
  *   tokenInstalacionFijo: string | null,
  *   nubeSyncHabilitada: boolean,
  *   nubeUrl: string,
+ *   nubeUrlEntorno: string,
+ *   archivoUrlNube: string,
  *   rutaColaNube: string,
  *   archivoCredencialNube: string,
  * }} Config
@@ -255,8 +258,18 @@ export const cargarConfig = (env) => {
   const archivoSecretoFirmaAnterior = e.SECRETO_FIRMA_FILE ? null : path.join(datos, '.secreto-firma');
   const rutaColaNube = ruta(e.NUBE_COLA_FILE, 'nube/cola.db');
   const archivoCredencialNube = ruta(e.NUBE_CREDENCIAL_FILE, 'nube-credencial');
-  // Base URL of the cloud installation (dominio + puerto): the ClienteNube transport needs it.
-  const nubeUrl = (e.NUBE_URL ?? '').trim().replace(/\/+$/, '');
+  // Base URL of the cloud installation (dominio + puerto): env NUBE_URL > file DATA_DIR/nube-url > ''.
+  /** @param {unknown} valor */
+  const normalizarUrl = (valor) => (typeof valor === 'string' ? valor.trim().replace(/\/+$/, '') : '');
+  const archivoUrlNube = path.join(datos, 'nube-url');
+  const nubeUrlEntorno = normalizarUrl(e.NUBE_URL);
+  let nubeUrlArchivo = '';
+  try {
+    nubeUrlArchivo = normalizarUrl(readFileSync(archivoUrlNube, 'utf8'));
+  } catch {
+    nubeUrlArchivo = '';
+  }
+  const nubeUrl = nubeUrlEntorno !== '' ? nubeUrlEntorno : nubeUrlArchivo;
 
   // The uploads ZIP packs every file directly inside dirUploads: no secret may live there.
   if ([archivoSecreto, archivoTokenInstalacion, archivoSecretoFirma, archivoCredencialNube]
@@ -348,6 +361,8 @@ export const cargarConfig = (env) => {
     tokenInstalacionFijo: e.INSTALL_TOKEN ?? null,
     nubeSyncHabilitada: e.NUBE_SYNC_HABILITADA,
     nubeUrl,
+    nubeUrlEntorno,
+    archivoUrlNube,
     rutaColaNube,
     archivoCredencialNube,
   };

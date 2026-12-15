@@ -63,6 +63,7 @@ const esObjeto = (valor) => typeof valor === 'object' && valor !== null && !Arra
  *   reloj: { ahora: () => Date },
  *   etiquetaPorDefecto?: string,
  *   proceso?: { ejecutarAhora: () => Promise<unknown> } | null,
+ *   cargaInicial?: { ejecutar: () => unknown } | null,
  * }} deps
  */
 export const crearCasosSincronizacion = ({
@@ -74,6 +75,7 @@ export const crearCasosSincronizacion = ({
   reloj,
   etiquetaPorDefecto = 'api-inventario',
   proceso = null,
+  cargaInicial = null,
 }) => {
   let activacionEnCurso = false;
 
@@ -137,6 +139,7 @@ export const crearCasosSincronizacion = ({
         }
         if (resultado.tipo === 'activada') {
           await custodia.guardarCredencial(resultado.credencial);
+          if (cargaInicial) await cargaInicial.ejecutar();
           return { instalacionId: resultado.instalacionId };
         }
         if (resultado.tipo === 'conflicto') {

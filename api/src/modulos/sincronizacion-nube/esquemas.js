@@ -28,3 +28,17 @@ export const PendientesSalida = z.object({
   emisor: EmisorResumenSalida,
   recomendacion: z.string(),
 });
+
+export const ConfiguracionNubeEntrada = z.object({
+  nubeUrl: z.union([z.string(), z.null()]),
+});
+
+export const ConfiguracionNubeSalida = z.object({
+  nubeUrl: z.string(),
+  nubeUrlOrigen: z.enum(['entorno', 'archivo', 'nada']),
+  reinicioRequerido: z.boolean(),
+});
+
+export const MensajeConfiguracionSalida = z.object({
+  mensaje: z.string(),
+});
