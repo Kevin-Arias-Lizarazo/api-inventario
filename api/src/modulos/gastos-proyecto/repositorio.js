@@ -3,6 +3,7 @@
 // this adapter. Project and supplier existence are plain lookups on their tables (as compras does).
 import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { categoriasGasto, gastosProyecto, proyectos, proveedores } from '#plataforma/db/esquema/index.js';
+import { CAPTURA_NULA } from '#plataforma/sincronizacion/captura.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('./dominio.js').CategoriaGasto} CategoriaGasto */
@@ -29,9 +30,10 @@ const aGasto = ({ g, c, p }) => ({
 
 /**
  * @param {Bd} bd
+ * @param {import('#plataforma/sincronizacion/captura.js').PuertoCaptura} [captura]
  * @returns {import('./casos-de-uso.js').RepositorioGastos}
  */
-export const crearRepositorioGastosProyecto = (bd) => {
+export const crearRepositorioGastosProyecto = (bd, captura = CAPTURA_NULA) => {
   const vigente = isNull(gastosProyecto.anuladoEn);
   const consulta = () => bd
     .select({
@@ -65,9 +67,17 @@ export const crearRepositorioGastosProyecto = (bd) => {
       existeNombre: (nombre, excluirId) =>
         !!bd.select({ id: categoriasGasto.id }).from(categoriasGasto)
           .where(and(sql`lower(${categoriasGasto.nombre}) = lower(${nombre})`, ne(categoriasGasto.id, excluirId ?? -1))).get(),
-      insertar: (d) => aCategoria(bd.insert(categoriasGasto).values({ nombre: d.nombre, activo: d.activo }).returning().get()),
-      actualizar: (id, d) =>
-        aCategoria(bd.update(categoriasGasto).set({ nombre: d.nombre, activo: d.activo }).where(eq(categoriasGasto.id, id)).returning().get()),
+      insertar: (d) => {
+        const f = bd.insert(categoriasGasto).values({ nombre: d.nombre, activo: d.activo }).returning().get();
+        captura.registrar({ tabla: 'categorias_gasto', op: 'alta', clave: { id: f.id }, fila: f });
+        return aCategoria(f);
+      },
+      actualizar: (id, d) => {
+        const f = bd.update(categoriasGasto).set({ nombre: d.nombre, activo: d.activo })
+          .where(eq(categoriasGasto.id, id)).returning().get();
+        if (f) captura.registrar({ tabla: 'categorias_gasto', op: 'cambio', clave: { id: f.id }, fila: f });
+        return aCategoria(f);
+      },
     },
 
     gastos: {
@@ -76,16 +86,19 @@ export const crearRepositorioGastosProyecto = (bd) => {
           .orderBy(desc(gastosProyecto.fecha), desc(gastosProyecto.id)).all().map((f) => aGasto(/** @type {any} */ (f))),
       porId: gastoPorId,
       insertar: (d, creadoEn) => {
-        const { id } = bd.insert(gastosProyecto).values({ ...d, creadoEn }).returning({ id: gastosProyecto.id }).get();
-        return /** @type {GastoProyecto} */ (gastoPorId(id));
+        const f = bd.insert(gastosProyecto).values({ ...d, creadoEn }).returning().get();
+        captura.registrar({ tabla: 'gastos_proyecto', op: 'alta', clave: { id: f.id }, fila: f });
+        return /** @type {GastoProyecto} */ (gastoPorId(f.id));
       },
       actualizar: (id, d) => {
-        bd.update(gastosProyecto).set(d).where(and(eq(gastosProyecto.id, id), vigente)).run();
+        const f = bd.update(gastosProyecto).set(d).where(and(eq(gastosProyecto.id, id), vigente)).returning().get();
+        if (f) captura.registrar({ tabla: 'gastos_proyecto', op: 'cambio', clave: { id: f.id }, fila: f });
         return /** @type {GastoProyecto} */ (gastoPorId(id));
       },
       anular: (id, a) => {
-        bd.update(gastosProyecto).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
-          .where(and(eq(gastosProyecto.id, id), vigente)).run();
+        const f = bd.update(gastosProyecto).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+          .where(and(eq(gastosProyecto.id, id), vigente)).returning().get();
+        if (f) captura.registrar({ tabla: 'gastos_proyecto', op: 'cambio', clave: { id: f.id }, fila: f });
       },
     },
   };

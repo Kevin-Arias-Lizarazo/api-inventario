@@ -171,6 +171,8 @@ export const crearCasosAuth = (p) => {
         ?? (actual?.passwordHash === u.passwordHash ? null : 'Contraseña incorrecta');
       if (rechazo !== null || actual === null) return { rechazo: rechazo ?? 'Usuario inexistente', usuario: actual };
       const ultimoAcceso = p.ahoraLocal();
+      // N13: a successful login is never captured for sync; actualizarCredenciales registers no
+      // change (the password hash stays local and ultimo_acceso is not replicated).
       const g = p.usuarios.actualizarCredenciales(actual.id, nuevoHash === null ? { ultimoAcceso } : { passwordHash: nuevoHash, ultimoAcceso });
       if (!g) return { rechazo: 'Usuario inexistente', usuario: null };
       p.intentos.limpiar(nombre);

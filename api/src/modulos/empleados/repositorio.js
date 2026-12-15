@@ -3,6 +3,7 @@
 import { and, asc, count, eq, ne, not, sql } from 'drizzle-orm';
 import { empleados } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
+import { CAPTURA_NULA } from '#plataforma/sincronizacion/captura.js';
 
 /** @typedef {import('./dominio.js').Empleado} Empleado */
 
@@ -86,9 +87,10 @@ const listado = (catalogo) => ({
 /**
  * @param {import('#plataforma/db/conexion.js').Bd} bd
  * @param {Catalogo} catalogo
+ * @param {import('#plataforma/sincronizacion/captura.js').PuertoCaptura} [captura]
  * @returns {import('./casos-de-uso.js').RepositorioEmpleados}
  */
-export const crearRepositorioEmpleados = (bd, catalogo) => {
+export const crearRepositorioEmpleados = (bd, catalogo, captura = CAPTURA_NULA) => {
   const LISTADO = listado(catalogo);
   return {
     todos: () => bd.select().from(empleados).orderBy(asc(empleados.id)).all().map(aDominio),
@@ -111,12 +113,21 @@ export const crearRepositorioEmpleados = (bd, catalogo) => {
         .where(and(sql`lower(${empleados.nombre}) = lower(${nombre})`, excluirId == null ? undefined : ne(empleados.id, excluirId)))
         .get(),
 
-    insertar: (d) => aDominio(bd.insert(empleados).values(aFila(d)).returning().get()),
+    insertar: (d) => {
+      const f = bd.insert(empleados).values(aFila(d)).returning().get();
+      captura.registrar({ tabla: 'empleados', op: 'alta', clave: { id: f.id }, fila: f });
+      return aDominio(f);
+    },
 
-    actualizar: (id, d) => aDominio(bd.update(empleados).set(aFila(d)).where(eq(empleados.id, id)).returning().get()),
+    actualizar: (id, d) => {
+      const f = bd.update(empleados).set(aFila(d)).where(eq(empleados.id, id)).returning().get();
+      captura.registrar({ tabla: 'empleados', op: 'cambio', clave: { id: f.id }, fila: f });
+      return aDominio(f);
+    },
 
     eliminar: (id) => {
       bd.delete(empleados).where(eq(empleados.id, id)).run();
+      captura.registrar({ tabla: 'empleados', op: 'baja', clave: { id }, fila: null });
     },
   };
 };

@@ -3,6 +3,7 @@
 import { and, count, eq, ne, sql } from 'drizzle-orm';
 import { proveedores } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
+import { CAPTURA_NULA } from '#plataforma/sincronizacion/captura.js';
 
 /** @typedef {import('./dominio.js').Proveedor} Proveedor */
 
@@ -31,9 +32,10 @@ const LISTADO = {
  * @param {import('#plataforma/db/conexion.js').Bd} bd
  * @param {{ tieneDocumentos: (proveedorId: number) => boolean }} documentos
  *   provided by main.js (queries compras/facturas once those modules exist)
+ * @param {import('#plataforma/sincronizacion/captura.js').PuertoCaptura} [captura]
  * @returns {import('./casos-de-uso.js').RepositorioProveedores}
  */
-export const crearRepositorioProveedores = (bd, documentos) => ({
+export const crearRepositorioProveedores = (bd, documentos, captura = CAPTURA_NULA) => ({
   listar: () => bd.select().from(proveedores).all().map(aDominio),
 
   paginar: (c) =>
@@ -54,12 +56,21 @@ export const crearRepositorioProveedores = (bd, documentos) => ({
       .where(and(eq(proveedores.nombre, nombre), excluirId == null ? sql`1 = 1` : ne(proveedores.id, excluirId)))
       .get(),
 
-  insertar: (d) => aDominio(bd.insert(proveedores).values(aFila(d)).returning().get()),
+  insertar: (d) => {
+    const f = bd.insert(proveedores).values(aFila(d)).returning().get();
+    captura.registrar({ tabla: 'proveedores', op: 'alta', clave: { id: f.id }, fila: f });
+    return aDominio(f);
+  },
 
-  actualizar: (id, d) => aDominio(bd.update(proveedores).set(aFila(d)).where(eq(proveedores.id, id)).returning().get()),
+  actualizar: (id, d) => {
+    const f = bd.update(proveedores).set(aFila(d)).where(eq(proveedores.id, id)).returning().get();
+    captura.registrar({ tabla: 'proveedores', op: 'cambio', clave: { id: f.id }, fila: f });
+    return aDominio(f);
+  },
 
   eliminar: (id) => {
     bd.delete(proveedores).where(eq(proveedores.id, id)).run();
+    captura.registrar({ tabla: 'proveedores', op: 'baja', clave: { id }, fila: null });
   },
 
   tieneComprasOFacturas: (id) => documentos.tieneDocumentos(id),

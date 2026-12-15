@@ -9,6 +9,7 @@ import {
   empleados, proyectos, herramientas, materiales, consumibles,
 } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
+import { CAPTURA_NULA } from '#plataforma/sincronizacion/captura.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('#plataforma/db/listados.js').ConfigListado} ConfigListado */
@@ -102,8 +103,8 @@ const LISTADO_CONSUMIBLES = {
 
 // ---- Tool assignments ----
 
-/** @param {Bd} bd */
-const crearRepoHerramientas = (bd) => {
+/** @param {Bd} bd @param {import('#plataforma/sincronizacion/captura.js').PuertoCaptura} captura */
+const crearRepoHerramientas = (bd, captura) => {
   const vigente = isNull(ah.anuladoEn);
   const activa = and(eq(ah.devuelta, false), vigente);
 
@@ -143,17 +144,24 @@ const crearRepoHerramientas = (bd) => {
     porId,
 
     /** @param {import('./dominio.js').DatosAsignacionHerramienta} d */
-    insertar: (d) => /** @type {AsignacionHerramienta} */ (porId(bd.insert(ah).values(aFila(d)).returning({ id: ah.id }).get().id)),
+    insertar: (d) => {
+      const f = bd.insert(ah).values(aFila(d)).returning().get();
+      captura.registrar({ tabla: 'asignaciones_herramientas', op: 'alta', clave: { id: f.id }, fila: f });
+      return /** @type {AsignacionHerramienta} */ (porId(f.id));
+    },
 
     /** @param {number} id @param {import('./dominio.js').DatosAsignacionHerramienta} d */
     actualizar: (id, d) => {
-      bd.update(ah).set(aFila(d)).where(eq(ah.id, id)).run();
+      const f = bd.update(ah).set(aFila(d)).where(eq(ah.id, id)).returning().get();
+      if (f) captura.registrar({ tabla: 'asignaciones_herramientas', op: 'cambio', clave: { id: f.id }, fila: f });
       return /** @type {AsignacionHerramienta} */ (porId(id));
     },
 
     /** @param {number} id @param {import('./dominio.js').Anulacion} a */
     anular: (id, a) => {
-      bd.update(ah).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(and(eq(ah.id, id), vigente)).run();
+      const f = bd.update(ah).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(and(eq(ah.id, id), vigente)).returning().get();
+      if (f) captura.registrar({ tabla: 'asignaciones_herramientas', op: 'cambio', clave: { id: f.id }, fila: f });
     },
 
     /**
@@ -183,7 +191,10 @@ const crearRepoHerramientas = (bd) => {
 
     /** Java desvincularHerramienta: every row of the tool (voided ones too) loses the link. @param {number} herramientaId */
     desvincular: (herramientaId) => {
-      bd.update(ah).set({ herramientaId: null }).where(eq(ah.herramientaId, herramientaId)).run();
+      const filas = bd.update(ah).set({ herramientaId: null }).where(eq(ah.herramientaId, herramientaId)).returning().all();
+      for (const f of filas) {
+        captura.registrar({ tabla: 'asignaciones_herramientas', op: 'cambio', clave: { id: f.id }, fila: f });
+      }
     },
 
     /** Employee equipment view (not voided, id order). @param {number} empleadoId */
@@ -196,8 +207,8 @@ const crearRepoHerramientas = (bd) => {
 
 // ---- Material and consumable assignments (to projects) ----
 
-/** @param {Bd} bd */
-const crearRepoMateriales = (bd) => {
+/** @param {Bd} bd @param {import('#plataforma/sincronizacion/captura.js').PuertoCaptura} captura */
+const crearRepoMateriales = (bd, captura) => {
   const vigente = isNull(am.anuladoEn);
   const consulta = () => bd.select({ a: am, m: materiales, p: proyectos }).from(am)
     .leftJoin(materiales, eq(am.materialId, materiales.id))
@@ -237,23 +248,30 @@ const crearRepoMateriales = (bd) => {
     porId,
 
     /** @param {import('./dominio.js').DatosAsignacionMaterial} d */
-    insertar: (d) => /** @type {AsignacionMaterial} */ (porId(bd.insert(am).values(aFila(d)).returning({ id: am.id }).get().id)),
+    insertar: (d) => {
+      const f = bd.insert(am).values(aFila(d)).returning().get();
+      captura.registrar({ tabla: 'asignaciones_materiales', op: 'alta', clave: { id: f.id }, fila: f });
+      return /** @type {AsignacionMaterial} */ (porId(f.id));
+    },
 
     /** @param {number} id @param {import('./dominio.js').DatosAsignacionMaterial} d */
     actualizar: (id, d) => {
-      bd.update(am).set(aFila(d)).where(eq(am.id, id)).run();
+      const f = bd.update(am).set(aFila(d)).where(eq(am.id, id)).returning().get();
+      if (f) captura.registrar({ tabla: 'asignaciones_materiales', op: 'cambio', clave: { id: f.id }, fila: f });
       return /** @type {AsignacionMaterial} */ (porId(id));
     },
 
     /** @param {number} id @param {import('./dominio.js').Anulacion} a */
     anular: (id, a) => {
-      bd.update(am).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(and(eq(am.id, id), vigente)).run();
+      const f = bd.update(am).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(and(eq(am.id, id), vigente)).returning().get();
+      if (f) captura.registrar({ tabla: 'asignaciones_materiales', op: 'cambio', clave: { id: f.id }, fila: f });
     },
   };
 };
 
-/** @param {Bd} bd */
-const crearRepoConsumibles = (bd) => {
+/** @param {Bd} bd @param {import('#plataforma/sincronizacion/captura.js').PuertoCaptura} captura */
+const crearRepoConsumibles = (bd, captura) => {
   const vigente = isNull(ac.anuladoEn);
   const consulta = () => bd.select({ a: ac, c: consumibles, p: proyectos }).from(ac)
     .leftJoin(consumibles, eq(ac.consumibleId, consumibles.id))
@@ -292,17 +310,24 @@ const crearRepoConsumibles = (bd) => {
     porId,
 
     /** @param {import('./dominio.js').DatosAsignacionConsumible} d */
-    insertar: (d) => /** @type {AsignacionConsumible} */ (porId(bd.insert(ac).values(aFila(d)).returning({ id: ac.id }).get().id)),
+    insertar: (d) => {
+      const f = bd.insert(ac).values(aFila(d)).returning().get();
+      captura.registrar({ tabla: 'asignaciones_consumibles', op: 'alta', clave: { id: f.id }, fila: f });
+      return /** @type {AsignacionConsumible} */ (porId(f.id));
+    },
 
     /** @param {number} id @param {import('./dominio.js').DatosAsignacionConsumible} d */
     actualizar: (id, d) => {
-      bd.update(ac).set(aFila(d)).where(eq(ac.id, id)).run();
+      const f = bd.update(ac).set(aFila(d)).where(eq(ac.id, id)).returning().get();
+      if (f) captura.registrar({ tabla: 'asignaciones_consumibles', op: 'cambio', clave: { id: f.id }, fila: f });
       return /** @type {AsignacionConsumible} */ (porId(id));
     },
 
     /** @param {number} id @param {import('./dominio.js').Anulacion} a */
     anular: (id, a) => {
-      bd.update(ac).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(and(eq(ac.id, id), vigente)).run();
+      const f = bd.update(ac).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(and(eq(ac.id, id), vigente)).returning().get();
+      if (f) captura.registrar({ tabla: 'asignaciones_consumibles', op: 'cambio', clave: { id: f.id }, fila: f });
     },
   };
 };
@@ -327,11 +352,11 @@ const crearRepoCatalogos = (bd) => ({
 
 // ---- Factory ----
 
-/** @param {Bd} bd */
-export const crearRepositorioAsignaciones = (bd) => ({
-  herramientas: crearRepoHerramientas(bd),
-  materiales: crearRepoMateriales(bd),
-  consumibles: crearRepoConsumibles(bd),
+/** @param {Bd} bd @param {import('#plataforma/sincronizacion/captura.js').PuertoCaptura} [captura] */
+export const crearRepositorioAsignaciones = (bd, captura = CAPTURA_NULA) => ({
+  herramientas: crearRepoHerramientas(bd, captura),
+  materiales: crearRepoMateriales(bd, captura),
+  consumibles: crearRepoConsumibles(bd, captura),
   catalogos: crearRepoCatalogos(bd),
 });
 
