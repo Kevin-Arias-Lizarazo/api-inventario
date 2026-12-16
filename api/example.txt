@@ -53,6 +53,10 @@ CORS_ORIGENES=
 TRUST_PROXY=
 # Folder of the built React SPA. The production image sets /app/public.
 # SPA_DIR=
+# Docker production only: host folder of the built web client, mounted read-only at /app/public.
+# Build it with `npm ci && npm run build` in inventario-front-end-web/frontend (output: frontend/dist).
+# Default when unset, relative to api/: ../../inventario-front-end-web/frontend/dist
+# CLIENTE_WEB_DIR=../../inventario-front-end-web/frontend/dist
 
 # ---- Security ----
 # Minimum password length (8..72).

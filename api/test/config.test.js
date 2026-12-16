@@ -172,6 +172,50 @@ test('other errors are Spanish too (INSTALL_TOKEN in production, invalid PORT)',
   rechaza({ PORT: 'ochenta' }, 'PORT', /número/);
 });
 
+// ---- NUBE_* (S1: cloud sync emitter disabled by default, no automatic start) ----
+
+test('NUBE_SYNC_HABILITADA is false by default and only the literal true enables it', () => {
+  const datos = path.resolve('/tmp/datos-prueba');
+  const c = config({});
+  assert.equal(c.nubeSyncHabilitada, false);
+  assert.equal(config({ NUBE_SYNC_HABILITADA: 'false' }).nubeSyncHabilitada, false);
+  assert.equal(config({ NUBE_SYNC_HABILITADA: 'true' }).nubeSyncHabilitada, true);
+  assert.equal(c.rutaColaNube, path.join(datos, 'nube', 'cola.db'));
+  assert.equal(c.archivoCredencialNube, path.join(datos, 'nube-credencial'));
+});
+
+test('NUBE_URL is the sync base URL, optional by default', () => {
+  const c = config({});
+  assert.equal(c.nubeUrl, '');
+  assert.equal(config({ NUBE_URL: 'https://nube.ejemplo.com:9000/' }).nubeUrl, 'https://nube.ejemplo.com:9000');
+});
+
+test('NUBE_SYNC_HABILITADA rejects any value other than true or false without echoing it', () => {
+  rechaza({ NUBE_SYNC_HABILITADA: 'sincronizar' }, 'NUBE_SYNC_HABILITADA', /debe ser uno de: true, false/);
+  rechaza({ NUBE_SYNC_HABILITADA: '1' }, 'NUBE_SYNC_HABILITADA', /debe ser uno de: true, false/);
+});
+
+test('NUBE_COLA_FILE and NUBE_CREDENCIAL_FILE accept relative or absolute paths', () => {
+  const datos = path.resolve('/tmp/datos-prueba');
+  const c = config({ NUBE_COLA_FILE: 'sincronizacion/outbox.db', NUBE_CREDENCIAL_FILE: 'claves/nube.txt' });
+  assert.equal(c.rutaColaNube, path.join(datos, 'sincronizacion/outbox.db'));
+  assert.equal(c.archivoCredencialNube, path.join(datos, 'claves/nube.txt'));
+  const absoluta = path.resolve(datos, 'fuera', 'credencial-nube');
+  assert.equal(config({ NUBE_CREDENCIAL_FILE: absoluta }).archivoCredencialNube, absoluta);
+  assert.equal(config({ NUBE_COLA_FILE: absoluta }).rutaColaNube, absoluta);
+});
+
+test('the sync queue and the cloud credential cannot live in DATA_DIR/tmp', () => {
+  rechaza({ NUBE_COLA_FILE: 'tmp/cola.db' }, 'NUBE_COLA_FILE', /temporal/);
+  rechaza({ NUBE_CREDENCIAL_FILE: 'tmp/credencial' }, 'NUBE_CREDENCIAL_FILE', /temporal/);
+});
+
+test('APP_UPLOADS_DIR cannot hold the cloud credential file and cannot be the queue folder', () => {
+  rechaza({ APP_UPLOADS_DIR: 'claves-nube', NUBE_CREDENCIAL_FILE: 'claves-nube/credencial' }, 'APP_UPLOADS_DIR', /secretos/);
+  rechaza({ APP_UPLOADS_DIR: 'nube' }, 'APP_UPLOADS_DIR', /NUBE_COLA_FILE/);
+  rechaza({ APP_UPLOADS_DIR: 'otra' , NUBE_COLA_FILE: 'otra/cola.db' }, 'APP_UPLOADS_DIR', /NUBE_COLA_FILE/);
+});
+
 // ---- Persisted signing key (C10) ----
 
 test('generates the key once: 32 random bytes, file created with mode 0600', async () => {

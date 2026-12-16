@@ -5,6 +5,7 @@
 import { and, asc, between, count, desc, eq, gte, isNotNull, isNull, lte } from 'drizzle-orm';
 import { minutas, empleados, proyectos } from '#plataforma/db/esquema/index.js';
 import { paginar, validarRangoFechas } from '#plataforma/db/listados.js';
+import { SIN_CAPTURA, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('./dominio.js').Minuta} Minuta */
@@ -48,10 +49,12 @@ const aDominio = ({ m, e, p }) => ({
 
 /**
  * @param {Bd} bd
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  * @returns {import('./casos-de-uso.js').RepositorioMinutas}
  */
-export const crearRepositorioMinutas = (bd) => {
+export const crearRepositorioMinutas = (bd, opciones = {}) => {
   const vigente = isNull(mn.anuladoEn);
+  const captura = opciones.captura ?? SIN_CAPTURA;
 
   const consulta = () => bd.select({ m: mn, e: empleados, p: proyectos }).from(mn)
     .leftJoin(empleados, eq(mn.empleadoId, empleados.id))
@@ -89,17 +92,21 @@ export const crearRepositorioMinutas = (bd) => {
     porId,
 
     insertar: (d) => {
-      const { id } = bd.insert(mn).values(d).returning({ id: mn.id }).get();
-      return /** @type {Minuta} */ (porId(id));
+      const f = bd.insert(mn).values(d).returning().get();
+      captura.registrar(cambioUpsert(mn, f));
+      return /** @type {Minuta} */ (porId(f.id));
     },
 
     actualizar: (id, d) => {
-      bd.update(mn).set(d).where(eq(mn.id, id)).run();
+      const f = bd.update(mn).set(d).where(eq(mn.id, id)).returning().get();
+      if (f) captura.registrar(cambioUpsert(mn, f));
       return /** @type {Minuta} */ (porId(id));
     },
 
     anular: (id, a) => {
-      bd.update(mn).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo }).where(eq(mn.id, id)).run();
+      const f = bd.update(mn).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(eq(mn.id, id)).returning().get();
+      if (f) captura.registrar(cambioUpsert(mn, f));
     },
 
     /** Java empleadoFechasEnRango: distinct (empleado, fecha) inside [desde, hasta]; voided ones do not count. */

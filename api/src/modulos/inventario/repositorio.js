@@ -11,6 +11,7 @@ import {
 } from '#plataforma/db/esquema/index.js';
 import { paginar, validar } from '#plataforma/db/listados.js';
 import { invalido } from '#nucleo/errores.js';
+import { SIN_CAPTURA, cambioBorrar, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('#plataforma/db/listados.js').ConfigListado} ConfigListado */
@@ -148,11 +149,12 @@ const filaEpp = (d) => ({
  * @param {(f: any) => P} aDominio
  * @param {(d: D) => Record<string, unknown>} aFila
  * @param {ConfigListado} listado
+ * @param {import('#plataforma/db/transaccion.js').Captura} captura
  * @returns {import('./casos-de-uso.js').RepoCatalogo<P, D> & {
  *   paginadoConBase: (c: ConsultaPaginada, base: import('drizzle-orm').SQL | undefined) => import('#nucleo/paginacion.js').Pagina<P>,
  * }}
  */
-const crearRepoCatalogo = (bd, tabla, aDominio, aFila, listado) => {
+const crearRepoCatalogo = (bd, tabla, aDominio, aFila, listado, captura) => {
   /** @param {ConsultaPaginada} c @param {import('drizzle-orm').SQL | undefined} base */
   const paginado = (c, base) =>
     paginar(c, listado, {
@@ -181,12 +183,23 @@ const crearRepoCatalogo = (bd, tabla, aDominio, aFila, listado) => {
     existeCodigo: (codigo) =>
       tabla.codigo ? !!bd.select({ id: tabla.id }).from(tabla).where(eq(tabla.codigo, codigo)).get() : false,
 
-    insertar: (d) => aDominio(bd.insert(tabla).values(aFila(d)).returning().get()),
+    insertar: (d) => {
+      const f = bd.insert(tabla).values(aFila(d)).returning().get();
+      const p = aDominio(f);
+      captura.registrar(cambioUpsert(tabla, f));
+      return p;
+    },
 
-    actualizar: (id, d) => aDominio(bd.update(tabla).set(aFila(d)).where(eq(tabla.id, id)).returning().get()),
+    actualizar: (id, d) => {
+      const f = bd.update(tabla).set(aFila(d)).where(eq(tabla.id, id)).returning().get();
+      const p = aDominio(f);
+      captura.registrar(cambioUpsert(tabla, f));
+      return p;
+    },
 
     eliminar: (id) => {
       bd.delete(tabla).where(eq(tabla.id, id)).run();
+      captura.registrar(cambioBorrar(tabla, { id }));
     },
 
     paginadoConBase: paginado,
@@ -330,9 +343,10 @@ const filtroEstado = (estado, catalogo) => {
  * @param {string} claveFk property name of fk in the Drizzle table (e.g. "herramientaId")
  * @param {any} tablaProducto
  * @param {(f: any) => P} aProducto
+ * @param {import('#plataforma/db/transaccion.js').Captura} captura
  * @returns {import('./casos-de-uso.js').RepoMovimientos<P>}
  */
-const crearRepoMovimientos = (bd, tabla, fk, claveFk, tablaProducto, aProducto) => {
+const crearRepoMovimientos = (bd, tabla, fk, claveFk, tablaProducto, aProducto, captura) => {
   const LISTADO = listadoMovimientos(tabla, fk);
   const vigente = isNull(tabla.anuladoEn);
 
@@ -402,24 +416,31 @@ const crearRepoMovimientos = (bd, tabla, fk, claveFk, tablaProducto, aProducto) 
         anuladoEn: anulacion?.en ?? null,
         anuladoPor: anulacion?.por ?? null,
         motivoAnulacion: anulacion?.motivo ?? null,
-      }).returning({ id: tabla.id }).get();
+      }).returning().get();
+      captura.registrar(cambioUpsert(tabla, fila));
       return /** @type {import('./dominio.js').Movimiento<P>} */ (leer(fila.id));
     },
 
     actualizar: (id, d) => {
-      bd.update(tabla).set({ tipo: d.tipo, cantidad: d.cantidad, fecha: d.fecha, observacion: d.observacion })
-        .where(eq(tabla.id, id)).run();
+      const f = bd.update(tabla).set({ tipo: d.tipo, cantidad: d.cantidad, fecha: d.fecha, observacion: d.observacion })
+        .where(eq(tabla.id, id)).returning().get();
+      if (f) captura.registrar(cambioUpsert(tabla, f));
       return /** @type {import('./dominio.js').Movimiento<P>} */ (leer(id));
     },
 
     anular: (id, a) => {
-      bd.update(tabla).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
-        .where(and(eq(tabla.id, id), vigente)).run();
+      const f = bd.update(tabla).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(and(eq(tabla.id, id), vigente)).returning().get();
+      if (f) captura.registrar(cambioUpsert(tabla, f));
     },
 
-    anularPorProducto: (productoId, a) =>
-      bd.update(tabla).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
-        .where(and(eq(fk, productoId), vigente)).run().changes,
+    anularPorProducto: (productoId, a) => {
+      const filas = /** @type {any[]} */ (bd.update(tabla)
+        .set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(and(eq(fk, productoId), vigente)).returning().all());
+      for (const f of filas) captura.registrar(cambioUpsert(tabla, f));
+      return filas.length;
+    },
   };
 };
 
@@ -438,9 +459,10 @@ const aLinea = (f) => ({
 
 /**
  * @param {Bd} bd
+ * @param {import('#plataforma/db/transaccion.js').Captura} captura
  * @returns {import('./casos-de-uso.js').RepoAjustes}
  */
-const crearRepoAjustes = (bd) => {
+const crearRepoAjustes = (bd, captura) => {
   const vigente = isNull(ajustes.anuladoEn);
 
   /** @param {(typeof ajustes.$inferSelect)[]} filas @returns {Ajuste[]} */
@@ -467,25 +489,28 @@ const crearRepoAjustes = (bd) => {
     porId,
 
     insertar: (d) => {
-      const { id } = bd.insert(ajustes).values({ fecha: d.fecha, observacion: d.observacion, motivo: d.motivo })
-        .returning({ id: ajustes.id }).get();
+      const cabecera = bd.insert(ajustes).values({ fecha: d.fecha, observacion: d.observacion, motivo: d.motivo })
+        .returning().get();
+      captura.registrar(cambioUpsert(ajustes, cabecera));
       for (const l of d.lineas) {
-        bd.insert(lineasAjustes).values({
-          ajusteId: id,
+        const fila = bd.insert(lineasAjustes).values({
+          ajusteId: cabecera.id,
           tipoMovimiento: l.tipoMovimiento,
           tipoProducto: l.tipoProducto,
           productoId: l.productoId,
           descripcion: l.descripcion,
           cantidad: l.cantidad,
           cantidadDisponible: l.cantidadDisponible,
-        }).run();
+        }).returning().get();
+        captura.registrar(cambioUpsert(lineasAjustes, fila));
       }
-      return /** @type {Ajuste} */ (porId(id));
+      return /** @type {Ajuste} */ (porId(cabecera.id));
     },
 
     anular: (id, a) => {
-      bd.update(ajustes).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
-        .where(and(eq(ajustes.id, id), vigente)).run();
+      const f = bd.update(ajustes).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(and(eq(ajustes.id, id), vigente)).returning().get();
+      if (f) captura.registrar(cambioUpsert(ajustes, f));
     },
 
     // Java LineaAjusteConsultaJpa.existsByTipoProductoAndProductoId (voided adjustments no longer count).
@@ -511,9 +536,10 @@ const TABLAS_COSTO = {
  * A product without a row has no average (null). The base is written only when the row is
  * created and never rewritten afterwards.
  * @param {Bd} bd
+ * @param {import('#plataforma/db/transaccion.js').Captura} captura
  * @returns {import('./casos-de-uso.js').RepoCostos}
  */
-const crearRepoCostos = (bd) => ({
+const crearRepoCostos = (bd, captura) => ({
   leer: (tipo, productoId) => {
     const { tabla, fk } = TABLAS_COSTO[tipo];
     const f = bd.select({ promedio: tabla.costoPromedioCentavos, base: tabla.costoBaseCentavos }).from(tabla).where(eq(fk, productoId)).get();
@@ -529,10 +555,11 @@ const crearRepoCostos = (bd) => ({
 
   guardar: (tipo, productoId, promedioCentavos, actualizadoEn, baseNueva = null) => {
     const { tabla, fk, clave } = TABLAS_COSTO[tipo];
-    bd.insert(tabla)
+    const f = bd.insert(tabla)
       .values({ [clave]: productoId, costoPromedioCentavos: promedioCentavos, costoBaseCentavos: baseNueva, actualizadoEn })
       .onConflictDoUpdate({ target: fk, set: { costoPromedioCentavos: promedioCentavos, actualizadoEn } })
-      .run();
+      .returning().get();
+    captura.registrar(cambioUpsert(tabla, f));
   },
 });
 
@@ -541,10 +568,12 @@ const crearRepoCostos = (bd) => ({
 /**
  * @param {Bd} bd
  * @param {Catalogo} catalogo
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  * @returns {import('./casos-de-uso.js').RepositorioInventario}
  */
-export const crearRepositorioInventario = (bd, catalogo) => {
-  const repoHerramientas = crearRepoCatalogo(bd, herramientas, aHerramienta, filaHerramienta, LISTADO_HERRAMIENTAS);
+export const crearRepositorioInventario = (bd, catalogo, opciones = {}) => {
+  const captura = opciones.captura ?? SIN_CAPTURA;
+  const repoHerramientas = crearRepoCatalogo(bd, herramientas, aHerramienta, filaHerramienta, LISTADO_HERRAMIENTAS, captura);
 
   return {
     herramientas: {
@@ -561,16 +590,16 @@ export const crearRepositorioInventario = (bd, catalogo) => {
         return repoHerramientas.paginadoConBase(sinEstado, undefined);
       },
     },
-    materiales: crearRepoCatalogo(bd, materiales, aMaterial, filaMaterial, LISTADO_MATERIALES),
-    consumibles: crearRepoCatalogo(bd, consumibles, aConsumible, filaConsumible, LISTADO_CONSUMIBLES),
-    epp: crearRepoCatalogo(bd, epp, aEpp, filaEpp, LISTADO_EPP),
+    materiales: crearRepoCatalogo(bd, materiales, aMaterial, filaMaterial, LISTADO_MATERIALES, captura),
+    consumibles: crearRepoCatalogo(bd, consumibles, aConsumible, filaConsumible, LISTADO_CONSUMIBLES, captura),
+    epp: crearRepoCatalogo(bd, epp, aEpp, filaEpp, LISTADO_EPP, captura),
     movimientos: {
-      HERRAMIENTA: crearRepoMovimientos(bd, movimientosHerramientas, movimientosHerramientas.herramientaId, 'herramientaId', herramientas, aHerramienta),
-      MATERIAL: crearRepoMovimientos(bd, movimientosMateriales, movimientosMateriales.materialId, 'materialId', materiales, aMaterial),
-      CONSUMIBLE: crearRepoMovimientos(bd, movimientosConsumibles, movimientosConsumibles.consumibleId, 'consumibleId', consumibles, aConsumible),
-      EPP: crearRepoMovimientos(bd, movimientosEpp, movimientosEpp.eppId, 'eppId', epp, aEpp),
+      HERRAMIENTA: crearRepoMovimientos(bd, movimientosHerramientas, movimientosHerramientas.herramientaId, 'herramientaId', herramientas, aHerramienta, captura),
+      MATERIAL: crearRepoMovimientos(bd, movimientosMateriales, movimientosMateriales.materialId, 'materialId', materiales, aMaterial, captura),
+      CONSUMIBLE: crearRepoMovimientos(bd, movimientosConsumibles, movimientosConsumibles.consumibleId, 'consumibleId', consumibles, aConsumible, captura),
+      EPP: crearRepoMovimientos(bd, movimientosEpp, movimientosEpp.eppId, 'eppId', epp, aEpp, captura),
     },
-    ajustes: crearRepoAjustes(bd),
-    costos: crearRepoCostos(bd),
+    ajustes: crearRepoAjustes(bd, captura),
+    costos: crearRepoCostos(bd, captura),
   };
 };

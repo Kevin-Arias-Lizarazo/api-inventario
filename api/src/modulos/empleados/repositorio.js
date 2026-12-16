@@ -3,6 +3,7 @@
 import { and, asc, count, eq, ne, not, sql } from 'drizzle-orm';
 import { empleados } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
+import { SIN_CAPTURA, cambioBorrar, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('./dominio.js').Empleado} Empleado */
 
@@ -86,10 +87,12 @@ const listado = (catalogo) => ({
 /**
  * @param {import('#plataforma/db/conexion.js').Bd} bd
  * @param {Catalogo} catalogo
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  * @returns {import('./casos-de-uso.js').RepositorioEmpleados}
  */
-export const crearRepositorioEmpleados = (bd, catalogo) => {
+export const crearRepositorioEmpleados = (bd, catalogo, opciones = {}) => {
   const LISTADO = listado(catalogo);
+  const captura = opciones.captura ?? SIN_CAPTURA;
   return {
     todos: () => bd.select().from(empleados).orderBy(asc(empleados.id)).all().map(aDominio),
 
@@ -111,12 +114,23 @@ export const crearRepositorioEmpleados = (bd, catalogo) => {
         .where(and(sql`lower(${empleados.nombre}) = lower(${nombre})`, excluirId == null ? undefined : ne(empleados.id, excluirId)))
         .get(),
 
-    insertar: (d) => aDominio(bd.insert(empleados).values(aFila(d)).returning().get()),
+    insertar: (d) => {
+      const f = bd.insert(empleados).values(aFila(d)).returning().get();
+      const e = aDominio(f);
+      captura.registrar(cambioUpsert(empleados, f));
+      return e;
+    },
 
-    actualizar: (id, d) => aDominio(bd.update(empleados).set(aFila(d)).where(eq(empleados.id, id)).returning().get()),
+    actualizar: (id, d) => {
+      const f = bd.update(empleados).set(aFila(d)).where(eq(empleados.id, id)).returning().get();
+      const e = aDominio(f);
+      captura.registrar(cambioUpsert(empleados, f));
+      return e;
+    },
 
     eliminar: (id) => {
       bd.delete(empleados).where(eq(empleados.id, id)).run();
+      captura.registrar(cambioBorrar(empleados, { id }));
     },
   };
 };

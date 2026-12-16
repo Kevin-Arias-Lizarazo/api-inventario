@@ -101,6 +101,17 @@ import { registrarRutasDetalleProyecto } from '#modulos/detalle-proyecto/rutas.j
 import { crearRepositorioSistema } from '#modulos/sistema/repositorio.js';
 import { crearCasosSistema } from '#modulos/sistema/casos-de-uso.js';
 import { registrarRutasSistema } from '#modulos/sistema/rutas.js';
+import { crearColaNube } from '#modulos/sincronizacion-nube/cola.js';
+import { crearEncadenarNube } from '#modulos/sincronizacion-nube/encadenador.js';
+import { crearEstadoEmisor } from '#modulos/sincronizacion-nube/estado.js';
+import { crearCustodiaNube } from '#modulos/sincronizacion-nube/custodia.js';
+import { crearEmisorNube } from '#modulos/sincronizacion-nube/emisor.js';
+import { crearProcesoEmisor } from '#modulos/sincronizacion-nube/proceso.js';
+import { crearCasosSincronizacion } from '#modulos/sincronizacion-nube/casos-de-uso.js';
+import { registrarRutasSincronizacion, registrarRutasConfiguracionNube } from '#modulos/sincronizacion-nube/rutas.js';
+import { crearCasosConfiguracion } from '#modulos/sincronizacion-nube/casos-configuracion.js';
+import { crearCargaInicial } from '#modulos/sincronizacion-nube/carga-inicial.js';
+import { crearPuertoCapturaCola } from '#modulos/sincronizacion-nube/puerto-captura.js';
 import { readFileSync } from 'node:fs';
 import { explicarErrorArranque } from '#plataforma/diagnostico-arranque.js';
 
@@ -184,7 +195,22 @@ const iniciar = async () => {
   // SSE channel and the transaction port with its transactional notifier (C16): notifications
   // issued inside a transaction go out once per resource after the outermost commit, never on
   // rollback. Modules receive `notificador`, never the SSE channel itself.
-  const { transaccion, notificador } = crearTransaccion({ sqlite: bases.sqlite, publicar: cambios.publicar });
+  // Sync capture (S3): every local transaction's captured writes go to the pending-changes
+  // queue, whether or not the cloud sync is enabled; the queue holds them until activation.
+  const colaNube = crearColaNube({
+    ruta: config.rutaColaNube,
+    reloj: deps.reloj,
+    encadenar: crearEncadenarNube({ resumen: deps.resumen }),
+  });
+  const estadoEmisor = crearEstadoEmisor({
+    ruta: path.join(path.dirname(config.rutaColaNube), 'emisor-estado.db'),
+    reloj: deps.reloj,
+  });
+  const { transaccion, notificador } = crearTransaccion({
+    sqlite: bases.sqlite,
+    publicar: cambios.publicar,
+    captura: crearPuertoCapturaCola(colaNube),
+  });
 
   // Recorded on the database that stays: the restored one (backup.restaurar, with the last
   // seq/hash of the replaced chain, C04a), the current one after a rejected staging
@@ -578,8 +604,45 @@ const iniciar = async () => {
 
   // ---- Routes ----
   const rutas = crearRegistroRutas({ csrf, registro: log, dirTemporal: config.dirTemporal });
+  // Sync URL configuration routes exist ALWAYS: the operator must be able to set the cloud URL
+  // (and learn that a restart is needed) before NUBE_URL/env ever makes the emitter block exist.
+  registrarRutasConfiguracionNube(rutas.ruta, crearCasosConfiguracion({
+    archivoUrl: config.archivoUrlNube,
+    urlEntorno: config.nubeUrlEntorno,
+    urlEfectiva: config.nubeUrl,
+  }));
   registrarRutasArchivos(rutas.ruta, archivos);
   registrarRutasCambios(rutas.ruta, cambios, sesiones);
+  // Cloud sync module (S6-S8): routes exist whenever the cloud base URL is configured, so the
+  // operator can activate before enabling the 5 s emitter (NUBE_SYNC_HABILITADA).
+  let procesoEmisor = null;
+  if (config.nubeUrl && deps.clienteNube) {
+    const emisorNube = crearEmisorNube({
+      cola: colaNube,
+      cliente: deps.clienteNube,
+      estado: estadoEmisor,
+      reloj: deps.reloj,
+      registro: log,
+    });
+    const casosSincronizacion = crearCasosSincronizacion({
+      cliente: deps.clienteNube,
+      custodia: crearCustodiaNube({ archivoCredencial: config.archivoCredencialNube, aleatorio: deps.aleatorio }),
+      cola: colaNube,
+      estado: estadoEmisor,
+      emisor: emisorNube,
+      reloj: deps.reloj,
+      cargaInicial: crearCargaInicial({ bd: bases.bd, cola: colaNube }),
+    });
+    procesoEmisor = crearProcesoEmisor({
+      habilitada: config.nubeSyncHabilitada,
+      emisor: emisorNube,
+      estado: estadoEmisor,
+      cliente: deps.clienteNube,
+      reloj: deps.reloj,
+      registro: log,
+    });
+    registrarRutasSincronizacion(rutas.ruta, casosSincronizacion);
+  }
   registrarRutasAuth(rutas.ruta, casosAuth, csrf);
   registrarRutasUsuarios(rutas.ruta, casosUsuarios);
   registrarRutasInstalacion(rutas.ruta, casosInstalacion);
@@ -662,7 +725,9 @@ const iniciar = async () => {
   const detener = (/** @type {string} */ senal) => {
     log.info({ senal }, 'shutting down');
     clearInterval(temporizador);
+    if (procesoEmisor) procesoEmisor.detener();
     cambios.cerrar();
+    colaNube.cerrar();
     servidor.close(() => {
       bases.cerrar();
       process.exit(0);

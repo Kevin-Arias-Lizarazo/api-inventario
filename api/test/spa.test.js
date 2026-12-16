@@ -19,11 +19,20 @@ test('cacheSpa: index.html no-cache, assets immutable, other root files one hour
   assert.equal(cacheSpa('favicon.ico'), 'public, max-age=3600');
 });
 
-test('montarSpa does nothing without an index.html', () => {
+test('montarSpa does not mount without index.html and logs one Spanish notice per configured dir', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'spa-vacia-'));
   try {
-    assert.equal(montarSpa(express(), dir), false);
-    assert.equal(montarSpa(express(), ''), false);
+    /** @type {string[]} */
+    const avisos = [];
+    const avisar = (/** @type {string} */ mensaje) => avisos.push(mensaje);
+    const inexistente = path.join(dir, 'no-existe');
+    assert.equal(montarSpa(express(), dir, avisar), false);
+    assert.equal(montarSpa(express(), inexistente, avisar), false);
+    assert.equal(montarSpa(express(), '', avisar), false);
+    assert.deepEqual(avisos, [
+      `Cliente web no montado: falta ${path.join(dir, 'index.html')}. La API continúa funcionando sin la interfaz web.`,
+      `Cliente web no montado: falta ${path.join(inexistente, 'index.html')}. La API continúa funcionando sin la interfaz web.`,
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -37,7 +46,7 @@ test('served headers: "/", /index.html and client routes revalidate; /assets/* i
   writeFileSync(path.join(dir, 'favicon.ico'), 'icono');
 
   const app = express();
-  assert.equal(montarSpa(app, dir), true);
+  assert.equal(montarSpa(app, dir, () => assert.fail('must not log a notice when index.html exists')), true);
   const servidor = app.listen(0, '127.0.0.1');
   try {
     await once(servidor, 'listening');

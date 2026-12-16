@@ -1,0 +1,649 @@
+{
+  "version": 1,
+  "notas": "Shared fixed vectors (spec cadena-hashes R9). canonicoEsperado strings are hand-written, never computed. Digests are FROZEN (task 2.8: generated once, cross-checked against an independent RFC 8785 implementation and the unmodified api-inventario bitacora.js; see README.md). Frozen vectors must NOT be regenerated.",
+  "canonicos": [
+    {
+      "id": "claves-enteras-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"b\":1,\"10\":2,\"9\":3,\"a\":4}",
+      "canonicoEsperado": "{\"10\":2,\"9\":3,\"a\":4,\"b\":1}"
+    },
+    {
+      "id": "claves-enteras-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"b\":1,\"10\":2,\"9\":3,\"a\":4}",
+      "canonicoEsperado": "{\"9\":3,\"10\":2,\"a\":4,\"b\":1}"
+    },
+    {
+      "id": "claves-enteras-anidadas-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"1\":{\"10\":1,\"2\":2}}",
+      "canonicoEsperado": "{\"1\":{\"10\":1,\"2\":2}}"
+    },
+    {
+      "id": "claves-enteras-anidadas-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"1\":{\"10\":1,\"2\":2}}",
+      "canonicoEsperado": "{\"1\":{\"2\":2,\"10\":1}}"
+    },
+    {
+      "id": "orden-estable-a-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"z\":1,\"a\":{\"y\":2,\"x\":3},\"m\":[1]}",
+      "canonicoEsperado": "{\"a\":{\"x\":3,\"y\":2},\"m\":[1],\"z\":1}"
+    },
+    {
+      "id": "orden-estable-b-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"m\":[1],\"a\":{\"x\":3,\"y\":2},\"z\":1}",
+      "canonicoEsperado": "{\"a\":{\"x\":3,\"y\":2},\"m\":[1],\"z\":1}"
+    },
+    {
+      "id": "orden-estable-a-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"z\":1,\"a\":{\"y\":2,\"x\":3},\"m\":[1]}",
+      "canonicoEsperado": "{\"a\":{\"x\":3,\"y\":2},\"m\":[1],\"z\":1}"
+    },
+    {
+      "id": "orden-estable-b-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"m\":[1],\"a\":{\"x\":3,\"y\":2},\"z\":1}",
+      "canonicoEsperado": "{\"a\":{\"x\":3,\"y\":2},\"m\":[1],\"z\":1}"
+    },
+    {
+      "id": "claves-unicode-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"\\uff21\":1,\"\\ud83d\\ude00\":2,\"\\u00e9\":3}",
+      "canonicoEsperado": "{\"é\":3,\"😀\":2,\"Ａ\":1}"
+    },
+    {
+      "id": "claves-unicode-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"\\uff21\":1,\"\\ud83d\\ude00\":2,\"\\u00e9\":3}",
+      "canonicoEsperado": "{\"é\":3,\"😀\":2,\"Ａ\":1}"
+    },
+    {
+      "id": "valores-unicode-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"v\":\"/\\u007f\\u2028\\b\\u001f \\u00e9\\ud83d\\ude00\"}",
+      "canonicoEsperado": "{\"v\":\"/ \\b\\u001f é😀\"}"
+    },
+    {
+      "id": "valores-unicode-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"v\":\"/\\u007f\\u2028\\b\\u001f \\u00e9\\ud83d\\ude00\"}",
+      "canonicoEsperado": "{\"v\":\"/ \\b\\u001f é😀\"}"
+    },
+    {
+      "id": "escapes-cortos-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"s\":\"\\\"\\\\\\n\\r\\t\\f\\b\"}",
+      "canonicoEsperado": "{\"s\":\"\\\"\\\\\\n\\r\\t\\f\\b\"}"
+    },
+    {
+      "id": "escapes-cortos-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"s\":\"\\\"\\\\\\n\\r\\t\\f\\b\"}",
+      "canonicoEsperado": "{\"s\":\"\\\"\\\\\\n\\r\\t\\f\\b\"}"
+    },
+    {
+      "id": "espacios-ignorados-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": " { \"a\" : [ 1 , 2 ] } ",
+      "canonicoEsperado": "{\"a\":[1,2]}"
+    },
+    {
+      "id": "arreglos-anidados-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "[[],[1,[2,{}]],null]",
+      "canonicoEsperado": "[[],[1,[2,{}]],null]"
+    },
+    {
+      "id": "arreglos-anidados-legado",
+      "modo": "auditoria-legado",
+      "entrada": "[[],[1,[2,{}]],null]",
+      "canonicoEsperado": "[[],[1,[2,{}]],null]"
+    },
+    {
+      "id": "arreglo-objetos-enteros-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "[{\"b\":1,\"10\":2,\"9\":3}]",
+      "canonicoEsperado": "[{\"10\":2,\"9\":3,\"b\":1}]"
+    },
+    {
+      "id": "arreglo-objetos-enteros-legado",
+      "modo": "auditoria-legado",
+      "entrada": "[{\"b\":1,\"10\":2,\"9\":3}]",
+      "canonicoEsperado": "[{\"9\":3,\"10\":2,\"b\":1}]"
+    },
+    {
+      "id": "numeros-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "[1.0,-0,0.000001,1e-7,1e21,1E30,4.5,333333333.33333329,9007199254740993]",
+      "canonicoEsperado": "[1,0,0.000001,1e-7,1e+21,1e+30,4.5,333333333.3333333,9007199254740992]"
+    },
+    {
+      "id": "numeros-legado",
+      "modo": "auditoria-legado",
+      "entrada": "[1.0,-0,0.000001,1e-7,1e21,1E30,4.5,333333333.33333329,9007199254740993]",
+      "canonicoEsperado": "[1,0,0.000001,1e-7,1e+21,1e+30,4.5,333333333.3333333,9007199254740992]"
+    },
+    {
+      "id": "numeros-rfc8785-jcs",
+      "modo": "jcs-rfc8785",
+      "nota": "Subset of RFC 8785 appendix B; input equals the published form. Cross-checked at task 2.8: every sample satisfies String(Number(s)) === s (the published form is the ECMAScript canonical form of its double) and an independent JCS implementation reproduces it.",
+      "entrada": "[5e-324,-5e-324,1.7976931348623157e+308,-1.7976931348623157e+308,9007199254740992,295147905179352830000,9.999999999999997e+22,1e+23,1.0000000000000001e+23,999999999999999700000,999999999999999900000,1e+21,9.999999999999997e-7,0.000001]",
+      "canonicoEsperado": "[5e-324,-5e-324,1.7976931348623157e+308,-1.7976931348623157e+308,9007199254740992,295147905179352830000,9.999999999999997e+22,1e+23,1.0000000000000001e+23,999999999999999700000,999999999999999900000,1e+21,9.999999999999997e-7,0.000001]"
+    },
+    {
+      "id": "nulo-vs-ausente-1-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"a\":null}",
+      "canonicoEsperado": "{\"a\":null}"
+    },
+    {
+      "id": "nulo-vs-ausente-2-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{}",
+      "canonicoEsperado": "{}"
+    },
+    {
+      "id": "nulo-vs-ausente-3-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"a\":1,\"b\":null}",
+      "canonicoEsperado": "{\"a\":1,\"b\":null}"
+    },
+    {
+      "id": "nulo-vs-ausente-1-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"a\":null}",
+      "canonicoEsperado": "{\"a\":null}"
+    },
+    {
+      "id": "nulo-vs-ausente-3-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"a\":1,\"b\":null}",
+      "canonicoEsperado": "{\"a\":1,\"b\":null}"
+    },
+    {
+      "id": "vacios-1-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{}",
+      "canonicoEsperado": "{}"
+    },
+    {
+      "id": "vacios-2-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "[]",
+      "canonicoEsperado": "[]"
+    },
+    {
+      "id": "vacios-3-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"a\":{}}",
+      "canonicoEsperado": "{\"a\":{}}"
+    },
+    {
+      "id": "vacios-4-jcs",
+      "modo": "jcs-rfc8785",
+      "entrada": "{\"a\":[]}",
+      "canonicoEsperado": "{\"a\":[]}"
+    },
+    {
+      "id": "vacios-3-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"a\":{}}",
+      "canonicoEsperado": "{\"a\":{}}"
+    },
+    {
+      "id": "vacios-4-legado",
+      "modo": "auditoria-legado",
+      "entrada": "{\"a\":[]}",
+      "canonicoEsperado": "{\"a\":[]}"
+    }
+  ],
+  "rechazos": [
+    {
+      "id": "rechazo-undefined-propiedad-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-undefined-elemento-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-undefined-raiz-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-nan-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-infinito-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-sustituto-suelto-valor-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-sustituto-suelto-clave-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-date-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-bigint-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-funcion-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-simbolo-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-map-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-tojson-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-instancia-clase-jcs",
+      "modo": "jcs-rfc8785",
+      "errorEsperado": "valor-no-canonico"
+    },
+    {
+      "id": "rechazo-undefined-propiedad-legado",
+      "modo": "auditoria-legado",
+      "canonicoEsperado": "{}"
+    },
+    {
+      "id": "rechazo-undefined-elemento-legado",
+      "modo": "auditoria-legado",
+      "canonicoEsperado": "[null]"
+    },
+    {
+      "id": "rechazo-nan-legado",
+      "modo": "auditoria-legado",
+      "canonicoEsperado": "{\"a\":null}"
+    },
+    {
+      "id": "rechazo-infinito-legado",
+      "modo": "auditoria-legado",
+      "canonicoEsperado": "{\"a\":null}"
+    },
+    {
+      "id": "rechazo-sustituto-suelto-valor-legado",
+      "modo": "auditoria-legado",
+      "canonicoEsperado": "{\"a\":\"\\ud800\"}"
+    },
+    {
+      "id": "rechazo-date-legado",
+      "modo": "auditoria-legado",
+      "nota": "A Date is rebuilt as an empty object (no own keys), so toJSON is never used.",
+      "canonicoEsperado": "{\"d\":{}}"
+    },
+    {
+      "id": "rechazo-funcion-legado",
+      "modo": "auditoria-legado",
+      "canonicoEsperado": "{}"
+    },
+    {
+      "id": "rechazo-simbolo-legado",
+      "modo": "auditoria-legado",
+      "canonicoEsperado": "{}"
+    },
+    {
+      "id": "rechazo-bigint-legado",
+      "modo": "auditoria-legado",
+      "lanzaEsperado": "TypeError"
+    }
+  ],
+  "cadenas": [
+    {
+      "id": "cadena-jcs-1",
+      "modo": "jcs-rfc8785",
+      "contiguo": true,
+      "registrosSinHash": [
+        {
+          "seq": 1,
+          "tipo": "lote",
+          "instalacionId": "inst-1",
+          "eventos": [
+            {
+              "id": 1,
+              "nota": null
+            }
+          ],
+          "recibidoEn": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "seq": 2,
+          "tipo": "lote",
+          "instalacionId": "inst-1",
+          "eventos": [
+            {
+              "9": "a",
+              "10": "b",
+              "z": true
+            }
+          ],
+          "recibidoEn": "2026-01-01T00:05:00.000Z"
+        },
+        {
+          "seq": 3,
+          "tipo": "lote",
+          "instalacionId": "inst-1",
+          "eventos": [],
+          "recibidoEn": "2026-01-01T00:10:00.000Z",
+          "motivo": "café 😀"
+        }
+      ],
+      "hashes": [
+        "a13037dfe9063c911170dcc100772c6f444e63fd134d88b10b840f050d578319",
+        "a2e16ab27e720fd8379e1f4d04387f3298583312c731bbd695d1a43a915aa39d",
+        "bff96473b24195e61f4d103ab6a9131301a5146af3a50fe60840d37923afe53d"
+      ]
+    },
+    {
+      "id": "cadena-legado-1",
+      "modo": "auditoria-legado",
+      "contiguo": false,
+      "nota": "Rows and stored hashes are produced by the unmodified api-inventario bitacora.js registrar (deterministic reloj/aleatorio ports; frozen at task 2.8). bitacora.verificar() validates the chain.",
+      "cruzado": {
+        "modo": "jcs-rfc8785",
+        "primerRoto": 3
+      },
+      "registrosSinHash": [
+        {
+          "seq": 1,
+          "id": "7d1f0a10-4b2c-4a1e-9f01-1a2b3c4d5e01",
+          "fecha": "2026-01-01T10:00:00.000Z",
+          "actor": {
+            "usuarioId": 1,
+            "username": "admin",
+            "nivel": "ADMIN",
+            "sesionId": 1
+          },
+          "origen": {
+            "ip": "10.0.0.1",
+            "requestId": "r1",
+            "ruta": "/api/proveedores"
+          },
+          "accion": "proveedores.crear",
+          "entidad": {
+            "tipo": "proveedor",
+            "id": "1"
+          },
+          "cambios": [
+            {
+              "op": "add",
+              "path": "/",
+              "antes": null,
+              "despues": {
+                "nombre": "Acme"
+              }
+            }
+          ],
+          "motivo": null,
+          "resultado": "OK"
+        },
+        {
+          "seq": 2,
+          "id": "7d1f0a10-4b2c-4a1e-9f01-1a2b3c4d5e02",
+          "fecha": "2026-01-01T10:05:00.000Z",
+          "actor": {
+            "usuarioId": 1,
+            "username": "admin",
+            "nivel": "ADMIN",
+            "sesionId": 1
+          },
+          "origen": {
+            "ip": "10.0.0.1",
+            "requestId": "r2",
+            "ruta": "/api/usuarios/2"
+          },
+          "accion": "usuarios.actualizar",
+          "entidad": {
+            "tipo": "usuario",
+            "id": "2"
+          },
+          "cambios": [
+            {
+              "op": "replace",
+              "path": "/credencial",
+              "antes": {
+                "username": "admin"
+              },
+              "despues": {
+                "username": "admin",
+                "passwordHash": "[REDACTADO]"
+              }
+            }
+          ],
+          "motivo": "rotacion",
+          "resultado": "OK"
+        },
+        {
+          "seq": 3,
+          "id": "7d1f0a10-4b2c-4a1e-9f01-1a2b3c4d5e03",
+          "fecha": "2026-01-01T10:10:00.000Z",
+          "actor": {
+            "usuarioId": 1,
+            "username": "admin",
+            "nivel": "ADMIN",
+            "sesionId": 1
+          },
+          "origen": {
+            "ip": "10.0.0.1",
+            "requestId": "r3",
+            "ruta": "/api/productos/7"
+          },
+          "accion": "productos.actualizar",
+          "entidad": {
+            "tipo": "producto",
+            "id": "7"
+          },
+          "cambios": [
+            {
+              "op": "replace",
+              "path": "/atributos",
+              "antes": {
+                "9": "y",
+                "10": "x",
+                "b": 1
+              },
+              "despues": {
+                "9": "y",
+                "10": "z",
+                "b": 2
+              }
+            }
+          ],
+          "motivo": null,
+          "resultado": "OK"
+        },
+        {
+          "seq": 4,
+          "id": "7d1f0a10-4b2c-4a1e-9f01-1a2b3c4d5e04",
+          "fecha": "2026-01-01T10:15:00.000Z",
+          "actor": {
+            "usuarioId": null,
+            "username": "sistema",
+            "nivel": null,
+            "sesionId": null
+          },
+          "origen": {
+            "ip": null,
+            "requestId": null,
+            "ruta": null
+          },
+          "accion": "sistema.arranque",
+          "entidad": {
+            "tipo": null,
+            "id": null
+          },
+          "cambios": [],
+          "motivo": null,
+          "resultado": "OK"
+        },
+        {
+          "seq": 5,
+          "id": "7d1f0a10-4b2c-4a1e-9f01-1a2b3c4d5e05",
+          "fecha": "2026-01-01T10:20:00.000Z",
+          "actor": {
+            "usuarioId": 1,
+            "username": "admin",
+            "nivel": "ADMIN",
+            "sesionId": 2
+          },
+          "origen": {
+            "ip": "10.0.0.1",
+            "requestId": "r5",
+            "ruta": "/api/compras/3"
+          },
+          "accion": "compras.anular",
+          "entidad": {
+            "tipo": "compra",
+            "id": "3"
+          },
+          "cambios": [
+            {
+              "op": "remove",
+              "path": "/",
+              "antes": {
+                "1": {
+                  "2": 2,
+                  "10": 1
+                }
+              },
+              "despues": null
+            }
+          ],
+          "motivo": "error de captura",
+          "resultado": "OK"
+        }
+      ],
+      "hashes": [
+        "08eb19236ba69e5f7e0dc1faac353e6456a4bd79f6956e0e2833ea577c840137",
+        "16cfdf3aeeb4ac55bad5cf4659e7070a719efc2a602171e3db1f482a0750ede8",
+        "7c5da23c949187d2545222e5f656d038da14626878e201b5457e6b598b3af041",
+        "da31f492530d2e0e98291199e33809fb66244adab61b4e120660f67643e04004",
+        "810424fad7abcdbdd85dc9962aa88859255e6736f3506881faac2fc1a9e95eb2"
+      ]
+    }
+  ],
+  "manipulaciones": [
+    {
+      "id": "alterado-campo-jcs",
+      "cadena": "cadena-jcs-1",
+      "mutacion": {
+        "tipo": "campo",
+        "indice": 1,
+        "campo": "tipo",
+        "valor": "otro"
+      },
+      "esperado": {
+        "valida": false,
+        "total": 1,
+        "primerRoto": 2,
+        "motivo": "hash"
+      }
+    },
+    {
+      "id": "bifurcado-jcs",
+      "cadena": "cadena-jcs-1",
+      "mutacion": {
+        "tipo": "hashPrevio",
+        "indice": 1,
+        "valor": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "esperado": {
+        "valida": false,
+        "total": 1,
+        "primerRoto": 2,
+        "motivo": "hash-previo"
+      }
+    },
+    {
+      "id": "eslabon-quitado-jcs",
+      "cadena": "cadena-jcs-1",
+      "mutacion": {
+        "tipo": "quitar",
+        "indice": 1
+      },
+      "esperado": {
+        "valida": false,
+        "total": 1,
+        "primerRoto": 3,
+        "motivo": "seq-no-contiguo"
+      }
+    },
+    {
+      "id": "alterado-campo-legado",
+      "cadena": "cadena-legado-1",
+      "mutacion": {
+        "tipo": "campo",
+        "indice": 2,
+        "campo": "motivo",
+        "valor": "alterado"
+      },
+      "esperado": {
+        "valida": false,
+        "total": 2,
+        "primerRoto": 3,
+        "motivo": "hash"
+      }
+    },
+    {
+      "id": "bifurcado-legado",
+      "cadena": "cadena-legado-1",
+      "mutacion": {
+        "tipo": "hashPrevio",
+        "indice": 3,
+        "valor": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "esperado": {
+        "valida": false,
+        "total": 3,
+        "primerRoto": 4,
+        "motivo": "hash-previo"
+      }
+    },
+    {
+      "id": "eslabon-quitado-legado",
+      "cadena": "cadena-legado-1",
+      "mutacion": {
+        "tipo": "quitar",
+        "indice": 1
+      },
+      "esperado": {
+        "valida": false,
+        "total": 1,
+        "primerRoto": 3,
+        "motivo": "hash-previo"
+      }
+    }
+  ]
+}

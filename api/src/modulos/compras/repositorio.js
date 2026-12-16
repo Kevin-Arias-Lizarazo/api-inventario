@@ -10,6 +10,7 @@ import {
 } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
 import { centavos } from '#nucleo/tipos.js';
+import { SIN_CAPTURA, cambioBorrar, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('./dominio.js').Compra} Compra */
@@ -92,10 +93,12 @@ const LISTADO_COMPRAS = {
 
 /**
  * @param {Bd} bd
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  */
-export const crearRepositorioCompras = (bd) => {
+export const crearRepositorioCompras = (bd, opciones = {}) => {
   const compraVigente = isNull(compras.anuladoEn);
   const pagoVigente = isNull(pagosCompra.anuladoEn);
+  const captura = opciones.captura ?? SIN_CAPTURA;
 
   const selectCompras = () => bd.select({ c: compras, p: proveedores }).from(compras)
     .leftJoin(proveedores, eq(proveedores.id, compras.proveedorId));
@@ -164,10 +167,11 @@ export const crearRepositorioCompras = (bd) => {
   /** @param {number} compraId @param {DatosCompra['lineas']} lineas */
   const insertarLineas = (compraId, lineas) => {
     for (const l of lineas) {
-      bd.insert(lineasCompras).values({
+      const f = bd.insert(lineasCompras).values({
         compraId, tipo: l.tipo, productoId: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad,
         costoUnitarioCentavos: l.costoUnitarioCentavos, subtotalCentavos: l.subtotalCentavos,
-      }).run();
+      }).returning().get();
+      captura.registrar(cambioUpsert(lineasCompras, f));
     }
   };
 
@@ -206,21 +210,26 @@ export const crearRepositorioCompras = (bd) => {
       porId: compraPorId,
 
       insertar: (/** @type {DatosCompra} */ d) => {
-        const { id } = bd.insert(compras).values(columnas(d)).returning({ id: compras.id }).get();
-        insertarLineas(id, d.lineas);
-        return /** @type {Compra} */ (compraPorId(id));
+        const f = bd.insert(compras).values(columnas(d)).returning().get();
+        captura.registrar(cambioUpsert(compras, f));
+        insertarLineas(f.id, d.lineas);
+        return /** @type {Compra} */ (compraPorId(f.id));
       },
 
       /** Lines are replaced; payments and migration notes are kept. */
       actualizar: (/** @type {number} */ id, /** @type {DatosCompra} */ d) => {
-        bd.update(compras).set(columnas(d)).where(and(eq(compras.id, id), compraVigente)).run();
-        bd.delete(lineasCompras).where(eq(lineasCompras.compraId, id)).run();
+        const f = bd.update(compras).set(columnas(d)).where(and(eq(compras.id, id), compraVigente)).returning().get();
+        if (f) captura.registrar(cambioUpsert(compras, f));
+        const borradas = bd.delete(lineasCompras).where(eq(lineasCompras.compraId, id))
+          .returning({ id: lineasCompras.id }).all();
+        for (const l of borradas) captura.registrar(cambioBorrar(lineasCompras, { id: l.id }));
         insertarLineas(id, d.lineas);
         return /** @type {Compra} */ (compraPorId(id));
       },
 
       anular: (/** @type {number} */ id, /** @type {Anulacion} */ a) => {
-        bd.update(compras).set(columnasAnulacion(a)).where(and(eq(compras.id, id), compraVigente)).run();
+        const f = bd.update(compras).set(columnasAnulacion(a)).where(and(eq(compras.id, id), compraVigente)).returning().get();
+        if (f) captura.registrar(cambioUpsert(compras, f));
       },
 
       /** Supplier deletion guard (voided purchases no longer count). */
@@ -254,14 +263,16 @@ export const crearRepositorioCompras = (bd) => {
       porId: pagoPorId,
 
       insertar: (/** @type {import('./dominio.js').DatosPago} */ d) => {
-        const { id } = bd.insert(pagosCompra).values({
+        const f = bd.insert(pagosCompra).values({
           compraId: d.compraId, fecha: d.fecha, montoCentavos: d.montoCentavos, observacion: d.observacion,
-        }).returning({ id: pagosCompra.id }).get();
-        return /** @type {PagoCompra} */ (pagoPorId(id));
+        }).returning().get();
+        captura.registrar(cambioUpsert(pagosCompra, f));
+        return /** @type {PagoCompra} */ (pagoPorId(f.id));
       },
 
       anular: (/** @type {number} */ id, /** @type {Anulacion} */ a) => {
-        bd.update(pagosCompra).set(columnasAnulacion(a)).where(and(eq(pagosCompra.id, id), pagoVigente)).run();
+        const f = bd.update(pagosCompra).set(columnasAnulacion(a)).where(and(eq(pagosCompra.id, id), pagoVigente)).returning().get();
+        if (f) captura.registrar(cambioUpsert(pagosCompra, f));
       },
     },
   };

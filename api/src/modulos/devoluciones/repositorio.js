@@ -6,6 +6,7 @@ import { and, asc, count, desc, eq, exists, inArray, isNull, sql } from 'drizzle
 import { devoluciones, lineasDevoluciones } from '#plataforma/db/esquema/index.js';
 import { contiene, validarRangoFechas } from '#plataforma/db/listados.js';
 import { invalido } from '#nucleo/errores.js';
+import { SIN_CAPTURA, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('#plataforma/db/conexion.js').Bd} Bd */
 /** @typedef {import('./dominio.js').Devolucion} Devolucion */
@@ -28,13 +29,15 @@ const conValor = (v) => v != null && v.trim() !== '';
 
 /**
  * @param {Bd} bd
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  * @returns {import('./casos-de-uso.js').RepositorioDevoluciones & {
  *   tieneProducto: (tipo: string, productoId: number) => boolean,
  *   tienePorCompra: (compraId: number) => boolean,
  * }}
  */
-export const crearRepositorioDevoluciones = (bd) => {
+export const crearRepositorioDevoluciones = (bd, opciones = {}) => {
   const vigente = isNull(devoluciones.anuladoEn);
+  const captura = opciones.captura ?? SIN_CAPTURA;
 
   /** @param {(typeof devoluciones.$inferSelect)[]} filas @returns {Devolucion[]} */
   const conLineas = (filas) => {
@@ -96,19 +99,22 @@ export const crearRepositorioDevoluciones = (bd) => {
     porId,
 
     insertar: (d) => {
-      const { id } = bd.insert(devoluciones).values({ fecha: d.fecha, observacion: d.observacion, compraId: d.compraId })
-        .returning({ id: devoluciones.id }).get();
+      const f = bd.insert(devoluciones).values({ fecha: d.fecha, observacion: d.observacion, compraId: d.compraId })
+        .returning().get();
+      captura.registrar(cambioUpsert(devoluciones, f));
       for (const l of d.lineas) {
-        bd.insert(lineasDevoluciones).values({
-          devolucionId: id, tipo: l.tipo, productoId: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad,
-        }).run();
+        const fila = bd.insert(lineasDevoluciones).values({
+          devolucionId: f.id, tipo: l.tipo, productoId: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad,
+        }).returning().get();
+        captura.registrar(cambioUpsert(lineasDevoluciones, fila));
       }
-      return /** @type {Devolucion} */ (porId(id));
+      return /** @type {Devolucion} */ (porId(f.id));
     },
 
     anular: (id, a) => {
-      bd.update(devoluciones).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
-        .where(and(eq(devoluciones.id, id), vigente)).run();
+      const f = bd.update(devoluciones).set({ anuladoEn: a.en, anuladoPor: a.por, motivoAnulacion: a.motivo })
+        .where(and(eq(devoluciones.id, id), vigente)).returning().get();
+      if (f) captura.registrar(cambioUpsert(devoluciones, f));
     },
 
     // Java sumCantidadByCompraAndTipoAndProducto (voided returns excluded).

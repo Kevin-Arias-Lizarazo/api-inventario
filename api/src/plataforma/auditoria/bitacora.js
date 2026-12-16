@@ -1,12 +1,13 @@
 // @ts-check
 // Hash-chained, append-only audit trail stored in `auditoria` (same file as the data).
 // Must be called INSIDE the transaction of the change: if the insert fails, the change rolls back.
-// hash = sha256(canonicalJson(event without hash) + hashPrevio).
+// The link formula and legacy canonicalization live in the shared chain core (MODO_AUDITORIA_LEGADO).
 import { asc, desc, eq, sql } from 'drizzle-orm';
 import { auditoria } from '../db/esquema/index.js';
-import { diff, jsonCanonico, redactar } from '#nucleo/diff.js';
+import { diff, redactar } from '#nucleo/diff.js';
+import { calcularHash, verificarEslabon, HASH_GENESIS, MODO_AUDITORIA_LEGADO } from '#modulos/sincronizacion-nube/nucleo/cadena.js';
 
-export const HASH_GENESIS = '0'.repeat(64);
+export { HASH_GENESIS };
 
 /**
  * Who and from where. Built by ruta() for every request (ctx.auditoria).
@@ -66,9 +67,6 @@ const aEvento = (f) => ({
   hash: f.hash,
 });
 
-/** @param {Omit<EventoAuditoria, 'hash'>} e @param {(s: string) => string} sha256 */
-const calcularHash = (e, sha256) => sha256(jsonCanonico(e) + e.hashPrevio);
-
 /**
  * Recomputes the whole chain of any database with the `auditoria` table (the live one or a
  * backup being inspected, C03), in batches of 1000 by `seq`, and reports the first broken event.
@@ -85,11 +83,11 @@ export const verificarCadena = (bd, sha256) => {
     const filas = bd.select().from(auditoria).where(sql`${auditoria.seq} > ${desde}`).orderBy(asc(auditoria.seq)).limit(lote).all();
     if (filas.length === 0) break;
     for (const f of filas) {
-      const { hash, ...resto } = aEvento(f);
-      if (resto.hashPrevio !== previo || calcularHash(resto, sha256) !== hash) {
+      const evento = aEvento(f);
+      if (!verificarEslabon(evento, previo, sha256, MODO_AUDITORIA_LEGADO).valido) {
         return { valida: false, total, primerRoto: f.seq, ultimoHash: previo };
       }
-      previo = hash;
+      previo = evento.hash;
       total++;
       desde = f.seq;
     }
@@ -135,7 +133,7 @@ export const crearBitacora = ({ bd, resumen, reloj, aleatorio }) => {
       resultado: ev.resultado ?? 'OK',
       hashPrevio: ultimo?.hash ?? HASH_GENESIS,
     };
-    const evento = { ...base, hash: calcularHash(base, resumen.sha256) };
+    const evento = { ...base, hash: calcularHash(base, base.hashPrevio, resumen.sha256, MODO_AUDITORIA_LEGADO) };
     bd.insert(auditoria).values({
       seq: evento.seq,
       id: evento.id,

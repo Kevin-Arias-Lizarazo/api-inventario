@@ -3,6 +3,7 @@
 import { and, count, eq, ne, sql } from 'drizzle-orm';
 import { proveedores } from '#plataforma/db/esquema/index.js';
 import { paginar } from '#plataforma/db/listados.js';
+import { SIN_CAPTURA, cambioBorrar, cambioUpsert } from '#plataforma/db/transaccion.js';
 
 /** @typedef {import('./dominio.js').Proveedor} Proveedor */
 
@@ -31,9 +32,12 @@ const LISTADO = {
  * @param {import('#plataforma/db/conexion.js').Bd} bd
  * @param {{ tieneDocumentos: (proveedorId: number) => boolean }} documentos
  *   provided by main.js (queries compras/facturas once those modules exist)
+ * @param {{ captura?: import('#plataforma/db/transaccion.js').Captura }} [opciones]
  * @returns {import('./casos-de-uso.js').RepositorioProveedores}
  */
-export const crearRepositorioProveedores = (bd, documentos) => ({
+export const crearRepositorioProveedores = (bd, documentos, opciones = {}) => {
+  const captura = opciones.captura ?? SIN_CAPTURA;
+  return {
   listar: () => bd.select().from(proveedores).all().map(aDominio),
 
   paginar: (c) =>
@@ -54,13 +58,25 @@ export const crearRepositorioProveedores = (bd, documentos) => ({
       .where(and(eq(proveedores.nombre, nombre), excluirId == null ? sql`1 = 1` : ne(proveedores.id, excluirId)))
       .get(),
 
-  insertar: (d) => aDominio(bd.insert(proveedores).values(aFila(d)).returning().get()),
+  insertar: (d) => {
+    const f = bd.insert(proveedores).values(aFila(d)).returning().get();
+    const p = aDominio(f);
+    captura.registrar(cambioUpsert(proveedores, f));
+    return p;
+  },
 
-  actualizar: (id, d) => aDominio(bd.update(proveedores).set(aFila(d)).where(eq(proveedores.id, id)).returning().get()),
+  actualizar: (id, d) => {
+    const f = bd.update(proveedores).set(aFila(d)).where(eq(proveedores.id, id)).returning().get();
+    const p = aDominio(f);
+    captura.registrar(cambioUpsert(proveedores, f));
+    return p;
+  },
 
   eliminar: (id) => {
     bd.delete(proveedores).where(eq(proveedores.id, id)).run();
+    captura.registrar(cambioBorrar(proveedores, { id }));
   },
 
   tieneComprasOFacturas: (id) => documentos.tieneDocumentos(id),
-});
+  };
+};

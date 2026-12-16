@@ -9,6 +9,7 @@ import { crearGeneradorPdfkit } from './pdf-pdfkit.js';
 import { crearLectorCsv } from './csv-csvparse.js';
 import { crearLectorZip } from './zip-yauzl.js';
 import { crearEscritorZip } from './zip-escritor-node.js';
+import { crearClienteNubeFetch } from './cliente-nube-fetch.js';
 
 /**
  * @param {import('#config/index.js').Config} config
@@ -25,4 +26,9 @@ export const crearDependencias = (config) => ({
   csv: crearLectorCsv(),
   zip: crearLectorZip(),
   escritorZip: crearEscritorZip(),
+  // Cloud sync transport (S4). Built only when NUBE_URL is configured: a fresh install without
+  // the cloud base URL boots fine and sync stays disabled.
+  clienteNube: config.nubeUrl
+    ? crearClienteNubeFetch({ url: config.nubeUrl, archivoCredencial: config.archivoCredencialNube })
+    : null,
 });

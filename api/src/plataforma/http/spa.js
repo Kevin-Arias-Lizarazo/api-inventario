@@ -25,14 +25,19 @@ export const cacheSpa = (rutaRelativa) => {
 };
 
 /**
- * Mounts the SPA when `dirSpa` holds an index.html; otherwise does nothing.
+ * Mounts the SPA when `dirSpa` holds an index.html; otherwise does nothing and logs one notice.
  * @param {import('express').Express} app
  * @param {string} dirSpa
+ * @param {(mensaje: string) => void} [avisar]
  * @returns {boolean} true when mounted
  */
-export const montarSpa = (app, dirSpa) => {
-  if (!dirSpa || !existsSync(path.join(dirSpa, 'index.html'))) return false;
+export const montarSpa = (app, dirSpa, avisar = (mensaje) => console.warn(mensaje)) => {
+  if (!dirSpa) return false;
   const indice = path.join(dirSpa, 'index.html');
+  if (!existsSync(indice)) {
+    avisar(`Cliente web no montado: falta ${indice}. La API continúa funcionando sin la interfaz web.`);
+    return false;
+  }
   app.use(express.static(dirSpa, {
     index: 'index.html',
     fallthrough: true,
