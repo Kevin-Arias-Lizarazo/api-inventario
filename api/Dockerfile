@@ -23,11 +23,11 @@ FROM deps AS prod-deps
 RUN pnpm ci --prod
 
 # ---------- final: non-root, read-only rootfs (set in compose) ----------
-# SPA_DIR is optional: the API mounts a prebuilt SPA only when /app/public/index.html exists.
-# The SPA is built and served independently (for example by a reverse proxy).
+# SPA_DIR is optional: the API mounts the built SPA only when /app/public/index.html exists.
+# In production compose mounts the host client folder read-only at /app/public.
 FROM ${NODE_IMAGE} AS final
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
- && mkdir -p /data && chown node:node /data
+ && mkdir -p /data /app/public && chown node:node /data
 WORKDIR /app
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \

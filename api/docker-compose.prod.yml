@@ -5,8 +5,9 @@ services:
       context: .
       target: final
     image: inventario-api:latest
-    # SPA_DIR is optional: a prebuilt SPA may be copied to /app/public, or served by a
-    # separate web server/reverse proxy. The API starts without it and serves only HTTP.
+    # The built web client (React SPA) is served by the API on the same origin from /app/public.
+    # CLIENTE_WEB_DIR is the host folder with the built client (see example.txt); it is mounted
+    # read-only. Without index.html the API still starts and logs one notice.
 
     read_only: true
     tmpfs:
@@ -23,6 +24,7 @@ services:
         required: false
     volumes:
       - inventario-data:/data
+      - ${CLIENTE_WEB_DIR:-../../inventario-front-end-web/frontend/dist}:/app/public:ro
     ports:
       - "127.0.0.1:8080:8080"
     restart: "no"
