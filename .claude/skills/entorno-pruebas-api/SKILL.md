@@ -33,7 +33,6 @@ Cargar cuando haya que ejecutar o documentar la verificación de la API de Inven
 | Contrato HTTP completo (auth, SSE, listados, instalación) | compose de pruebas |
 | Comprobar tipos (`tsc --checkJs`) | `pnpm typecheck` |
 | Comprobar capas (`no-restricted-imports`) | `pnpm lint` |
-| Suites que importan el cliente HTTP de otro repo | Fuera del flujo API-only: `run-tests.ps1`, `test-react-api.mjs`, `test-prestaciones.mjs`; no se editan ni se ejecutan aquí |
 | Falta permiso «puedes ejecutar» | Detenerse y reportar comandos sin ejecutar |
 
 ## Execution Steps
